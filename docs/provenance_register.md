@@ -28,6 +28,7 @@
 | 4 | EPSD 滚动阻力（弹簧+饱和帽） | demcore/sim.py | PUBLIC | Ai, Chen, Rotter & Ooi 2011 | 06-10 |
 | 5 | 每颗粒固定槽位接触历史表（双侧独立弹簧免原子操作） | demcore/sim.py | PUBLIC | GPU DEM 通行做法（如 Govender et al. Blaze-DEM 系列公开描述）；本实现细节为独立设计 | 06-10 |
 | 6 | 材料对组合规则（E*/G* 串联、摩擦取小、阻尼几何平均） | demcore/sim.py `_pair_tables` | PUBLIC | Johnson 1985；DEM 通行做法 | 06-10 |
+| 7 | Rayleigh 时间步判据 / 线性接触半周期时间步 | demcore/sim.py `stable_timestep` | PUBLIC | Li, Xu & Thornton 2005；O'Sullivan & Bray 2004；标准公式 | 06-10 |
 
 ## 已知模型限制（非溯源，供后续改进）
 

@@ -552,6 +552,9 @@ class DemSim:
         self._e_pot = wp.zeros(n, dtype=float, device=dev)
         self._e_grav = wp.zeros(n, dtype=float, device=dev)
 
+        self.time = 0.0      # accumulated physical time
+        self.nsteps = 0      # steps taken
+
     # -- state I/O ---------------------------------------------------------
     def set_state(self, x, v, w=None, flags=None):
         dev = self.device
@@ -595,6 +598,8 @@ class DemSim:
                           self.inv_mass, self.inv_inertia, self.flags,
                           self.gravity, float(dt)],
                   device=self.device)
+        self.time += float(dt)
+        self.nsteps += 1
 
     def synchronize(self):
         wp.synchronize_device(self.device)
@@ -637,3 +642,83 @@ class DemSim:
         l_orb = np.cross(x - com, m[:, None] * (v - v_com)).sum(axis=0)
         l_spin = (inertia[:, None] * w).sum(axis=0)
         return p, l_orb + l_spin
+
+    # -- checkpoint / restart ----------------------------------------------
+    def save(self, path):
+        """Write a full restart checkpoint (npz).
+
+        Stores everything needed to resume bit-identically: dynamic state,
+        contact history (ids + tangential/rolling springs), material tables,
+        per-particle radius/mass/material/flags, domain, and the time/step
+        counters. The production result format is HDF5 (D7); this restart
+        blob is intentionally dependency-light.
+        """
+        np.savez(
+            path,
+            _fmt=np.int32(1), n=np.int32(self.n), model=np.int32(self.model),
+            k_slots=np.int32(self.k_slots), wall_mat=np.int32(self.wall_mat),
+            time=np.float64(self.time), nsteps=np.int64(self.nsteps),
+            box_lo=np.array([self.box_lo[0], self.box_lo[1], self.box_lo[2]]),
+            box_hi=np.array([self.box_hi[0], self.box_hi[1], self.box_hi[2]]),
+            gravity=np.array([self.gravity[0], self.gravity[1], self.gravity[2]]),
+            x=self.x.numpy(), v=self.v.numpy(), w=self.w.numpy(),
+            radius=self.radius.numpy(), mass=self.mass.numpy(),
+            mat=self.mat.numpy(), flags=self.flags.numpy(),
+            ids=self.ids.numpy(), xi_t=self.xi_t.numpy(), th_r=self.th_r.numpy(),
+            **{f"tab_{k}": self._tab[k].numpy() for k in _TAB_KEYS},
+        )
+
+    @classmethod
+    def load(cls, path, device=None):
+        """Reconstruct a DemSim from a checkpoint written by save()."""
+        d = np.load(path if str(path).endswith(".npz") else str(path) + ".npz")
+        model_name = "linear" if int(d["model"]) == MODEL_LINEAR else "hertz"
+        sim = cls(n=int(d["n"]), radius=d["radius"], mass=d["mass"],
+                  box_lo=tuple(d["box_lo"]), box_hi=tuple(d["box_hi"]),
+                  model=model_name, gravity=tuple(d["gravity"]),
+                  device=device, k_slots=int(d["k_slots"]))
+        dev = sim.device
+        sim.wall_mat = int(d["wall_mat"])
+        sim.time = float(d["time"])
+        sim.nsteps = int(d["nsteps"])
+        sim.x = wp.array(d["x"], dtype=wp.vec3, device=dev)
+        sim.v = wp.array(d["v"], dtype=wp.vec3, device=dev)
+        sim.w = wp.array(d["w"], dtype=wp.vec3, device=dev)
+        sim.mat = wp.array(d["mat"], dtype=wp.int32, device=dev)
+        sim.flags = wp.array(d["flags"], dtype=wp.int32, device=dev)
+        sim.ids = wp.array(d["ids"], dtype=wp.int32, device=dev)
+        sim.xi_t = wp.array(d["xi_t"], dtype=wp.vec3, device=dev)
+        sim.th_r = wp.array(d["th_r"], dtype=wp.vec3, device=dev)
+        sim._tab = {k: wp.array(d[f"tab_{k}"], dtype=float, device=dev)
+                    for k in _TAB_KEYS}
+        return sim
+
+
+def stable_timestep(model, radius, mass=None, density=None,
+                    kn=None, shear_modulus=None, nu=0.3, safety=0.2):
+    """Recommended stable time step for explicit DEM integration.
+
+    linear model: fraction of the binary contact half-period
+      t_c = pi * sqrt(m_eff / kn),  m_eff = mass/2 (two equal spheres).
+    hertz model: fraction of the Rayleigh surface-wave transit time
+      T_R = pi * R * sqrt(rho / G) / (0.1631 nu + 0.8766)
+      (standard DEM criterion; e.g. Li, Xu & Thornton 2005).
+    safety is the fraction applied (typical 0.1-0.3; default 0.2).
+
+    Pass the smallest radius / mass / largest stiffness in a polydisperse
+    system to stay conservative.
+    """
+    r = float(np.min(radius))
+    if model == "linear":
+        if kn is None or mass is None:
+            raise ValueError("linear model needs kn and mass")
+        m_eff = float(np.min(mass)) / 2.0
+        t_c = math.pi * math.sqrt(m_eff / float(np.max(kn)))
+        return safety * t_c
+    if model == "hertz":
+        if density is None or shear_modulus is None:
+            raise ValueError("hertz model needs density and shear_modulus")
+        t_r = (math.pi * r * math.sqrt(density / shear_modulus)
+               / (0.1631 * nu + 0.8766))
+        return safety * t_r
+    raise ValueError(f"unknown model {model}")
