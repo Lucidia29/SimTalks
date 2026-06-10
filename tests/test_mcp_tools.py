@@ -4,7 +4,8 @@ import json
 
 import pytest
 
-from demcore import mcp_server as srv
+pytest.importorskip("mcp", reason="mcp SDK is an optional (dev) dependency")
+from demcore import mcp_server as srv   # noqa: E402
 
 
 def test_schema_tool():

@@ -85,13 +85,11 @@ def main():
         if not wait_ssh(host, port):
             log("ssh unreachable"); sys.exit(2)
 
-        log("deploy repo")
+        log("deploy repo (git archive HEAD — committed state only)")
         tgz = os.path.join(tempfile.gettempdir(), "demcore.tgz")
-        subprocess.run(["tar", "--exclude=.venv", "--exclude=.venv-gpu",
-                        "--exclude=.git", "--exclude=out",
-                        "--exclude=__pycache__", "--exclude=.pytest_cache",
-                        "-czf", tgz, "-C", os.path.dirname(REPO), "demcore"],
-                       check=True)
+        subprocess.run(["git", "archive", "--format=tar.gz",
+                        "--prefix=demcore/", "-o", tgz, "HEAD"],
+                       cwd=REPO, check=True)
         subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes", tgz,
                         f"root@{host}:/root/"], check=True)
 
