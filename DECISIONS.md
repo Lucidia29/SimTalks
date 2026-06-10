@@ -20,3 +20,4 @@
 |----|------|------|------|
 | D0 | 技术栈 | Python 系统层 + Warp kernel；实现优先自公开文献 | 2026-06-09 |
 | D0b | 旧代码借鉴分级 | L1 知识级（默认）：特性/参数/经验→规格文档；L2 算法级（关键算法如邻居搜索/多面体接触）：可详读旧实现、消化后重新实现，**必须**入 `docs/provenance_register.md` 登记；无公开文献支持的标 `LEGACY-NO-PUBLIC-REF` 待后续论证。禁止文本级翻译。 | 2026-06-09 |
+| D7 | 结果文件容器 | **HDF5 + 自有 clean-room 布局**（docs/result_format_spec.md）。容器=开放标准（CGNS/VTKHDF/LAMMPS 同底座），相似性风险面在 schema，已由独立设计 + codex_001 红线（禁录旧布局）隔离。备选 Zarr 评估过，CAE 生态弱暂不取。 | 2026-06-11 |
