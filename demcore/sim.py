@@ -1,12 +1,27 @@
-"""Minimal DEM core on NVIDIA Warp (CPU/GPU, same code).
+"""DEM core on NVIDIA Warp (CPU/GPU, same code).
 
 Independent implementation from public literature:
   - Linear spring-dashpot contact: Cundall & Strack, Geotechnique 29 (1979)
   - Hertz normal contact: Hertz (1882); Johnson, Contact Mechanics (1985)
-  - Semi-implicit (symplectic) Euler time integration
+  - Mindlin tangential stiffness / history spring with Coulomb-cone
+    projection: Mindlin & Deresiewicz (1953); Cundall & Strack (1979);
+    Luding, Granular Matter 10 (2008)
+  - Rolling resistance, elastic-plastic spring-dashpot (EPSD) type:
+    Ai, Chen, Rotter & Ooi, Powder Technology 206 (2011)
+  - Semi-implicit (symplectic) Euler integration
 
-Scope (PoC): monodisperse spheres, axis-aligned box walls, history-free
-viscous tangential force with Coulomb cap. No bond/rolling/thermal models.
+State: spheres with translational + rotational DOF, polydisperse radii.
+
+Contact history (DECISIONS.md D3): per-particle fixed slot table; each side
+of a pair keeps its own spring. Updates are antisymmetric, so the two copies
+stay consistent without atomics; a thread only ever writes its own row.
+If the table overflows (>k_slots concurrent contacts) the extra contacts
+degrade gracefully to history-free response.
+
+Boundaries: axis-aligned box walls, stored in the slot table as partner ids
+WALL_ID_BASE - face (face 0..5); EMPTY_SLOT = -1.
+
+Scope: no bonds/thermal/mesh boundaries yet; single material.
 """
 
 import math
@@ -19,52 +34,163 @@ wp.init()
 MODEL_LINEAR = 0
 MODEL_HERTZ = 1
 
+FIX_TRANSLATION = 1
+FIX_ROTATION = 2
+
+EMPTY_SLOT = -1
+WALL_ID_BASE = -2
+
 
 @wp.func
-def contact_force(
-    delta: float,
-    n: wp.vec3,
-    vrel: wp.vec3,
-    m_eff: float,
-    r_eff: float,
-    model: int,
-    kn: float,
-    cn: float,
-    e_star: float,
-    beta: float,
-    mu: float,
-    ct: float,
-) -> wp.vec3:
-    """Force on particle i. n points from the other body toward i.
+def wall_overlap(face: int, p: wp.vec3, r: float,
+                 box_lo: wp.vec3, box_hi: wp.vec3) -> wp.vec4:
+    """Inward normal (xyz) and overlap (w) for axis-aligned wall face 0..5."""
+    out = wp.vec4(0.0, 0.0, 0.0, -1.0)
+    if face == 0:
+        out = wp.vec4(1.0, 0.0, 0.0, r - (p[0] - box_lo[0]))
+    elif face == 1:
+        out = wp.vec4(-1.0, 0.0, 0.0, r - (box_hi[0] - p[0]))
+    elif face == 2:
+        out = wp.vec4(0.0, 1.0, 0.0, r - (p[1] - box_lo[1]))
+    elif face == 3:
+        out = wp.vec4(0.0, -1.0, 0.0, r - (box_hi[1] - p[1]))
+    elif face == 4:
+        out = wp.vec4(0.0, 0.0, 1.0, r - (p[2] - box_lo[2]))
+    else:
+        out = wp.vec4(0.0, 0.0, -1.0, r - (box_hi[2] - p[2]))
+    return out
 
-    vrel = v_i - v_other. Returns zero vector when delta <= 0.
+
+@wp.func
+def find_or_claim_slot(ids: wp.array2d(dtype=wp.int32), i: int, partner: int,
+                       k_slots: int) -> int:
+    """Slot index holding `partner`, claiming an empty slot if new; -1 if full."""
+    free = int(-1)
+    for k in range(k_slots):
+        pid = ids[i, k]
+        if pid == partner:
+            return k
+        if pid == EMPTY_SLOT and free == -1:
+            free = k
+    if free != -1:
+        ids[i, free] = partner
+    return free
+
+
+@wp.kernel
+def prune_slots(
+    x: wp.array(dtype=wp.vec3),
+    radius: wp.array(dtype=float),
+    ids: wp.array2d(dtype=wp.int32),
+    xi_t: wp.array2d(dtype=wp.vec3),
+    th_r: wp.array2d(dtype=wp.vec3),
+    k_slots: int,
+    box_lo: wp.vec3,
+    box_hi: wp.vec3,
+):
+    """Free history slots whose contact no longer overlaps."""
+    i = wp.tid()
+    pi = x[i]
+    ri = radius[i]
+    for k in range(k_slots):
+        partner = ids[i, k]
+        if partner != EMPTY_SLOT:
+            alive = False
+            if partner >= 0:
+                alive = wp.length(pi - x[partner]) < ri + radius[partner]
+            else:
+                face = -partner + WALL_ID_BASE  # partner = WALL_ID_BASE - face
+                ov = wall_overlap(face, pi, ri, box_lo, box_hi)
+                alive = ov[3] > 0.0
+            if not alive:
+                ids[i, k] = EMPTY_SLOT
+                xi_t[i, k] = wp.vec3(0.0, 0.0, 0.0)
+                th_r[i, k] = wp.vec3(0.0, 0.0, 0.0)
+
+
+@wp.func
+def contact_response(
+    delta: float, n: wp.vec3,
+    vi: wp.vec3, wi: wp.vec3, ri: float,
+    vj: wp.vec3, wj: wp.vec3, rj: float,
+    m_eff: float, r_eff: float,
+    xi_t: wp.array2d(dtype=wp.vec3),
+    th_r: wp.array2d(dtype=wp.vec3),
+    i: int, k: int,
+    model: int, kn: float, cn: float, kt_lin: float, ct: float,
+    e_star: float, g_star: float, beta: float,
+    mu_s: float, mu_r: float, dt: float,
+) -> wp.spatial_vector:
+    """Contact response on the side of particle i; n points from j toward i.
+
+    Reads/writes history springs at row i, slot k (k < 0 => history-free).
+    Returns spatial vector (torque, force) on particle i. Evaluated from j's
+    side with -n, every term is antisymmetric, so pair copies stay consistent.
     """
-    f = wp.vec3(0.0, 0.0, 0.0)
-    if delta > 0.0:
-        vn = wp.dot(vrel, n)  # negative while approaching
-        dn = -vn              # overlap rate
-        fn = float(0.0)
-        if model == MODEL_LINEAR:
-            fn = kn * delta + cn * dn
-        else:
-            # Hertz: F = (4/3) E* sqrt(R_eff) delta^(3/2), viscous term scaled
-            # by sqrt of instantaneous Hertz stiffness (Tsuji-type form)
-            k_hz = 4.0 / 3.0 * e_star * wp.sqrt(r_eff * delta)
-            fn = k_hz * delta
-            if beta > 0.0:
-                fn = fn + beta * wp.sqrt(m_eff * k_hz) * dn
-        f = fn * n
-        # history-free tangential: viscous, Coulomb-capped
-        if mu > 0.0:
-            vt = vrel - vn * n
-            vt_mag = wp.length(vt)
-            if vt_mag > 1.0e-9 and fn > 0.0:
-                ft = ct * vt_mag
-                f_cap = mu * fn
-                if ft > f_cap:
-                    ft = f_cap
-                f = f - (ft / vt_mag) * vt
-    return f
+    # surface relative velocity at contact point
+    vrel = vi - vj - wp.cross(wi * ri + wj * rj, n)
+    vn = wp.dot(vrel, n)          # < 0 while approaching
+    vt = vrel - vn * n
+
+    # normal force + tangential stiffness
+    fn = float(0.0)
+    kt = float(0.0)
+    if model == MODEL_LINEAR:
+        fn = kn * delta - cn * vn
+        kt = kt_lin
+    else:
+        k_hz = 4.0 / 3.0 * e_star * wp.sqrt(r_eff * delta)
+        fn = k_hz * delta
+        if beta > 0.0:
+            fn = fn - beta * wp.sqrt(m_eff * k_hz) * vn
+        kt = 8.0 * g_star * wp.sqrt(r_eff * delta)   # Mindlin no-slip
+
+    f = fn * n
+    t = wp.vec3(0.0, 0.0, 0.0)
+    fn_pos = wp.max(fn, 0.0)
+
+    xi = wp.vec3(0.0, 0.0, 0.0)
+    th = wp.vec3(0.0, 0.0, 0.0)
+    if k >= 0:
+        xi = xi_t[i, k]
+        th = th_r[i, k]
+
+    # tangential history spring with Coulomb-cone projection
+    if mu_s > 0.0 and kt > 0.0:
+        xi = xi - wp.dot(xi, n) * n          # keep spring in tangent plane
+        xi = xi + vt * dt
+        ft_vec = -kt * xi - ct * vt
+        ft_mag = wp.length(ft_vec)
+        f_cap = mu_s * fn_pos
+        if ft_mag > f_cap:
+            if ft_mag > 1.0e-12:
+                ft_vec = ft_vec * (f_cap / ft_mag)
+            # spring follows the capped force (sliding)
+            xi = -(ft_vec + ct * vt) / kt
+        f = f + ft_vec
+        t = t + wp.cross(-(ri - 0.5 * delta) * n, ft_vec)
+
+    # EPSD rolling resistance spring with saturation
+    if mu_r > 0.0 and kt > 0.0:
+        w_rel = wi - wj
+        w_roll = w_rel - wp.dot(w_rel, n) * n
+        th = th - wp.dot(th, n) * n
+        th = th + w_roll * dt
+        k_r = kt * r_eff * r_eff
+        m_vec = -k_r * th
+        m_cap = mu_r * r_eff * fn_pos
+        m_mag = wp.length(m_vec)
+        if m_mag > m_cap:
+            if m_mag > 1.0e-12:
+                m_vec = m_vec * (m_cap / m_mag)
+            th = -m_vec / k_r
+        t = t + m_vec
+
+    if k >= 0:
+        xi_t[i, k] = xi
+        th_r[i, k] = th
+
+    return wp.spatial_vector(t, f)
 
 
 @wp.kernel
@@ -72,114 +198,204 @@ def compute_forces(
     grid: wp.uint64,
     x: wp.array(dtype=wp.vec3),
     v: wp.array(dtype=wp.vec3),
+    w: wp.array(dtype=wp.vec3),
+    radius: wp.array(dtype=float),
+    mass: wp.array(dtype=float),
     f: wp.array(dtype=wp.vec3),
-    radius: float,
-    mass: float,
-    model: int,
-    kn: float,
-    cn: float,
-    e_star: float,
-    beta: float,
-    mu: float,
-    ct: float,
-    box_lo: wp.vec3,
-    box_hi: wp.vec3,
+    tq: wp.array(dtype=wp.vec3),
+    ids: wp.array2d(dtype=wp.int32),
+    xi_t: wp.array2d(dtype=wp.vec3),
+    th_r: wp.array2d(dtype=wp.vec3),
+    k_slots: int,
+    max_radius: float,
+    model: int, kn: float, cn: float, kt_lin: float, ct: float,
+    e_star: float, g_star: float, beta: float,
+    mu_s: float, mu_r: float, dt: float,
+    box_lo: wp.vec3, box_hi: wp.vec3,
 ):
     tid = wp.tid()
     i = wp.hash_grid_point_id(grid, tid)
-    xi = x[i]
+    pi = x[i]
     vi = v[i]
+    wi = w[i]
+    ri = radius[i]
+    mi = mass[i]
     fi = wp.vec3(0.0, 0.0, 0.0)
+    ti = wp.vec3(0.0, 0.0, 0.0)
+    zero = wp.vec3(0.0, 0.0, 0.0)
 
-    # particle-particle contacts
-    d_contact = 2.0 * radius
-    query = wp.hash_grid_query(grid, xi, d_contact)
+    # particle-particle
+    query = wp.hash_grid_query(grid, pi, ri + max_radius)
     j = int(0)
     while wp.hash_grid_query_next(query, j):
         if j != i:
-            d = xi - x[j]
+            d = pi - x[j]
             dist = wp.length(d)
-            if dist < d_contact and dist > 1.0e-9:
-                nrm = d / dist
-                fi += contact_force(
-                    d_contact - dist, nrm, vi - v[j],
-                    mass * 0.5, radius * 0.5,
-                    model, kn, cn, e_star, beta, mu, ct)
+            rj = radius[j]
+            if dist < ri + rj and dist > 1.0e-9:
+                n = d / dist
+                delta = ri + rj - dist
+                mj = mass[j]
+                m_eff = mi * mj / (mi + mj)
+                r_eff = ri * rj / (ri + rj)
+                k = find_or_claim_slot(ids, i, j, k_slots)
+                ft = contact_response(
+                    delta, n, vi, wi, ri, v[j], w[j], rj, m_eff, r_eff,
+                    xi_t, th_r, i, k,
+                    model, kn, cn, kt_lin, ct, e_star, g_star, beta,
+                    mu_s, mu_r, dt)
+                ti += wp.spatial_top(ft)
+                fi += wp.spatial_bottom(ft)
 
-    # axis-aligned box walls (m_eff = mass, r_eff = radius for sphere-plane)
-    fi += contact_force(radius - (xi[0] - box_lo[0]), wp.vec3(1.0, 0.0, 0.0), vi,
-                        mass, radius, model, kn, cn, e_star, beta, mu, ct)
-    fi += contact_force(radius - (box_hi[0] - xi[0]), wp.vec3(-1.0, 0.0, 0.0), vi,
-                        mass, radius, model, kn, cn, e_star, beta, mu, ct)
-    fi += contact_force(radius - (xi[1] - box_lo[1]), wp.vec3(0.0, 1.0, 0.0), vi,
-                        mass, radius, model, kn, cn, e_star, beta, mu, ct)
-    fi += contact_force(radius - (box_hi[1] - xi[1]), wp.vec3(0.0, -1.0, 0.0), vi,
-                        mass, radius, model, kn, cn, e_star, beta, mu, ct)
-    fi += contact_force(radius - (xi[2] - box_lo[2]), wp.vec3(0.0, 0.0, 1.0), vi,
-                        mass, radius, model, kn, cn, e_star, beta, mu, ct)
-    fi += contact_force(radius - (box_hi[2] - xi[2]), wp.vec3(0.0, 0.0, -1.0), vi,
-                        mass, radius, model, kn, cn, e_star, beta, mu, ct)
+    # box walls (m_eff = mi, r_eff = ri for sphere-plane)
+    for face in range(6):
+        ov = wall_overlap(face, pi, ri, box_lo, box_hi)
+        if ov[3] > 0.0:
+            n = wp.vec3(ov[0], ov[1], ov[2])
+            partner = WALL_ID_BASE - face
+            k = find_or_claim_slot(ids, i, partner, k_slots)
+            ft = contact_response(
+                ov[3], n, vi, wi, ri, zero, zero, ri, mi, ri,
+                xi_t, th_r, i, k,
+                model, kn, cn, kt_lin, ct, e_star, g_star, beta,
+                mu_s, mu_r, dt)
+            ti += wp.spatial_top(ft)
+            fi += wp.spatial_bottom(ft)
 
     f[i] = fi
+    tq[i] = ti
 
 
 @wp.kernel
 def integrate(
     x: wp.array(dtype=wp.vec3),
     v: wp.array(dtype=wp.vec3),
+    w: wp.array(dtype=wp.vec3),
     f: wp.array(dtype=wp.vec3),
-    inv_mass: float,
+    tq: wp.array(dtype=wp.vec3),
+    inv_mass: wp.array(dtype=float),
+    inv_inertia: wp.array(dtype=float),
+    flags: wp.array(dtype=wp.int32),
     gravity: wp.vec3,
     dt: float,
 ):
     i = wp.tid()
-    v[i] = v[i] + (f[i] * inv_mass + gravity) * dt
-    x[i] = x[i] + v[i] * dt
+    fl = flags[i]
+    if (fl & FIX_TRANSLATION) == 0:
+        v[i] = v[i] + (f[i] * inv_mass[i] + gravity) * dt
+        x[i] = x[i] + v[i] * dt
+    else:
+        v[i] = wp.vec3(0.0, 0.0, 0.0)
+    if (fl & FIX_ROTATION) == 0:
+        w[i] = w[i] + tq[i] * inv_inertia[i] * dt
+    else:
+        w[i] = wp.vec3(0.0, 0.0, 0.0)
+
+
+def _as_array(val, n):
+    a = np.asarray(val, dtype=np.float32)
+    if a.ndim == 0:
+        a = np.full(n, float(a), dtype=np.float32)
+    return a
 
 
 class DemSim:
+    """Sphere DEM with contact history. radius/mass accept scalar or array."""
+
     def __init__(self, n, radius, mass, box_lo, box_hi, model="linear",
-                 kn=0.0, cn=0.0, e_star=0.0, beta=0.0, mu=0.0, ct=0.0,
-                 gravity=(0.0, -9.81, 0.0), device=None):
+                 kn=0.0, cn=0.0, kt=None, ct=0.0,
+                 e_star=0.0, g_star=None, nu=0.3, beta=0.0,
+                 mu=0.0, mu_r=0.0,
+                 gravity=(0.0, -9.81, 0.0), device=None, k_slots=16):
         self.device = wp.get_device(device)
         self.n = n
-        self.radius = float(radius)
-        self.mass = float(mass)
         self.model = {"linear": MODEL_LINEAR, "hertz": MODEL_HERTZ}[model]
+
+        r_np = _as_array(radius, n)
+        m_np = _as_array(mass, n)
+        self.max_radius = float(r_np.max())
+        inertia = 0.4 * m_np * r_np * r_np   # solid sphere
+
         self.kn, self.cn = float(kn), float(cn)
+        # standard default for linear tangential stiffness: kt = 2/7 kn
+        self.kt_lin = float(kt) if kt is not None else 2.0 / 7.0 * float(kn)
+        self.ct = float(ct)
         self.e_star, self.beta = float(e_star), float(beta)
-        self.mu, self.ct = float(mu), float(ct)
+        if g_star is None and e_star:
+            # identical materials: E = E* * 2(1-nu^2); G = E/(2(1+nu));
+            # G* = G/(2(2-nu))
+            e_mat = float(e_star) * 2.0 * (1.0 - nu * nu)
+            g_mat = e_mat / (2.0 * (1.0 + nu))
+            g_star = g_mat / (2.0 * (2.0 - nu))
+        self.g_star = float(g_star) if g_star else 0.0
+        self.mu_s, self.mu_r = float(mu), float(mu_r)
+        self.k_slots = int(k_slots)
+
         self.box_lo = wp.vec3(*box_lo)
         self.box_hi = wp.vec3(*box_hi)
         self.gravity = wp.vec3(*gravity)
 
-        self.x = wp.zeros(n, dtype=wp.vec3, device=self.device)
-        self.v = wp.zeros(n, dtype=wp.vec3, device=self.device)
-        self.f = wp.zeros(n, dtype=wp.vec3, device=self.device)
+        dev = self.device
+        self.x = wp.zeros(n, dtype=wp.vec3, device=dev)
+        self.v = wp.zeros(n, dtype=wp.vec3, device=dev)
+        self.w = wp.zeros(n, dtype=wp.vec3, device=dev)
+        self.f = wp.zeros(n, dtype=wp.vec3, device=dev)
+        self.tq = wp.zeros(n, dtype=wp.vec3, device=dev)
+        self.radius = wp.array(r_np, dtype=float, device=dev)
+        self.mass = wp.array(m_np, dtype=float, device=dev)
+        self.inv_mass = wp.array(1.0 / m_np, dtype=float, device=dev)
+        self.inv_inertia = wp.array(1.0 / inertia, dtype=float, device=dev)
+        self.flags = wp.zeros(n, dtype=wp.int32, device=dev)
+
+        self.ids = wp.full((n, self.k_slots), EMPTY_SLOT, dtype=wp.int32,
+                           device=dev)
+        self.xi_t = wp.zeros((n, self.k_slots), dtype=wp.vec3, device=dev)
+        self.th_r = wp.zeros((n, self.k_slots), dtype=wp.vec3, device=dev)
 
         dim = min(128, max(8, int(math.ceil(n ** (1.0 / 3.0)))))
-        self.grid = wp.HashGrid(dim, dim, dim, device=self.device)
+        self.grid = wp.HashGrid(dim, dim, dim, device=dev)
 
-    def set_state(self, x, v):
+    # -- state I/O ---------------------------------------------------------
+    def set_state(self, x, v, w=None, flags=None):
+        dev = self.device
         self.x = wp.array(np.asarray(x, dtype=np.float32), dtype=wp.vec3,
-                          device=self.device)
+                          device=dev)
         self.v = wp.array(np.asarray(v, dtype=np.float32), dtype=wp.vec3,
-                          device=self.device)
+                          device=dev)
+        if w is not None:
+            self.w = wp.array(np.asarray(w, dtype=np.float32), dtype=wp.vec3,
+                              device=dev)
+        if flags is not None:
+            self.flags = wp.array(np.asarray(flags, dtype=np.int32),
+                                  dtype=wp.int32, device=dev)
 
     def get_state(self):
         return self.x.numpy(), self.v.numpy()
 
+    def get_rotation(self):
+        return self.w.numpy()
+
+    # -- stepping ----------------------------------------------------------
     def step(self, dt):
-        self.grid.build(points=self.x, radius=2.0 * self.radius)
+        self.grid.build(points=self.x, radius=2.0 * self.max_radius)
+        wp.launch(prune_slots, dim=self.n,
+                  inputs=[self.x, self.radius, self.ids, self.xi_t, self.th_r,
+                          self.k_slots, self.box_lo, self.box_hi],
+                  device=self.device)
         wp.launch(compute_forces, dim=self.n,
-                  inputs=[self.grid.id, self.x, self.v, self.f,
-                          self.radius, self.mass, self.model,
-                          self.kn, self.cn, self.e_star, self.beta,
-                          self.mu, self.ct, self.box_lo, self.box_hi],
+                  inputs=[self.grid.id, self.x, self.v, self.w, self.radius,
+                          self.mass, self.f, self.tq,
+                          self.ids, self.xi_t, self.th_r, self.k_slots,
+                          self.max_radius,
+                          self.model, self.kn, self.cn, self.kt_lin, self.ct,
+                          self.e_star, self.g_star, self.beta,
+                          self.mu_s, self.mu_r, float(dt),
+                          self.box_lo, self.box_hi],
                   device=self.device)
         wp.launch(integrate, dim=self.n,
-                  inputs=[self.x, self.v, self.f,
-                          1.0 / self.mass, self.gravity, float(dt)],
+                  inputs=[self.x, self.v, self.w, self.f, self.tq,
+                          self.inv_mass, self.inv_inertia, self.flags,
+                          self.gravity, float(dt)],
                   device=self.device)
 
     def synchronize(self):

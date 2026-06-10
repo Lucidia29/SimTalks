@@ -4,8 +4,14 @@
 set -e
 cd "$(dirname "$0")/.."
 
+# non-interactive SSH on AutoDL images doesn't source conda into PATH
+if ! command -v python >/dev/null 2>&1; then
+    export PATH=/root/miniconda3/bin:$PATH
+fi
+PY=$(command -v python || command -v python3)
+
 if [ ! -d .venv-gpu ]; then
-    python -m venv .venv-gpu
+    "$PY" -m venv .venv-gpu
 fi
 source .venv-gpu/bin/activate
 pip install -q -e . pytest

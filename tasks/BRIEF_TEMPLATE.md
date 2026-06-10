@@ -18,7 +18,8 @@
 写完后在文件末尾追加一行: <!-- codex_NNN done -->
 ```
 
-调度方式（Claude 执行）：
+调度方式（Claude 执行；模型设定 Rui 2026-06-10 确认：gpt-5.5 + xhigh）：
 ```
-codex exec --cd <workdir> --skip-git-repo-check -s workspace-write "阅读并严格执行 <brief 路径> 中的任务简报"
+cmd /c "codex exec --cd <workdir> --skip-git-repo-check -s workspace-write -m gpt-5.5 -c model_reasoning_effort=\"xhigh\" \"阅读并严格执行 <brief 路径> 中的任务简报\" < NUL"
 ```
+注意：必须经 cmd 的 `< NUL` 关闭 stdin，否则 codex 在后台等待输入挂起。

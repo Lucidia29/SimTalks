@@ -24,5 +24,8 @@
 |---|----------|---------|------|----------------|--------|
 | 1 | hash-grid 空间哈希邻居搜索 | demcore/sim.py | PUBLIC | 标准方法；Warp 内置基础设施（Apache 2.0） | 06-09 |
 | 2 | 线性弹簧-阻尼 / Hertz 接触 | demcore/sim.py | PUBLIC | Cundall & Strack 1979; Johnson 1985 | 06-09 |
+| 3 | Mindlin 切向历史弹簧 + 摩擦锥投影回缩 | demcore/sim.py | PUBLIC | Mindlin & Deresiewicz 1953; Cundall & Strack 1979; Luding 2008（投影做法亦见旧代码经验点#3，公开文献已覆盖） | 06-10 |
+| 4 | EPSD 滚动阻力（弹簧+饱和帽） | demcore/sim.py | PUBLIC | Ai, Chen, Rotter & Ooi 2011 | 06-10 |
+| 5 | 每颗粒固定槽位接触历史表（双侧独立弹簧免原子操作） | demcore/sim.py | PUBLIC | GPU DEM 通行做法（如 Govender et al. Blaze-DEM 系列公开描述）；本实现细节为独立设计 | 06-10 |
 
 （后续条目按合并顺序追加；`LEGACY-NO-PUBLIC-REF` 条目每周汇总给 Rui。）
