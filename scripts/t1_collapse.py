@@ -33,23 +33,23 @@ KN = 1e4
 CN = 2.0 * 0.3 * math.sqrt(KN * MASS / 2.0)
 
 
-def make_column(r0, h0, seed=3):
+def make_column(r0, h0, seed=3, device=None):
     """Cylinder of jam-packed spheres with radius r0, height ~h0."""
     margin = 1.2
     n_seed = int(0.64 * (2 * r0 * margin) ** 2 * h0 * margin
                  / (4 / 3 * math.pi * R**3) * 0.9)
     box_hi = (2 * r0 * margin, h0 * margin, 2 * r0 * margin)
     x, r_eff = pack_box(n_seed, (0, 0, 0), box_hi, target_radius=R,
-                        target_phi=0.63, seed=seed)
+                        target_phi=0.63, seed=seed, device=device)
     c = np.array([box_hi[0] / 2, 0.0, box_hi[2] / 2])
     rad = np.hypot(x[:, 0] - c[0], x[:, 2] - c[2])
     keep = (rad < r0 - r_eff) & (x[:, 1] < h0)
     return x[keep] - [c[0], 0.0, c[2]], float(r_eff)
 
 
-def run_case(aspect, r0=0.05, device=None):
+def run_case(aspect, r0=0.05, mu_r=0.15, device=None):
     h0 = aspect * r0
-    col, r_eff = make_column(r0, h0)
+    col, r_eff = make_column(r0, h0, device=device)
     n = len(col)
     box = max(0.9, 10 * r0 * (1 + aspect))        # wide enough for runout
     cx = box / 2
@@ -58,7 +58,7 @@ def run_case(aspect, r0=0.05, device=None):
 
     sim = DemSim(n=n, radius=r_eff, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(box, max(0.5, 2 * h0), box),
-                 model="linear", kn=KN, cn=CN, ct=CN, mu=0.5, mu_r=0.15,
+                 model="linear", kn=KN, cn=CN, ct=CN, mu=0.5, mu_r=mu_r,
                  gravity=(0.0, -9.81, 0.0), device=device)
     sim.set_state(x=x, v=np.zeros_like(x))
     dt = 0.1 * math.sqrt(MASS / KN)
@@ -87,12 +87,15 @@ def run_case(aspect, r0=0.05, device=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--device", type=str, default=None)
+    ap.add_argument("--r0", type=float, default=0.05,
+                    help="column radius m (resolution: r0/particle dia)")
+    ap.add_argument("--mu-r", type=float, default=0.15)
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
 
     results = []
     for a in (0.5, 0.9, 1.4, 2.5):
-        r_ = run_case(a, device=args.device)
+        r_ = run_case(a, r0=args.r0, mu_r=args.mu_r, device=args.device)
         results.append(r_)
         print(f"a={a:<4} n={r_['n']:<6} runout={r_['runout']:<6} "
               f"static={r_['static']}")
