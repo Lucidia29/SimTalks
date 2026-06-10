@@ -27,5 +27,14 @@
 | 3 | Mindlin 切向历史弹簧 + 摩擦锥投影回缩 | demcore/sim.py | PUBLIC | Mindlin & Deresiewicz 1953; Cundall & Strack 1979; Luding 2008（投影做法亦见旧代码经验点#3，公开文献已覆盖） | 06-10 |
 | 4 | EPSD 滚动阻力（弹簧+饱和帽） | demcore/sim.py | PUBLIC | Ai, Chen, Rotter & Ooi 2011 | 06-10 |
 | 5 | 每颗粒固定槽位接触历史表（双侧独立弹簧免原子操作） | demcore/sim.py | PUBLIC | GPU DEM 通行做法（如 Govender et al. Blaze-DEM 系列公开描述）；本实现细节为独立设计 | 06-10 |
+| 6 | 材料对组合规则（E*/G* 串联、摩擦取小、阻尼几何平均） | demcore/sim.py `_pair_tables` | PUBLIC | Johnson 1985；DEM 通行做法 | 06-10 |
+
+## 已知模型限制（非溯源，供后续改进）
+
+- **HM no-slip 在近法向入射高估切向恢复系数**（T0-4，入射角<9°）：当前 Mindlin 切向模型为
+  增量 no-slip 弹簧，缺少完整 Mindlin-Deresiewicz 部分滑移加载历史。表现：θ≈2-4° 时 e_t≈1.0
+  而 Kharaz 实验≈0.79。gross-sliding 区（θ≥9°）吻合 RMS≈1%。文献（arXiv:2509.07461 综述）确认
+  各接触模型仅在 gross-sliding 区一致。改进项：实现完整 MD 模型或 Tsuji 积分型切向律 →
+  [[BACKLOG]] 已记。Kharaz 数据来源：Kratos benchmark4（Chung & Ooi 2011 数字化），DIGITIZED 级。
 
 （后续条目按合并顺序追加；`LEGACY-NO-PUBLIC-REF` 条目每周汇总给 Rui。）
