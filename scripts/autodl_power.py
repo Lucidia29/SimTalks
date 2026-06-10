@@ -54,6 +54,22 @@ def power_off(uuid):
                  {"instance_uuid": uuid})
 
 
+def release(uuid):
+    return _post("/api/v1/dev/instance/pro/release",
+                 {"instance_uuid": uuid})
+
+
+def create(gpu_spec="4090D", image="base-image-l2t43iu6uk", cuda_from=121,
+           name="demcore-auto", data_centers=None):
+    body = {"req_gpu_amount": 1, "expand_system_disk_by_gb": 0,
+            "gpu_spec_uuid": gpu_spec, "image_uuid": image,
+            "cuda_v_from": cuda_from, "instance_name": name,
+            "start_command": "sleep infinity"}
+    if data_centers:
+        body["data_center_list"] = data_centers
+    return _post("/api/v1/dev/instance/pro/create", body)
+
+
 def _rows(resp):
     data = resp.get("data") or {}
     return data.get("list", []) if isinstance(data, dict) else []
