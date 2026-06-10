@@ -8,7 +8,7 @@ if [ ! -d .venv-gpu ]; then
     python -m venv .venv-gpu
 fi
 source .venv-gpu/bin/activate
-pip install -q -e ".[dev]"
+pip install -q -e . pytest
 
 python - <<'EOF'
 import warp as wp
