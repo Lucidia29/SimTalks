@@ -1,0 +1,16 @@
+{
+  "description": "Bonded-particle cantilever beam under gravity (BPM; cf. T0-9). First particle is fixed by the runner via flags in code-driven runs; in pure-JSON form the chain sags as a free body with damped relaxation.",
+  "materials": [
+    {"name": "rock", "density": 2500, "kn": 1e4, "cn": 0.5, "friction": 0.5}
+  ],
+  "domain": {"lo": [0, 0, 0], "hi": [0.6, 0.6, 0.6], "wall_material": "rock"},
+  "particles": [
+    {"kind": "explicit", "material": "rock", "radius": 0.005,
+     "positions": [[0.20, 0.30, 0.30], [0.21, 0.30, 0.30], [0.22, 0.30, 0.30],
+                    [0.23, 0.30, 0.30], [0.24, 0.30, 0.30], [0.25, 0.30, 0.30],
+                    [0.26, 0.30, 0.30], [0.27, 0.30, 0.30]]}
+  ],
+  "bonds": {"kn": 2e9, "sigma_c": 1e30, "tau_c": 1e30, "gap_factor": 0.05},
+  "solver": {"duration": 0.5, "global_damping": 40.0},
+  "output": {"directory": "out/04_beam", "frame_interval": 0.1}
+}

@@ -1,0 +1,16 @@
+{
+  "description": "Jammed packed bed (RCP ~0.64) dropped a short distance; results archived to HDF5",
+  "materials": [
+    {"name": "beads", "density": 2500, "kn": 1e4, "cn": 0.43,
+     "ct": 0.43, "friction": 0.4, "rolling_friction": 0.1}
+  ],
+  "domain": {"lo": [0, 0, 0], "hi": [0.12, 0.3, 0.12], "wall_material": "beads"},
+  "particles": [
+    {"kind": "packed_bed", "material": "beads", "count": 2000,
+     "region_lo": [0.01, 0.05, 0.01], "region_hi": [0.11, 0.15, 0.11],
+     "target_phi": 0.62, "seed": 7}
+  ],
+  "solver": {"duration": 0.4},
+  "output": {"directory": "out/03_bed", "frame_interval": 0.1,
+             "formats": ["vtp", "h5"]}
+}

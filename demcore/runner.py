@@ -106,6 +106,7 @@ def build(scene: Scene):
             raise ValueError("v1 supports a single mesh boundary")
         mb = scene.mesh_boundaries[0]
         mesh_v, mesh_f = load_stl(mb.stl_path)
+        mesh_v = mesh_v + np.asarray(mb.translate, dtype=np.float32)
         mesh_mat = mat_index[mb.material]
 
     bonds = scene.bonds

@@ -61,6 +61,8 @@ class MeshBoundary(BaseModel):
     """Triangle-mesh boundary loaded from STL, with optional rigid motion."""
     stl_path: str
     material: str
+    translate: Vec3 = Field((0.0, 0.0, 0.0),
+                            description="m; applied to vertices after load")
     velocity: Vec3 = (0.0, 0.0, 0.0)
     omega: Vec3 = Field((0.0, 0.0, 0.0), description="rad/s, about pivot")
     pivot: Vec3 = (0.0, 0.0, 0.0)

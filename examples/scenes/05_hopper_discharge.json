@@ -1,0 +1,19 @@
+{
+  "description": "Hopper discharge through a triangle-mesh boundary (cf. T1-2 Beverloo). stl_path is relative to the repo root.",
+  "materials": [
+    {"name": "pellets", "density": 2500, "kn": 1e4, "cn": 0.61,
+     "ct": 0.61, "friction": 0.4, "rolling_friction": 0.1}
+  ],
+  "domain": {"lo": [0, 0, 0], "hi": [0.7, 0.8, 0.7], "wall_material": "pellets"},
+  "mesh_boundaries": [
+    {"stl_path": "assets/meshes/hopper.stl", "material": "pellets",
+     "translate": [0.35, 0.25, 0.35]}
+  ],
+  "particles": [
+    {"kind": "injector", "material": "pellets", "radius": 0.008,
+     "count": 1200, "center": [0.35, 0.68, 0.35], "disk_radius": 0.1,
+     "speed": 0.5, "rate": 4000, "seed": 3}
+  ],
+  "solver": {"duration": 2.0},
+  "output": {"directory": "out/05_hopper", "frame_interval": 0.2}
+}
