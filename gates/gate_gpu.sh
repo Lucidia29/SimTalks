@@ -4,16 +4,22 @@
 set -e
 cd "$(dirname "$0")/.."
 
-# non-interactive SSH on AutoDL images doesn't source conda into PATH
-if ! command -v python >/dev/null 2>&1; then
-    export PATH=/root/miniconda3/bin:$PATH
+# Ensure a Python >=3.10 environment. AutoDL base images ship miniconda
+# (sometimes with a py3.8 base), so prefer a dedicated conda env; fall back
+# to venv if the host python is already new enough.
+if [ -f /root/miniconda3/etc/profile.d/conda.sh ]; then
+    source /root/miniconda3/etc/profile.d/conda.sh
+    conda activate dem 2>/dev/null || conda create -y -n dem python=3.11
+    conda activate dem
+else
+    if ! command -v python >/dev/null 2>&1; then
+        export PATH=/root/miniconda3/bin:$PATH
+    fi
+    PY=$(command -v python || command -v python3)
+    [ -d .venv-gpu ] || "$PY" -m venv .venv-gpu
+    source .venv-gpu/bin/activate
 fi
-PY=$(command -v python || command -v python3)
-
-if [ ! -d .venv-gpu ]; then
-    "$PY" -m venv .venv-gpu
-fi
-source .venv-gpu/bin/activate
+python -c "import sys; assert sys.version_info[:2]>=(3,10), sys.version"
 pip install -q -e . pytest
 
 python - <<'EOF'

@@ -39,6 +39,23 @@ def _post(path, body):
         return json.loads(r.read().decode())
 
 
+def _get(path):
+    req = urllib.request.Request(
+        BASE + path,
+        headers={"Authorization": _token(),
+                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+        method="GET")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode())
+
+
+def snapshot(uuid):
+    """Instance detail incl. ssh_command / proxy_host / ssh_port / root_password.
+    (GET with query param; page_index/page_size are required filler.)"""
+    return _get(f"/api/v1/dev/instance/pro/snapshot?instance_uuid={uuid}"
+                f"&page_index=1&page_size=10")
+
+
 def list_instances():
     return _post("/api/v1/dev/instance/pro/list",
                  {"page_index": 1, "page_size": 100})
@@ -87,6 +104,13 @@ if __name__ == "__main__":
                 break
         else:
             print("not found")
+    elif cmd == "ssh":
+        d = snapshot(sys.argv[2]).get("data", {})
+        print(d.get("ssh_command"), "| password:", d.get("root_password"))
+    elif cmd == "create":
+        print(json.dumps(create(), ensure_ascii=False))
+    elif cmd == "release":
+        print(json.dumps(release(sys.argv[2]), ensure_ascii=False))
     elif cmd == "on":
         print(json.dumps(power_on(sys.argv[2]), ensure_ascii=False))
     elif cmd == "off":
