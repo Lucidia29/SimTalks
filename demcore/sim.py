@@ -266,6 +266,107 @@ def compute_forces(
     tq[i] = ti
 
 
+@wp.func
+def find_slot(ids: wp.array2d(dtype=wp.int32), i: int, partner: int,
+              k_slots: int) -> int:
+    """Read-only slot lookup (no claiming)."""
+    for k in range(k_slots):
+        if ids[i, k] == partner:
+            return k
+    return -1
+
+
+@wp.func
+def contact_elastic_pe(
+    delta: float, r_eff: float, share: float,
+    ids: wp.array2d(dtype=wp.int32),
+    xi_t: wp.array2d(dtype=wp.vec3),
+    th_r: wp.array2d(dtype=wp.vec3),
+    i: int, partner: int, k_slots: int,
+    model: int, kn: float, kt_lin: float,
+    e_star: float, g_star: float, mu_s: float, mu_r: float,
+) -> float:
+    """Elastic energy stored in one contact, scaled by `share`.
+
+    share = 0.5 for particle pairs (each side holds a duplicate spring),
+    1.0 for walls. Normal PE: 0.5 kn d^2 (linear) or (8/15) E* sqrt(R) d^2.5
+    (Hertz). Tangential/rolling springs add 0.5 k |s|^2 each.
+    """
+    pe = float(0.0)
+    kt = float(0.0)
+    if model == MODEL_LINEAR:
+        pe = 0.5 * kn * delta * delta
+        kt = kt_lin
+    else:
+        pe = 8.0 / 15.0 * e_star * wp.sqrt(r_eff) * delta * delta * wp.sqrt(delta)
+        kt = 8.0 * g_star * wp.sqrt(r_eff * delta)
+    if mu_s > 0.0 and kt > 0.0:
+        k = find_slot(ids, i, partner, k_slots)
+        if k >= 0:
+            xi = xi_t[i, k]
+            pe = pe + 0.5 * kt * wp.dot(xi, xi)
+            if mu_r > 0.0:
+                th = th_r[i, k]
+                k_r = kt * r_eff * r_eff
+                pe = pe + 0.5 * k_r * wp.dot(th, th)
+    return pe * share
+
+
+@wp.kernel
+def compute_energy(
+    grid: wp.uint64,
+    x: wp.array(dtype=wp.vec3),
+    v: wp.array(dtype=wp.vec3),
+    w: wp.array(dtype=wp.vec3),
+    radius: wp.array(dtype=float),
+    mass: wp.array(dtype=float),
+    inv_inertia: wp.array(dtype=float),
+    ids: wp.array2d(dtype=wp.int32),
+    xi_t: wp.array2d(dtype=wp.vec3),
+    th_r: wp.array2d(dtype=wp.vec3),
+    k_slots: int,
+    max_radius: float,
+    model: int, kn: float, kt_lin: float,
+    e_star: float, g_star: float, mu_s: float, mu_r: float,
+    gravity: wp.vec3,
+    box_lo: wp.vec3, box_hi: wp.vec3,
+    e_kin: wp.array(dtype=float),
+    e_pot: wp.array(dtype=float),
+    e_grav: wp.array(dtype=float),
+):
+    tid = wp.tid()
+    i = wp.hash_grid_point_id(grid, tid)
+    pi = x[i]
+    ri = radius[i]
+    mi = mass[i]
+
+    e_kin[i] = (0.5 * mi * wp.dot(v[i], v[i])
+                + 0.5 * (1.0 / inv_inertia[i]) * wp.dot(w[i], w[i]))
+    e_grav[i] = -mi * wp.dot(gravity, pi)
+
+    pe = float(0.0)
+    query = wp.hash_grid_query(grid, pi, ri + max_radius)
+    j = int(0)
+    while wp.hash_grid_query_next(query, j):
+        if j != i:
+            d = pi - x[j]
+            dist = wp.length(d)
+            rj = radius[j]
+            if dist < ri + rj and dist > 1.0e-9:
+                delta = ri + rj - dist
+                r_eff = ri * rj / (ri + rj)
+                pe += contact_elastic_pe(
+                    delta, r_eff, 0.5, ids, xi_t, th_r, i, j, k_slots,
+                    model, kn, kt_lin, e_star, g_star, mu_s, mu_r)
+    for face in range(6):
+        ov = wall_overlap(face, pi, ri, box_lo, box_hi)
+        if ov[3] > 0.0:
+            pe += contact_elastic_pe(
+                ov[3], ri, 1.0, ids, xi_t, th_r, i, WALL_ID_BASE - face,
+                k_slots, model, kn, kt_lin, e_star, g_star, mu_s, mu_r)
+    e_pot[i] = pe
+
+
 @wp.kernel
 def integrate(
     x: wp.array(dtype=wp.vec3),
@@ -355,6 +456,10 @@ class DemSim:
         dim = min(128, max(8, int(math.ceil(n ** (1.0 / 3.0)))))
         self.grid = wp.HashGrid(dim, dim, dim, device=dev)
 
+        self._e_kin = wp.zeros(n, dtype=float, device=dev)
+        self._e_pot = wp.zeros(n, dtype=float, device=dev)
+        self._e_grav = wp.zeros(n, dtype=float, device=dev)
+
     # -- state I/O ---------------------------------------------------------
     def set_state(self, x, v, w=None, flags=None):
         dev = self.device
@@ -400,3 +505,41 @@ class DemSim:
 
     def synchronize(self):
         wp.synchronize_device(self.device)
+
+    # -- diagnostics --------------------------------------------------------
+    def energy(self):
+        """Energy audit. Sums in float64 on host.
+
+        Returns dict: ke (translational+rotational), pe_contact (elastic
+        springs), pe_gravity (-m g.x, arbitrary reference), total.
+        """
+        self.grid.build(points=self.x, radius=2.0 * self.max_radius)
+        wp.launch(compute_energy, dim=self.n,
+                  inputs=[self.grid.id, self.x, self.v, self.w, self.radius,
+                          self.mass, self.inv_inertia,
+                          self.ids, self.xi_t, self.th_r, self.k_slots,
+                          self.max_radius,
+                          self.model, self.kn, self.kt_lin,
+                          self.e_star, self.g_star, self.mu_s, self.mu_r,
+                          self.gravity, self.box_lo, self.box_hi,
+                          self._e_kin, self._e_pot, self._e_grav],
+                  device=self.device)
+        ke = float(self._e_kin.numpy().astype(np.float64).sum())
+        pe_c = float(self._e_pot.numpy().astype(np.float64).sum())
+        pe_g = float(self._e_grav.numpy().astype(np.float64).sum())
+        return {"ke": ke, "pe_contact": pe_c, "pe_gravity": pe_g,
+                "total": ke + pe_c + pe_g}
+
+    def momentum(self):
+        """Linear momentum, angular momentum about the COM (float64, host)."""
+        x = self.x.numpy().astype(np.float64)
+        v = self.v.numpy().astype(np.float64)
+        w = self.w.numpy().astype(np.float64)
+        m = self.mass.numpy().astype(np.float64)
+        inertia = 1.0 / self.inv_inertia.numpy().astype(np.float64)
+        p = (m[:, None] * v).sum(axis=0)
+        com = (m[:, None] * x).sum(axis=0) / m.sum()
+        v_com = p / m.sum()
+        l_orb = np.cross(x - com, m[:, None] * (v - v_com)).sum(axis=0)
+        l_spin = (inertia[:, None] * w).sum(axis=0)
+        return p, l_orb + l_spin

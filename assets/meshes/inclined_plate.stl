@@ -1,0 +1,16 @@
+solid inclined_plate
+  facet normal -0.422618261741 0.906307787037 0
+    outer loop
+      vertex -0.453153893518 -0.21130913087 -0.5
+      vertex 0.453153893518 0.21130913087 0.5
+      vertex 0.453153893518 0.21130913087 -0.5
+    endloop
+  endfacet
+  facet normal -0.422618261741 0.906307787037 0
+    outer loop
+      vertex -0.453153893518 -0.21130913087 -0.5
+      vertex -0.453153893518 -0.21130913087 0.5
+      vertex 0.453153893518 0.21130913087 0.5
+    endloop
+  endfacet
+endsolid inclined_plate
