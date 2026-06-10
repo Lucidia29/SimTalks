@@ -7,6 +7,9 @@ out/
 *.png
 gate_bench.txt
 *.egg-info/
+# never commit credentials
+.autodl_token
+*.token
 
 # report figures are deliverables — keep them tracked
 !docs/**/*.png
