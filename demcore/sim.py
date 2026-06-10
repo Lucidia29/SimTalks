@@ -201,6 +201,7 @@ def compute_forces(
     w: wp.array(dtype=wp.vec3),
     radius: wp.array(dtype=float),
     mass: wp.array(dtype=float),
+    mat: wp.array(dtype=wp.int32),
     f: wp.array(dtype=wp.vec3),
     tq: wp.array(dtype=wp.vec3),
     ids: wp.array2d(dtype=wp.int32),
@@ -208,9 +209,14 @@ def compute_forces(
     th_r: wp.array2d(dtype=wp.vec3),
     k_slots: int,
     max_radius: float,
-    model: int, kn: float, cn: float, kt_lin: float, ct: float,
-    e_star: float, g_star: float, beta: float,
-    mu_s: float, mu_r: float, dt: float,
+    model: int,
+    kn_t: wp.array2d(dtype=float), cn_t: wp.array2d(dtype=float),
+    kt_t: wp.array2d(dtype=float), ct_t: wp.array2d(dtype=float),
+    es_t: wp.array2d(dtype=float), gs_t: wp.array2d(dtype=float),
+    be_t: wp.array2d(dtype=float),
+    mus_t: wp.array2d(dtype=float), mur_t: wp.array2d(dtype=float),
+    wall_mat: int,
+    dt: float,
     box_lo: wp.vec3, box_hi: wp.vec3,
 ):
     tid = wp.tid()
@@ -220,6 +226,7 @@ def compute_forces(
     wi = w[i]
     ri = radius[i]
     mi = mass[i]
+    mati = mat[i]
     fi = wp.vec3(0.0, 0.0, 0.0)
     ti = wp.vec3(0.0, 0.0, 0.0)
     zero = wp.vec3(0.0, 0.0, 0.0)
@@ -238,12 +245,15 @@ def compute_forces(
                 mj = mass[j]
                 m_eff = mi * mj / (mi + mj)
                 r_eff = ri * rj / (ri + rj)
+                mb = mat[j]
                 k = find_or_claim_slot(ids, i, j, k_slots)
                 ft = contact_response(
                     delta, n, vi, wi, ri, v[j], w[j], rj, m_eff, r_eff,
                     xi_t, th_r, i, k,
-                    model, kn, cn, kt_lin, ct, e_star, g_star, beta,
-                    mu_s, mu_r, dt)
+                    model, kn_t[mati, mb], cn_t[mati, mb],
+                    kt_t[mati, mb], ct_t[mati, mb],
+                    es_t[mati, mb], gs_t[mati, mb], be_t[mati, mb],
+                    mus_t[mati, mb], mur_t[mati, mb], dt)
                 ti += wp.spatial_top(ft)
                 fi += wp.spatial_bottom(ft)
 
@@ -257,8 +267,11 @@ def compute_forces(
             ft = contact_response(
                 ov[3], n, vi, wi, ri, zero, zero, ri, mi, ri,
                 xi_t, th_r, i, k,
-                model, kn, cn, kt_lin, ct, e_star, g_star, beta,
-                mu_s, mu_r, dt)
+                model, kn_t[mati, wall_mat], cn_t[mati, wall_mat],
+                kt_t[mati, wall_mat], ct_t[mati, wall_mat],
+                es_t[mati, wall_mat], gs_t[mati, wall_mat],
+                be_t[mati, wall_mat],
+                mus_t[mati, wall_mat], mur_t[mati, wall_mat], dt)
             ti += wp.spatial_top(ft)
             fi += wp.spatial_bottom(ft)
 
@@ -320,14 +333,18 @@ def compute_energy(
     w: wp.array(dtype=wp.vec3),
     radius: wp.array(dtype=float),
     mass: wp.array(dtype=float),
+    mat: wp.array(dtype=wp.int32),
     inv_inertia: wp.array(dtype=float),
     ids: wp.array2d(dtype=wp.int32),
     xi_t: wp.array2d(dtype=wp.vec3),
     th_r: wp.array2d(dtype=wp.vec3),
     k_slots: int,
     max_radius: float,
-    model: int, kn: float, kt_lin: float,
-    e_star: float, g_star: float, mu_s: float, mu_r: float,
+    model: int,
+    kn_t: wp.array2d(dtype=float), kt_t: wp.array2d(dtype=float),
+    es_t: wp.array2d(dtype=float), gs_t: wp.array2d(dtype=float),
+    mus_t: wp.array2d(dtype=float), mur_t: wp.array2d(dtype=float),
+    wall_mat: int,
     gravity: wp.vec3,
     box_lo: wp.vec3, box_hi: wp.vec3,
     e_kin: wp.array(dtype=float),
@@ -339,6 +356,7 @@ def compute_energy(
     pi = x[i]
     ri = radius[i]
     mi = mass[i]
+    mati = mat[i]
 
     e_kin[i] = (0.5 * mi * wp.dot(v[i], v[i])
                 + 0.5 * (1.0 / inv_inertia[i]) * wp.dot(w[i], w[i]))
@@ -355,15 +373,20 @@ def compute_energy(
             if dist < ri + rj and dist > 1.0e-9:
                 delta = ri + rj - dist
                 r_eff = ri * rj / (ri + rj)
+                mb = mat[j]
                 pe += contact_elastic_pe(
                     delta, r_eff, 0.5, ids, xi_t, th_r, i, j, k_slots,
-                    model, kn, kt_lin, e_star, g_star, mu_s, mu_r)
+                    model, kn_t[mati, mb], kt_t[mati, mb],
+                    es_t[mati, mb], gs_t[mati, mb],
+                    mus_t[mati, mb], mur_t[mati, mb])
     for face in range(6):
         ov = wall_overlap(face, pi, ri, box_lo, box_hi)
         if ov[3] > 0.0:
             pe += contact_elastic_pe(
                 ov[3], ri, 1.0, ids, xi_t, th_r, i, WALL_ID_BASE - face,
-                k_slots, model, kn, kt_lin, e_star, g_star, mu_s, mu_r)
+                k_slots, model, kn_t[mati, wall_mat], kt_t[mati, wall_mat],
+                es_t[mati, wall_mat], gs_t[mati, wall_mat],
+                mus_t[mati, wall_mat], mur_t[mati, wall_mat])
     e_pot[i] = pe
 
 
@@ -400,37 +423,106 @@ def _as_array(val, n):
     return a
 
 
+_TAB_KEYS = ("kn", "cn", "kt", "ct", "es", "gs", "be", "mus", "mur")
+
+
+def _pair_tables(model, materials, pair_overrides=None):
+    """Build symmetric M x M pair-property tables from material definitions.
+
+    Hertz combination rules (Johnson 1985; standard DEM practice):
+      1/E*_ab = (1-nu_a^2)/E_a + (1-nu_b^2)/E_b
+      1/G*_ab = (2-nu_a)/G_a + (2-nu_b)/G_b,  G = E/(2(1+nu))
+      beta (restitution damping): average.
+    Friction (mu_s, mu_r): min of the two materials (the softer surface
+    governs). Tangential dashpot ct: geometric mean. Linear-model normal/
+    tangential stiffness and damping: geometric mean (no universal
+    convention — use pair_overrides for any cross pair that matters).
+
+    Returns dict of MxM float32 arrays keyed by _TAB_KEYS.
+    """
+    m = len(materials)
+    tabs = {k: np.zeros((m, m), dtype=np.float32) for k in _TAB_KEYS}
+    for a in range(m):
+        for b in range(m):
+            ma, mb = materials[a], materials[b]
+            tabs["mus"][a, b] = min(ma.get("mu", 0.0), mb.get("mu", 0.0))
+            tabs["mur"][a, b] = min(ma.get("mu_r", 0.0), mb.get("mu_r", 0.0))
+            tabs["ct"][a, b] = math.sqrt(ma.get("ct", 0.0) * mb.get("ct", 0.0))
+            if model == MODEL_HERTZ:
+                ea, eb = ma["E"], mb["E"]
+                na, nb = ma.get("nu", 0.3), mb.get("nu", 0.3)
+                ga = ea / (2.0 * (1.0 + na))
+                gb = eb / (2.0 * (1.0 + nb))
+                tabs["es"][a, b] = 1.0 / ((1 - na * na) / ea + (1 - nb * nb) / eb)
+                tabs["gs"][a, b] = 1.0 / ((2 - na) / ga + (2 - nb) / gb)
+                tabs["be"][a, b] = 0.5 * (ma.get("beta", 0.0) + mb.get("beta", 0.0))
+            else:
+                kna, knb = ma["kn"], mb["kn"]
+                kta = ma.get("kt", 2.0 / 7.0 * kna)
+                ktb = mb.get("kt", 2.0 / 7.0 * knb)
+                tabs["kn"][a, b] = math.sqrt(kna * knb)
+                tabs["cn"][a, b] = math.sqrt(ma.get("cn", 0.0) * mb.get("cn", 0.0))
+                tabs["kt"][a, b] = math.sqrt(kta * ktb)
+    if pair_overrides:
+        for (a, b), kv in pair_overrides.items():
+            for key, val in kv.items():
+                tabs[key][a, b] = val
+                tabs[key][b, a] = val
+    return tabs
+
+
 class DemSim:
-    """Sphere DEM with contact history. radius/mass accept scalar or array."""
+    """Sphere DEM with contact history.
+
+    Single-material (default): pass scalar kn/cn/.../mu/mu_r as before.
+    Multi-material: pass materials=[{...}, ...] (dicts with E/nu/beta or
+    kn/cn/kt depending on model, plus mu/mu_r/ct), mat=<per-particle index>,
+    wall_material=<index>, pair_overrides={(a,b): {key: val}}.
+    radius/mass accept scalar or array.
+    """
 
     def __init__(self, n, radius, mass, box_lo, box_hi, model="linear",
                  kn=0.0, cn=0.0, kt=None, ct=0.0,
                  e_star=0.0, g_star=None, nu=0.3, beta=0.0,
                  mu=0.0, mu_r=0.0,
+                 materials=None, mat=None, wall_material=0, pair_overrides=None,
                  gravity=(0.0, -9.81, 0.0), device=None, k_slots=16):
         self.device = wp.get_device(device)
         self.n = n
         self.model = {"linear": MODEL_LINEAR, "hertz": MODEL_HERTZ}[model]
+        self.k_slots = int(k_slots)
 
         r_np = _as_array(radius, n)
         m_np = _as_array(mass, n)
         self.max_radius = float(r_np.max())
         inertia = 0.4 * m_np * r_np * r_np   # solid sphere
 
-        self.kn, self.cn = float(kn), float(cn)
-        # standard default for linear tangential stiffness: kt = 2/7 kn
-        self.kt_lin = float(kt) if kt is not None else 2.0 / 7.0 * float(kn)
-        self.ct = float(ct)
-        self.e_star, self.beta = float(e_star), float(beta)
-        if g_star is None and e_star:
-            # identical materials: E = E* * 2(1-nu^2); G = E/(2(1+nu));
-            # G* = G/(2(2-nu))
-            e_mat = float(e_star) * 2.0 * (1.0 - nu * nu)
-            g_mat = e_mat / (2.0 * (1.0 + nu))
-            g_star = g_mat / (2.0 * (2.0 - nu))
-        self.g_star = float(g_star) if g_star else 0.0
-        self.mu_s, self.mu_r = float(mu), float(mu_r)
-        self.k_slots = int(k_slots)
+        if materials is None:
+            # single material from scalar args (preserves prior behaviour)
+            kt_lin = float(kt) if kt is not None else 2.0 / 7.0 * float(kn)
+            gs = float(g_star) if g_star else 0.0
+            if self.model == MODEL_HERTZ and not g_star and e_star:
+                # identical materials: E = E* 2(1-nu^2); G = E/(2(1+nu));
+                # G* = G/(2(2-nu))
+                e_mat = float(e_star) * 2.0 * (1.0 - nu * nu)
+                g_mat = e_mat / (2.0 * (1.0 + nu))
+                gs = g_mat / (2.0 * (2.0 - nu))
+            scal = {"kn": float(kn), "cn": float(cn), "kt": kt_lin,
+                    "ct": float(ct), "es": float(e_star), "gs": gs,
+                    "be": float(beta), "mus": float(mu), "mur": float(mu_r)}
+            tabs = {k: np.array([[v]], dtype=np.float32) for k, v in scal.items()}
+            mat_np = np.zeros(n, dtype=np.int32)
+            self.wall_mat = 0
+        else:
+            tabs = _pair_tables(self.model, materials, pair_overrides)
+            mat_np = (np.zeros(n, dtype=np.int32) if mat is None
+                      else np.asarray(mat, dtype=np.int32))
+            self.wall_mat = int(wall_material)
+
+        dev0 = self.device
+        self._tab = {k: wp.array(tabs[k], dtype=float, device=dev0)
+                     for k in _TAB_KEYS}
+        self.mat = wp.array(mat_np, dtype=wp.int32, device=dev0)
 
         self.box_lo = wp.vec3(*box_lo)
         self.box_hi = wp.vec3(*box_hi)
@@ -487,14 +579,15 @@ class DemSim:
                   inputs=[self.x, self.radius, self.ids, self.xi_t, self.th_r,
                           self.k_slots, self.box_lo, self.box_hi],
                   device=self.device)
+        t = self._tab
         wp.launch(compute_forces, dim=self.n,
                   inputs=[self.grid.id, self.x, self.v, self.w, self.radius,
-                          self.mass, self.f, self.tq,
+                          self.mass, self.mat, self.f, self.tq,
                           self.ids, self.xi_t, self.th_r, self.k_slots,
-                          self.max_radius,
-                          self.model, self.kn, self.cn, self.kt_lin, self.ct,
-                          self.e_star, self.g_star, self.beta,
-                          self.mu_s, self.mu_r, float(dt),
+                          self.max_radius, self.model,
+                          t["kn"], t["cn"], t["kt"], t["ct"],
+                          t["es"], t["gs"], t["be"], t["mus"], t["mur"],
+                          self.wall_mat, float(dt),
                           self.box_lo, self.box_hi],
                   device=self.device)
         wp.launch(integrate, dim=self.n,
@@ -514,13 +607,14 @@ class DemSim:
         springs), pe_gravity (-m g.x, arbitrary reference), total.
         """
         self.grid.build(points=self.x, radius=2.0 * self.max_radius)
+        t = self._tab
         wp.launch(compute_energy, dim=self.n,
                   inputs=[self.grid.id, self.x, self.v, self.w, self.radius,
-                          self.mass, self.inv_inertia,
+                          self.mass, self.mat, self.inv_inertia,
                           self.ids, self.xi_t, self.th_r, self.k_slots,
-                          self.max_radius,
-                          self.model, self.kn, self.kt_lin,
-                          self.e_star, self.g_star, self.mu_s, self.mu_r,
+                          self.max_radius, self.model,
+                          t["kn"], t["kt"], t["es"], t["gs"],
+                          t["mus"], t["mur"], self.wall_mat,
                           self.gravity, self.box_lo, self.box_hi,
                           self._e_kin, self._e_pot, self._e_grav],
                   device=self.device)
