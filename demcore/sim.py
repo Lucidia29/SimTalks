@@ -452,6 +452,96 @@ def compute_energy(
     e_pot[i] = pe
 
 
+BOND_EMPTY = -1
+BOND_BROKEN = -2
+
+
+@wp.kernel
+def bond_forces(
+    x: wp.array(dtype=wp.vec3),
+    v: wp.array(dtype=wp.vec3),
+    w: wp.array(dtype=wp.vec3),
+    radius: wp.array(dtype=float),
+    f: wp.array(dtype=wp.vec3),
+    tq: wp.array(dtype=wp.vec3),
+    b_ids: wp.array2d(dtype=wp.int32),
+    b_fn: wp.array2d(dtype=float),
+    b_fs: wp.array2d(dtype=wp.vec3),
+    b_mt: wp.array2d(dtype=float),
+    b_mb: wp.array2d(dtype=wp.vec3),
+    kb_slots: int,
+    knb: float, ksb: float,          # bond stiffnesses [Pa/m]
+    sig_c: float, tau_c: float,      # strengths [Pa]
+    lam: float,                      # bond radius factor
+    dt: float,
+):
+    """Parallel-bond (BPM) forces/moments, Potyondy & Cundall (2004).
+
+    Incremental updates of axial force, shear force, twisting and bending
+    moments from relative motion at the bond midpoint; tensile/shear failure
+    by maximum-stress criteria. Each side of a pair holds its own copy of the
+    bond state; all updates are antisymmetric (force/shear) or symmetric
+    (moments split into twist/bend about n), so the copies agree and both
+    sides reach the failure verdict on the same step without communication.
+    Adds into f/tq (launch after compute_forces, which overwrites them).
+    """
+    i = wp.tid()
+    fi = wp.vec3(0.0, 0.0, 0.0)
+    ti = wp.vec3(0.0, 0.0, 0.0)
+    for k in range(kb_slots):
+        j = b_ids[i, k]
+        if j >= 0:
+            d = x[i] - x[j]
+            dist = wp.length(d)
+            if dist > 1.0e-9:
+                n = d / dist
+                rb = lam * wp.min(radius[i], radius[j])
+                area = math.pi * rb * rb
+                i_mom = 0.25 * math.pi * rb * rb * rb * rb
+                j_mom = 2.0 * i_mom
+
+                # relative velocity at bond midpoint + relative rotation
+                vrel = (v[i] - v[j]
+                        - wp.cross(w[i] * radius[i] + w[j] * radius[j], n))
+                vn = wp.dot(vrel, n)            # >0 stretching
+                vt = vrel - vn * n
+                w_rel = w[i] - w[j]
+                wn = wp.dot(w_rel, n)           # twist rate
+                wb = w_rel - wn * n             # bending rate
+
+                # incremental updates (rotate stored vectors into the
+                # current bond plane first)
+                fn = b_fn[i, k] + knb * area * vn * dt
+                fs = b_fs[i, k]
+                fs = fs - wp.dot(fs, n) * n
+                fs = fs - ksb * area * vt * dt
+                mt = b_mt[i, k] + ksb * j_mom * wn * dt
+                mb = b_mb[i, k]
+                mb = mb - wp.dot(mb, n) * n
+                mb = mb - knb * i_mom * wb * dt
+
+                # maximum-stress failure (PC2004 eqs.)
+                sig_max = fn / area + wp.length(mb) * rb / i_mom
+                tau_max = wp.length(fs) / area + wp.abs(mt) * rb / j_mom
+                if sig_max >= sig_c or tau_max >= tau_c:
+                    b_ids[i, k] = BOND_BROKEN
+                    b_fn[i, k] = 0.0
+                    b_fs[i, k] = wp.vec3(0.0, 0.0, 0.0)
+                    b_mt[i, k] = 0.0
+                    b_mb[i, k] = wp.vec3(0.0, 0.0, 0.0)
+                else:
+                    b_fn[i, k] = fn
+                    b_fs[i, k] = fs
+                    b_mt[i, k] = mt
+                    b_mb[i, k] = mb
+                    # tension resists stretching: force on i along -n
+                    fi += -fn * n + fs
+                    ti += (mt * n + mb
+                           + wp.cross(-(radius[i]) * n, fs))
+    f[i] = f[i] + fi
+    tq[i] = tq[i] + ti
+
+
 @wp.kernel
 def integrate(
     x: wp.array(dtype=wp.vec3),
@@ -466,6 +556,7 @@ def integrate(
     periodic: wp.vec3i,
     box_lo: wp.vec3,
     box_hi: wp.vec3,
+    global_damping: float,
     dt: float,
 ):
     i = wp.tid()
@@ -475,6 +566,9 @@ def integrate(
         w[i] = wp.vec3(0.0, 0.0, 0.0)
         return
     if (fl & FIX_TRANSLATION) == 0:
+        if global_damping > 0.0:
+            v[i] = v[i] * (1.0 - global_damping * dt)
+            w[i] = w[i] * (1.0 - global_damping * dt)
         v[i] = v[i] + (f[i] * inv_mass[i] + gravity) * dt
         p = x[i] + v[i] * dt
         # periodic wrap (per axis); see register: v1 wraps positions only,
@@ -567,11 +661,23 @@ class DemSim:
                  materials=None, mat=None, wall_material=0, pair_overrides=None,
                  mesh_vertices=None, mesh_faces=None, mesh_material=None,
                  periodic=(False, False, False),
+                 bond_kn=0.0, bond_ks=None, bond_sigma_c=1e30,
+                 bond_tau_c=1e30, bond_lambda=1.0, kb_slots=8,
+                 global_damping=0.0,
                  gravity=(0.0, -9.81, 0.0), device=None, k_slots=16):
         self.device = wp.get_device(device)
         self.n = n
         self.model = {"linear": MODEL_LINEAR, "hertz": MODEL_HERTZ}[model]
         self.k_slots = int(k_slots)
+        self.kb_slots = int(kb_slots)
+        self.bond_kn = float(bond_kn)
+        self.bond_ks = float(bond_ks) if bond_ks is not None \
+            else 0.4 * float(bond_kn)
+        self.bond_sigma_c = float(bond_sigma_c)
+        self.bond_tau_c = float(bond_tau_c)
+        self.bond_lambda = float(bond_lambda)
+        self.global_damping = float(global_damping)
+        self.has_bonds = False
 
         r_np = _as_array(radius, n)
         m_np = _as_array(mass, n)
@@ -645,6 +751,13 @@ class DemSim:
         self.xi_t = wp.zeros((n, self.k_slots), dtype=wp.vec3, device=dev)
         self.th_r = wp.zeros((n, self.k_slots), dtype=wp.vec3, device=dev)
 
+        self.b_ids = wp.full((n, self.kb_slots), BOND_EMPTY, dtype=wp.int32,
+                             device=dev)
+        self.b_fn = wp.zeros((n, self.kb_slots), dtype=float, device=dev)
+        self.b_fs = wp.zeros((n, self.kb_slots), dtype=wp.vec3, device=dev)
+        self.b_mt = wp.zeros((n, self.kb_slots), dtype=float, device=dev)
+        self.b_mb = wp.zeros((n, self.kb_slots), dtype=wp.vec3, device=dev)
+
         dim = min(128, max(8, int(math.ceil(n ** (1.0 / 3.0)))))
         self.grid = wp.HashGrid(dim, dim, dim, device=dev)
 
@@ -674,6 +787,50 @@ class DemSim:
 
     def get_rotation(self):
         return self.w.numpy()
+
+    # -- bonds ---------------------------------------------------------------
+    def bond_particles(self, gap_factor=0.05, pairs=None):
+        """Create parallel bonds between spheres whose surface gap is within
+        gap_factor*(ri+rj), or between explicit (i, j) pairs. Fills both
+        sides' bond slot tables; returns the number of bonds created."""
+        x = self.x.numpy().astype(np.float64)
+        r = self.radius.numpy().astype(np.float64)
+        ids = self.b_ids.numpy()
+        if pairs is None:
+            pairs = []
+            cell = 2.0 * (1.0 + gap_factor) * float(r.max())
+            idx = np.floor(x / cell).astype(np.int64)
+            buckets = {}
+            for i, c in enumerate(map(tuple, idx)):
+                buckets.setdefault(c, []).append(i)
+            for c, members in buckets.items():
+                neigh = []
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        for dz in (-1, 0, 1):
+                            neigh += buckets.get((c[0]+dx, c[1]+dy, c[2]+dz), [])
+                for i in members:
+                    for j in neigh:
+                        if j > i:
+                            d = float(np.linalg.norm(x[i] - x[j]))
+                            if d < (r[i] + r[j]) * (1.0 + gap_factor):
+                                pairs.append((i, j))
+        created = 0
+        for i, j in pairs:
+            si = np.where(ids[i] == BOND_EMPTY)[0]
+            sj = np.where(ids[j] == BOND_EMPTY)[0]
+            if len(si) and len(sj):
+                ids[i, si[0]] = j
+                ids[j, sj[0]] = i
+                created += 1
+        self.b_ids = wp.array(ids, dtype=wp.int32, device=self.device)
+        if created:
+            self.has_bonds = True
+        return created
+
+    def bond_count(self):
+        """Number of intact bonds (each bond counted once)."""
+        return int((self.b_ids.numpy() >= 0).sum()) // 2
 
     # -- mesh boundary motion ----------------------------------------------
     def set_mesh_motion(self, velocity=(0.0, 0.0, 0.0),
@@ -728,11 +885,22 @@ class DemSim:
                           self.periodic,
                           float(dt), self.box_lo, self.box_hi],
                   device=self.device)
+        if self.has_bonds:
+            wp.launch(bond_forces, dim=self.n,
+                      inputs=[self.x, self.v, self.w, self.radius,
+                              self.f, self.tq,
+                              self.b_ids, self.b_fn, self.b_fs,
+                              self.b_mt, self.b_mb, self.kb_slots,
+                              self.bond_kn, self.bond_ks,
+                              self.bond_sigma_c, self.bond_tau_c,
+                              self.bond_lambda, float(dt)],
+                      device=self.device)
         wp.launch(integrate, dim=self.n,
                   inputs=[self.x, self.v, self.w, self.f, self.tq,
                           self.inv_mass, self.inv_inertia, self.flags,
                           self.gravity, self.periodic,
-                          self.box_lo, self.box_hi, float(dt)],
+                          self.box_lo, self.box_hi,
+                          self.global_damping, float(dt)],
                   device=self.device)
         if self.mesh is not None:
             self._advance_mesh(dt)
@@ -794,7 +962,7 @@ class DemSim:
         """
         np.savez(
             path,
-            _fmt=np.int32(1), n=np.int32(self.n), model=np.int32(self.model),
+            _fmt=np.int32(2), n=np.int32(self.n), model=np.int32(self.model),
             k_slots=np.int32(self.k_slots), wall_mat=np.int32(self.wall_mat),
             time=np.float64(self.time), nsteps=np.int64(self.nsteps),
             box_lo=np.array([self.box_lo[0], self.box_lo[1], self.box_lo[2]]),
@@ -804,6 +972,14 @@ class DemSim:
             radius=self.radius.numpy(), mass=self.mass.numpy(),
             mat=self.mat.numpy(), flags=self.flags.numpy(),
             ids=self.ids.numpy(), xi_t=self.xi_t.numpy(), th_r=self.th_r.numpy(),
+            kb_slots=np.int32(self.kb_slots),
+            bond_params=np.array([self.bond_kn, self.bond_ks,
+                                  self.bond_sigma_c, self.bond_tau_c,
+                                  self.bond_lambda, self.global_damping],
+                                 dtype=np.float64),
+            b_ids=self.b_ids.numpy(), b_fn=self.b_fn.numpy(),
+            b_fs=self.b_fs.numpy(), b_mt=self.b_mt.numpy(),
+            b_mb=self.b_mb.numpy(),
             **{f"tab_{k}": self._tab[k].numpy() for k in _TAB_KEYS},
         )
 
@@ -812,10 +988,11 @@ class DemSim:
         """Reconstruct a DemSim from a checkpoint written by save()."""
         d = np.load(path if str(path).endswith(".npz") else str(path) + ".npz")
         model_name = "linear" if int(d["model"]) == MODEL_LINEAR else "hertz"
+        kb = int(d["kb_slots"]) if int(d["_fmt"]) >= 2 else 8
         sim = cls(n=int(d["n"]), radius=d["radius"], mass=d["mass"],
                   box_lo=tuple(d["box_lo"]), box_hi=tuple(d["box_hi"]),
                   model=model_name, gravity=tuple(d["gravity"]),
-                  device=device, k_slots=int(d["k_slots"]))
+                  device=device, k_slots=int(d["k_slots"]), kb_slots=kb)
         dev = sim.device
         sim.wall_mat = int(d["wall_mat"])
         sim.time = float(d["time"])
@@ -830,6 +1007,16 @@ class DemSim:
         sim.th_r = wp.array(d["th_r"], dtype=wp.vec3, device=dev)
         sim._tab = {k: wp.array(d[f"tab_{k}"], dtype=float, device=dev)
                     for k in _TAB_KEYS}
+        if int(d["_fmt"]) >= 2:
+            bp = d["bond_params"]
+            (sim.bond_kn, sim.bond_ks, sim.bond_sigma_c,
+             sim.bond_tau_c, sim.bond_lambda, sim.global_damping) = map(float, bp)
+            sim.b_ids = wp.array(d["b_ids"], dtype=wp.int32, device=dev)
+            sim.b_fn = wp.array(d["b_fn"], dtype=float, device=dev)
+            sim.b_fs = wp.array(d["b_fs"], dtype=wp.vec3, device=dev)
+            sim.b_mt = wp.array(d["b_mt"], dtype=float, device=dev)
+            sim.b_mb = wp.array(d["b_mb"], dtype=wp.vec3, device=dev)
+            sim.has_bonds = bool((d["b_ids"] >= 0).any())
         return sim
 
 

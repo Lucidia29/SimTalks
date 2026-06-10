@@ -34,6 +34,8 @@
 | 10 | 半径生长法体积填充（生长+松弛至 jamming） | demcore/generate.py `pack_box` | PUBLIC | Lubachevsky & Stillinger 1990 方法族；He, Ekere & Cai 1999 | 06-10 |
 | 11 | 注入器（盘面源、栅格出生防重叠、批间隔保间距） | demcore/generate.py `DiskInjector` | PUBLIC | 工程常规设计；需求语义来自 feature_inventory（L1 知识级） | 06-10 |
 | 12 | 周期边界 v1（位置回卷+周期轴禁壁） | demcore/sim.py integrate | PUBLIC | 标准做法 | 06-10 |
+| 13 | 平行键 BPM（轴/剪/扭/弯增量更新 + 最大应力断裂判据） | demcore/sim.py `bond_forces` | PUBLIC | Potyondy & Cundall, IJRMMS 41 (2004) | 06-10 |
+| 14 | 全局粘性阻尼（准静态松弛） | demcore/sim.py `integrate` | PUBLIC | DEM 通行做法；仅用于静力松弛，动力学验证算例不启用 | 06-10 |
 
 - **PBC v1 限制**（T0-15）：仅位置回卷；**跨周期面的接触对不生效**（hash-grid 不跨界搜索，
   需 ghost 颗粒机制，已入 BACKLOG）。当前适用：稀疏流/单颗粒回卷场景；不适用：跨界密集接触。
