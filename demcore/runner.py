@@ -1,0 +1,239 @@
+"""Scene executor: declarative Scene -> DemSim -> frames + machine-readable
+RunReport. The imperative counterpart of demcore.schema; the only place an
+agent-facing JSON becomes solver calls.
+"""
+
+import json
+import math
+import os
+
+import numpy as np
+
+from .schema import Scene
+from .sim import DemSim, INACTIVE, stable_timestep
+from .generate import pack_box, park_inactive, DiskInjector
+from .meshio import load_stl
+
+
+def _beta_from_restitution(e):
+    ln = math.log(e)
+    return -ln / math.sqrt(ln * ln + math.pi * math.pi)
+
+
+def _materials_to_dicts(scene: Scene):
+    out = []
+    for m in scene.materials:
+        d = {"mu": m.friction, "mu_r": m.rolling_friction}
+        if m.ct is not None:
+            d["ct"] = m.ct
+        if scene.contact_model.type == "linear":
+            d["kn"] = m.kn
+            if m.cn is not None:
+                d["cn"] = m.cn
+            if m.kt is not None:
+                d["kt"] = m.kt
+        else:
+            d["E"] = m.young
+            d["nu"] = m.poisson
+            if m.restitution is not None:
+                d["beta"] = _beta_from_restitution(m.restitution)
+        out.append(d)
+    return out
+
+
+def build(scene: Scene):
+    """Construct DemSim + injector plan from a validated Scene."""
+    mat_index = {m.name: i for i, m in enumerate(scene.materials)}
+    densities = {m.name: m.density for m in scene.materials}
+
+    # --- resolve particle sources -> initial arrays + injector specs -------
+    xs, rs, ms, mats, vs = [], [], [], [], []
+    injector_specs = []
+    for src in scene.particles:
+        if src.kind == "explicit":
+            pos = np.asarray(src.positions, dtype=np.float64)
+            n_s = len(pos)
+            xs.append(pos)
+            vs.append(np.asarray(src.velocities, dtype=np.float64)
+                      if src.velocities is not None else np.zeros((n_s, 3)))
+            rs.append(np.full(n_s, src.radius))
+            mat_i = mat_index[src.material]
+            rho = densities[src.material]
+            ms.append(np.full(n_s, 4 / 3 * math.pi * src.radius**3 * rho))
+            mats.append(np.full(n_s, mat_i, dtype=np.int32))
+        elif src.kind == "packed_bed":
+            pos, r_pack = pack_box(src.count, src.region_lo, src.region_hi,
+                                   target_phi=src.target_phi, seed=src.seed)
+            xs.append(np.asarray(pos, dtype=np.float64))
+            vs.append(np.zeros((len(pos), 3)))
+            rs.append(np.full(len(pos), r_pack))
+            rho = densities[src.material]
+            ms.append(np.full(len(pos), 4 / 3 * math.pi * r_pack**3 * rho))
+            mats.append(np.full(len(pos), mat_index[src.material], dtype=np.int32))
+        elif src.kind == "injector":
+            injector_specs.append(src)
+        else:                                            # pragma: no cover
+            raise ValueError(f"unknown source kind {src.kind}")
+
+    n_explicit = int(sum(len(a) for a in xs))
+    n_inject = int(sum(s.count for s in injector_specs))
+    n = n_explicit + n_inject
+    if n == 0:
+        raise ValueError("scene has no particles")
+
+    x = np.vstack(xs) if xs else np.zeros((0, 3))
+    v = np.vstack(vs) if vs else np.zeros((0, 3))
+    r = np.concatenate(rs) if rs else np.zeros(0)
+    m = np.concatenate(ms) if ms else np.zeros(0)
+    mt = np.concatenate(mats) if mats else np.zeros(0, dtype=np.int32)
+    # parked injector particles appended at the end
+    for s in injector_specs:
+        rho = densities[s.material]
+        x = np.vstack([x, np.zeros((s.count, 3))])
+        v = np.vstack([v, np.zeros((s.count, 3))])
+        r = np.concatenate([r, np.full(s.count, s.radius)])
+        m = np.concatenate([m, np.full(s.count,
+                                       4 / 3 * math.pi * s.radius**3 * rho)])
+        mt = np.concatenate([mt, np.full(s.count, mat_index[s.material],
+                                         dtype=np.int32)])
+
+    # --- mesh boundary (v1: at most one) ------------------------------------
+    mesh_v = mesh_f = None
+    mesh_mat = None
+    if scene.mesh_boundaries:
+        if len(scene.mesh_boundaries) > 1:
+            raise ValueError("v1 supports a single mesh boundary")
+        mb = scene.mesh_boundaries[0]
+        mesh_v, mesh_f = load_stl(mb.stl_path)
+        mesh_mat = mat_index[mb.material]
+
+    bonds = scene.bonds
+    sim = DemSim(
+        n=n, radius=r, mass=m,
+        box_lo=scene.domain.lo, box_hi=scene.domain.hi,
+        model=scene.contact_model.type,
+        materials=_materials_to_dicts(scene), mat=mt,
+        wall_material=mat_index[scene.domain.wall_material],
+        mesh_vertices=mesh_v, mesh_faces=mesh_f, mesh_material=mesh_mat,
+        periodic=scene.domain.periodic,
+        bond_kn=bonds.kn if bonds else 0.0,
+        bond_ks=(bonds.ks if bonds and bonds.ks else None),
+        bond_sigma_c=bonds.sigma_c if bonds else 1e30,
+        bond_tau_c=bonds.tau_c if bonds else 1e30,
+        bond_lambda=bonds.radius_factor if bonds else 1.0,
+        global_damping=scene.solver.global_damping,
+        gravity=scene.solver.gravity,
+        device=scene.solver.device,
+    )
+    sim.set_state(x=x, v=v)
+    if scene.mesh_boundaries:
+        mb = scene.mesh_boundaries[0]
+        sim.set_mesh_motion(mb.velocity, mb.omega, mb.pivot)
+
+    injectors = []
+    if injector_specs:
+        base = n_explicit
+        for s in injector_specs:
+            idx = range(base, base + s.count)
+            park_inactive(sim, idx)
+            inj = DiskInjector(sim, center=s.center, radius=s.disk_radius,
+                               direction=s.direction, speed=s.speed,
+                               rate=s.rate, particle_radius=s.radius,
+                               seed=s.seed)
+            inj.pool = [int(i) for i in idx]
+            injectors.append(inj)
+            base += s.count
+
+    if bonds:
+        nb = sim.bond_particles(gap_factor=bonds.gap_factor)
+        if nb == 0:
+            raise ValueError("bond spec given but no bonds created")
+
+    return sim, injectors
+
+
+def _auto_dt(scene: Scene, sim):
+    if scene.solver.dt != "auto":
+        return float(scene.solver.dt)
+    r_min = float(sim.radius.numpy().min())
+    m_min = float(sim.mass.numpy().min())
+    if scene.contact_model.type == "linear":
+        kn_max = max(m_.kn for m_ in scene.materials)
+        dt = stable_timestep("linear", radius=r_min, mass=m_min, kn=kn_max)
+    else:
+        g_min = min(m_.young / (2 * (1 + m_.poisson)) for m_ in scene.materials)
+        rho_max = max(m_.density for m_ in scene.materials)
+        dt = stable_timestep("hertz", radius=r_min, density=rho_max,
+                             shear_modulus=g_min)
+    # bonds are usually the stiffest elements
+    if scene.bonds:
+        k_ax = scene.bonds.kn * math.pi * r_min**2
+        dt = min(dt, 0.2 * math.sqrt((m_min / 2.0) / k_ax))
+    return dt
+
+
+def run(scene: Scene, progress=None):
+    """Execute a Scene. Returns a machine-readable report dict."""
+    sim, injectors = build(scene)
+    dt = _auto_dt(scene, sim)
+    steps = int(round(scene.solver.duration / dt))
+    out_dir = scene.output.directory
+    frame_every = (int(round(scene.output.frame_interval / dt))
+                   if scene.output.frame_interval > 0 else 0)
+    if frame_every:
+        os.makedirs(out_dir, exist_ok=True)
+
+    frames = []
+    e_hist = []
+    for s_i in range(steps):
+        sim.step(dt)
+        for inj in injectors:
+            inj.update(sim.time, dt)
+        if frame_every and (s_i + 1) % frame_every == 0:
+            k = len(frames)
+            if "vtp" in scene.output.formats:
+                from .viz import dump_frame
+                xs, vs_ = sim.get_state()
+                mask = (sim.flags.numpy() & INACTIVE) == 0
+                dump_frame(os.path.join(out_dir, f"frame_{k:04d}.vtp"),
+                           xs[mask], float(sim.max_radius), vs_[mask])
+            e = sim.energy()
+            e["time"] = sim.time
+            e_hist.append(e)
+            frames.append({"index": k, "time": sim.time})
+            if progress:
+                progress(s_i + 1, steps, e)
+
+    xs, vs_ = sim.get_state()
+    mask = (sim.flags.numpy() & INACTIVE) == 0
+    speed = np.linalg.norm(vs_[mask], axis=1) if mask.any() else np.zeros(1)
+    e = sim.energy()
+    report = {
+        "scene": scene.description,
+        "n_particles": int(sim.n),
+        "n_active": int(mask.sum()),
+        "steps": steps, "dt": dt, "duration": sim.time,
+        "bonds_intact": sim.bond_count() if sim.has_bonds else None,
+        "final": {
+            "ke": e["ke"], "pe_contact": e["pe_contact"],
+            "max_speed": float(speed.max()),
+            "finite": bool(np.isfinite(xs).all() and np.isfinite(vs_).all()),
+        },
+        "frames": frames,
+        "energy_history": e_hist,
+        "output_dir": out_dir if frame_every else None,
+    }
+    if frame_every:
+        with open(os.path.join(out_dir, "report.json"), "w",
+                  encoding="utf-8") as f:
+            json.dump(report, f, indent=1)
+    return report
+
+
+def run_json(scene_json, progress=None):
+    """Validate + run a scene given as JSON text or dict (agent entry point)."""
+    if isinstance(scene_json, str):
+        scene = Scene.model_validate_json(scene_json)
+    else:
+        scene = Scene.model_validate(scene_json)
+    return run(scene, progress=progress)
