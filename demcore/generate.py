@@ -1,17 +1,22 @@
-"""Particle generation: volume packing and packing-fraction measurement.
+"""Particle generation: volume packing, disk injector, packing measurement.
 
 pack_box uses the radius-growth (expansion) method: seed many small spheres,
 then grow their radius while DEM-relaxing overlaps, until the target solid
 fraction or jamming. This reaches random close packing (~0.64), unlike a
 poured bed (~0.60). Reference method family: Lubachevsky & Stillinger (1990);
 He, Ekere & Cai (1999). Returns positions + radius for a fixed-n DemSim.
+
+DiskInjector activates pre-allocated INACTIVE particles (fixed-n design, see
+docs/result_format_spec.md) in batches on a jittered disk lattice. Overlap-free
+birth is guaranteed geometrically: lattice spacing > 2r within a batch, and a
+minimum time between batches so the previous batch clears the spawn plane.
 """
 
 import math
 
 import numpy as np
 
-from .sim import DemSim
+from .sim import DemSim, INACTIVE
 
 
 def packing_fraction(x, radius, lo, hi, margin=None):
@@ -101,3 +106,99 @@ def pack_box(n, box_lo, box_hi, target_radius=None, target_phi=0.64,
         r = min(r * rate, cap)
 
     return best_x, best_r
+
+
+def park_inactive(sim, indices, anchor=None):
+    """Park the given particles outside the domain and mark them INACTIVE.
+    They form a sparse line so they never contact each other."""
+    x = sim.x.numpy()
+    fl = sim.flags.numpy()
+    r = float(sim.max_radius)
+    if anchor is None:
+        hi = np.array([sim.box_hi[0], sim.box_hi[1], sim.box_hi[2]])
+        anchor = hi + 10.0 * r
+    for k, i in enumerate(indices):
+        x[i] = anchor + np.array([3.0 * r * k, 0.0, 0.0])
+        fl[i] |= INACTIVE
+    import warp as wp
+    sim.x = wp.array(x, dtype=wp.vec3, device=sim.device)
+    sim.flags = wp.array(fl, dtype=wp.int32, device=sim.device)
+
+
+class DiskInjector:
+    """Activates parked particles through a circular face source.
+
+    center/axis define the disk; particles spawn on a jittered lattice on the
+    disk and leave along -axis... actually along `direction` (default -axis is
+    gravity-ward only if you choose it). rate is particles/second on average.
+    Overlap-free by construction: in-batch lattice spacing >= spacing_factor*2r;
+    consecutive batches are separated by at least (spacing_factor*2r)/speed.
+
+    Dev-stage implementation does a host round-trip of x/v/flags on each spawn
+    event; production batching on-device comes with the HDF5/IO phase.
+    """
+
+    def __init__(self, sim, center, radius, direction=(0.0, -1.0, 0.0),
+                 speed=1.0, rate=100.0, particle_radius=None,
+                 spacing_factor=1.1, seed=0):
+        self.sim = sim
+        self.center = np.asarray(center, dtype=float)
+        self.radius = float(radius)
+        d = np.asarray(direction, dtype=float)
+        self.dir = d / np.linalg.norm(d)
+        self.speed = float(speed)
+        self.rate = float(rate)
+        self.rng = np.random.default_rng(seed)
+        r = float(particle_radius if particle_radius else sim.max_radius)
+        self.r = r
+        # lattice over the disk's bounding square
+        pitch = spacing_factor * 2.0 * r
+        ax = np.array([1.0, 0.0, 0.0])
+        if abs(self.dir @ ax) > 0.9:
+            ax = np.array([0.0, 1.0, 0.0])
+        self.u = np.cross(self.dir, ax)
+        self.u /= np.linalg.norm(self.u)
+        self.w = np.cross(self.dir, self.u)
+        g = np.arange(-self.radius + r, self.radius - r + 1e-12, pitch)
+        pts = [(a, b) for a in g for b in g if a*a + b*b <= (self.radius - r)**2]
+        self.lattice = np.array(pts) if pts else np.zeros((0, 2))
+        self.capacity = len(self.lattice)
+        self.min_batch_gap = pitch / self.speed   # clearance time between batches
+        self.pitch = pitch
+        self._quota = 0.0
+        self._last_batch_t = -1e30
+        # pool of inactive particle indices, consumed in order
+        fl = sim.flags.numpy()
+        self.pool = [int(i) for i in np.where(fl & INACTIVE)[0]]
+        self.injected = 0
+
+    def update(self, t, dt):
+        """Call once per step (or every few steps) with current time."""
+        self._quota += self.rate * dt
+        if (self._quota < 1.0 or not self.pool
+                or t - self._last_batch_t < self.min_batch_gap):
+            return 0
+        n_spawn = min(int(self._quota), self.capacity, len(self.pool))
+        if n_spawn == 0:
+            return 0
+        sel = self.rng.permutation(self.capacity)[:n_spawn]
+        sim = self.sim
+        x = sim.x.numpy()
+        v = sim.v.numpy()
+        fl = sim.flags.numpy()
+        for kidx in sel:
+            i = self.pool.pop(0)
+            a, b = self.lattice[kidx]
+            jit = self.rng.uniform(-0.2, 0.2, 2) * (self.pitch - 2 * self.r)
+            p = (self.center + (a + jit[0]) * self.u + (b + jit[1]) * self.w)
+            x[i] = p
+            v[i] = self.dir * self.speed
+            fl[i] &= ~INACTIVE
+        import warp as wp
+        sim.x = wp.array(x, dtype=wp.vec3, device=sim.device)
+        sim.v = wp.array(v, dtype=wp.vec3, device=sim.device)
+        sim.flags = wp.array(fl, dtype=wp.int32, device=sim.device)
+        self._quota -= n_spawn
+        self._last_batch_t = t
+        self.injected += n_spawn
+        return n_spawn

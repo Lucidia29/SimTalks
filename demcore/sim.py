@@ -36,6 +36,7 @@ MODEL_HERTZ = 1
 
 FIX_TRANSLATION = 1
 FIX_ROTATION = 2
+INACTIVE = 4          # parked outside the domain; no contacts, no integration
 
 EMPTY_SLOT = -1
 WALL_ID_BASE = -2     # box walls are partners -2..-7 (face index 0..5)
@@ -210,6 +211,7 @@ def compute_forces(
     radius: wp.array(dtype=float),
     mass: wp.array(dtype=float),
     mat: wp.array(dtype=wp.int32),
+    flags: wp.array(dtype=wp.int32),
     f: wp.array(dtype=wp.vec3),
     tq: wp.array(dtype=wp.vec3),
     ids: wp.array2d(dtype=wp.int32),
@@ -231,6 +233,10 @@ def compute_forces(
 ):
     tid = wp.tid()
     i = wp.hash_grid_point_id(grid, tid)
+    if (flags[i] & INACTIVE) != 0:
+        f[i] = wp.vec3(0.0, 0.0, 0.0)
+        tq[i] = wp.vec3(0.0, 0.0, 0.0)
+        return
     pi = x[i]
     vi = v[i]
     wi = w[i]
@@ -245,7 +251,7 @@ def compute_forces(
     query = wp.hash_grid_query(grid, pi, ri + max_radius)
     j = int(0)
     while wp.hash_grid_query_next(query, j):
-        if j != i:
+        if j != i and (flags[j] & INACTIVE) == 0:
             d = pi - x[j]
             dist = wp.length(d)
             rj = radius[j]
@@ -366,6 +372,7 @@ def compute_energy(
     radius: wp.array(dtype=float),
     mass: wp.array(dtype=float),
     mat: wp.array(dtype=wp.int32),
+    flags: wp.array(dtype=wp.int32),
     inv_inertia: wp.array(dtype=float),
     ids: wp.array2d(dtype=wp.int32),
     xi_t: wp.array2d(dtype=wp.vec3),
@@ -386,6 +393,11 @@ def compute_energy(
 ):
     tid = wp.tid()
     i = wp.hash_grid_point_id(grid, tid)
+    if (flags[i] & INACTIVE) != 0:
+        e_kin[i] = 0.0
+        e_pot[i] = 0.0
+        e_grav[i] = 0.0
+        return
     pi = x[i]
     ri = radius[i]
     mi = mass[i]
@@ -399,7 +411,7 @@ def compute_energy(
     query = wp.hash_grid_query(grid, pi, ri + max_radius)
     j = int(0)
     while wp.hash_grid_query_next(query, j):
-        if j != i:
+        if j != i and (flags[j] & INACTIVE) == 0:
             d = pi - x[j]
             dist = wp.length(d)
             rj = radius[j]
@@ -449,6 +461,10 @@ def integrate(
 ):
     i = wp.tid()
     fl = flags[i]
+    if (fl & INACTIVE) != 0:
+        v[i] = wp.vec3(0.0, 0.0, 0.0)
+        w[i] = wp.vec3(0.0, 0.0, 0.0)
+        return
     if (fl & FIX_TRANSLATION) == 0:
         v[i] = v[i] + (f[i] * inv_mass[i] + gravity) * dt
         x[i] = x[i] + v[i] * dt
@@ -679,7 +695,7 @@ class DemSim:
         t = self._tab
         wp.launch(compute_forces, dim=self.n,
                   inputs=[self.grid.id, self.x, self.v, self.w, self.radius,
-                          self.mass, self.mat, self.f, self.tq,
+                          self.mass, self.mat, self.flags, self.f, self.tq,
                           self.ids, self.xi_t, self.th_r, self.k_slots,
                           self.max_radius, self.model,
                           t["kn"], t["cn"], t["kt"], t["ct"],
@@ -713,7 +729,7 @@ class DemSim:
         t = self._tab
         wp.launch(compute_energy, dim=self.n,
                   inputs=[self.grid.id, self.x, self.v, self.w, self.radius,
-                          self.mass, self.mat, self.inv_inertia,
+                          self.mass, self.mat, self.flags, self.inv_inertia,
                           self.ids, self.xi_t, self.th_r, self.k_slots,
                           self.max_radius, self.model,
                           t["kn"], t["kt"], t["es"], t["gs"],
