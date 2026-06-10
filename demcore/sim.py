@@ -228,6 +228,7 @@ def compute_forces(
     wall_mat: int,
     mesh_id: wp.uint64, mesh_mat: int,
     mesh_vel: wp.vec3, mesh_omega: wp.vec3, mesh_pivot: wp.vec3,
+    periodic: wp.vec3i,
     dt: float,
     box_lo: wp.vec3, box_hi: wp.vec3,
 ):
@@ -273,8 +274,10 @@ def compute_forces(
                 ti += wp.spatial_top(ft)
                 fi += wp.spatial_bottom(ft)
 
-    # box walls (m_eff = mi, r_eff = ri for sphere-plane)
+    # box walls (m_eff = mi, r_eff = ri for sphere-plane); none on periodic axes
     for face in range(6):
+        if periodic[face >> 1] != 0:
+            continue
         ov = wall_overlap(face, pi, ri, box_lo, box_hi)
         if ov[3] > 0.0:
             n = wp.vec3(ov[0], ov[1], ov[2])
@@ -385,6 +388,7 @@ def compute_energy(
     mus_t: wp.array2d(dtype=float), mur_t: wp.array2d(dtype=float),
     wall_mat: int,
     mesh_id: wp.uint64, mesh_mat: int,
+    periodic: wp.vec3i,
     gravity: wp.vec3,
     box_lo: wp.vec3, box_hi: wp.vec3,
     e_kin: wp.array(dtype=float),
@@ -425,6 +429,8 @@ def compute_energy(
                     es_t[mati, mb], gs_t[mati, mb],
                     mus_t[mati, mb], mur_t[mati, mb])
     for face in range(6):
+        if periodic[face >> 1] != 0:
+            continue
         ov = wall_overlap(face, pi, ri, box_lo, box_hi)
         if ov[3] > 0.0:
             pe += contact_elastic_pe(
@@ -457,6 +463,9 @@ def integrate(
     inv_inertia: wp.array(dtype=float),
     flags: wp.array(dtype=wp.int32),
     gravity: wp.vec3,
+    periodic: wp.vec3i,
+    box_lo: wp.vec3,
+    box_hi: wp.vec3,
     dt: float,
 ):
     i = wp.tid()
@@ -467,7 +476,17 @@ def integrate(
         return
     if (fl & FIX_TRANSLATION) == 0:
         v[i] = v[i] + (f[i] * inv_mass[i] + gravity) * dt
-        x[i] = x[i] + v[i] * dt
+        p = x[i] + v[i] * dt
+        # periodic wrap (per axis); see register: v1 wraps positions only,
+        # cross-boundary contact pairs need ghosting (backlog)
+        for ax in range(3):
+            if periodic[ax] != 0:
+                L = box_hi[ax] - box_lo[ax]
+                if p[ax] < box_lo[ax]:
+                    p[ax] = p[ax] + L
+                elif p[ax] >= box_hi[ax]:
+                    p[ax] = p[ax] - L
+        x[i] = p
     else:
         v[i] = wp.vec3(0.0, 0.0, 0.0)
     if (fl & FIX_ROTATION) == 0:
@@ -547,6 +566,7 @@ class DemSim:
                  mu=0.0, mu_r=0.0,
                  materials=None, mat=None, wall_material=0, pair_overrides=None,
                  mesh_vertices=None, mesh_faces=None, mesh_material=None,
+                 periodic=(False, False, False),
                  gravity=(0.0, -9.81, 0.0), device=None, k_slots=16):
         self.device = wp.get_device(device)
         self.n = n
@@ -605,6 +625,8 @@ class DemSim:
         self.box_lo = wp.vec3(*box_lo)
         self.box_hi = wp.vec3(*box_hi)
         self.gravity = wp.vec3(*gravity)
+        self.periodic = wp.vec3i(int(periodic[0]), int(periodic[1]),
+                                 int(periodic[2]))
 
         dev = self.device
         self.x = wp.zeros(n, dtype=wp.vec3, device=dev)
@@ -703,12 +725,14 @@ class DemSim:
                           self.wall_mat,
                           self.mesh_id, self.mesh_mat,
                           self.mesh_vel, self.mesh_omega, self.mesh_pivot,
+                          self.periodic,
                           float(dt), self.box_lo, self.box_hi],
                   device=self.device)
         wp.launch(integrate, dim=self.n,
                   inputs=[self.x, self.v, self.w, self.f, self.tq,
                           self.inv_mass, self.inv_inertia, self.flags,
-                          self.gravity, float(dt)],
+                          self.gravity, self.periodic,
+                          self.box_lo, self.box_hi, float(dt)],
                   device=self.device)
         if self.mesh is not None:
             self._advance_mesh(dt)
@@ -734,7 +758,7 @@ class DemSim:
                           self.max_radius, self.model,
                           t["kn"], t["kt"], t["es"], t["gs"],
                           t["mus"], t["mur"], self.wall_mat,
-                          self.mesh_id, self.mesh_mat,
+                          self.mesh_id, self.mesh_mat, self.periodic,
                           self.gravity, self.box_lo, self.box_hi,
                           self._e_kin, self._e_pot, self._e_grav],
                   device=self.device)
