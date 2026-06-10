@@ -51,13 +51,13 @@ def view(frame_dir, point_size=7.0):
     pl.show()
 
 
-def snapshot(frame_file, png, point_size=7.0):
+def snapshot(frame_file, png, point_size=7.0, cpos=None):
     mesh = pv.read(frame_file)
     pl = pv.Plotter(off_screen=True, window_size=(1280, 900))
     pl.add_mesh(mesh, scalars="|v|", cmap="viridis",
                 render_points_as_spheres=True, point_size=point_size)
     pl.add_axes()
-    pl.show(screenshot=png)
+    pl.show(screenshot=png, cpos=cpos)
     print(f"saved {png}")
 
 
