@@ -12,6 +12,7 @@ import numpy as np
 from .schema import Scene
 from .sim import DemSim, INACTIVE, stable_timestep
 from .generate import pack_box, park_inactive, DiskInjector
+from .h5io import H5Writer
 from .meshio import load_stl
 
 
@@ -180,59 +181,77 @@ def run(scene: Scene, progress=None, return_sim=False):
     sim, injectors = build(scene)
     dt = _auto_dt(scene, sim)
     steps = int(round(scene.solver.duration / dt))
+    if steps == 0:
+        raise ValueError("duration must produce at least one step (duration >= dt/2)")
     out_dir = scene.output.directory
-    frame_every = (int(round(scene.output.frame_interval / dt))
-                   if scene.output.frame_interval > 0 else 0)
-    if frame_every:
+    if scene.output.frame_interval > 0:
+        frame_every = int(round(scene.output.frame_interval / dt))
+        if frame_every == 0:
+            raise ValueError("frame_interval 必须 ≥ dt")
+    else:
+        frame_every = 0
+    h5_writer = None
+    needs_h5 = "h5" in scene.output.formats
+    has_output_dir = bool(frame_every) or needs_h5
+    if has_output_dir:
         os.makedirs(out_dir, exist_ok=True)
+    if needs_h5:
+        h5_writer = H5Writer(os.path.join(out_dir, "result.h5"),
+                             sim, scene.description)
 
     frames = []
     e_hist = []
-    for s_i in range(steps):
-        sim.step(dt)
-        for inj in injectors:
-            inj.update(sim.time, dt)
-        if frame_every and (s_i + 1) % frame_every == 0:
-            k = len(frames)
-            if "vtp" in scene.output.formats:
-                from .viz import dump_frame
-                xs, vs_ = sim.get_state()
-                mask = (sim.flags.numpy() & INACTIVE) == 0
-                dump_frame(os.path.join(out_dir, f"frame_{k:04d}.vtp"),
-                           xs[mask], float(sim.max_radius), vs_[mask])
-            e = sim.energy()
-            e["time"] = sim.time
-            e_hist.append(e)
-            frames.append({"index": k, "time": sim.time})
-            if progress:
-                progress(s_i + 1, steps, e)
+    try:
+        for s_i in range(steps):
+            sim.step(dt)
+            for inj in injectors:
+                inj.update(sim.time, dt)
+            if frame_every and (s_i + 1) % frame_every == 0:
+                k = len(frames)
+                if "vtp" in scene.output.formats:
+                    from .viz import dump_frame
+                    xs, vs_ = sim.get_state()
+                    mask = (sim.flags.numpy() & INACTIVE) == 0
+                    dump_frame(os.path.join(out_dir, f"frame_{k:04d}.vtp"),
+                               xs[mask], float(sim.max_radius), vs_[mask])
+                if h5_writer is not None:
+                    h5_writer.write_frame(sim)
+                e = sim.energy()
+                e["time"] = sim.time
+                e_hist.append(e)
+                frames.append({"index": k, "time": sim.time})
+                if progress:
+                    progress(s_i + 1, steps, e)
 
-    xs, vs_ = sim.get_state()
-    mask = (sim.flags.numpy() & INACTIVE) == 0
-    speed = np.linalg.norm(vs_[mask], axis=1) if mask.any() else np.zeros(1)
-    e = sim.energy()
-    report = {
-        "scene": scene.description,
-        "n_particles": int(sim.n),
-        "n_active": int(mask.sum()),
-        "steps": steps, "dt": dt, "duration": sim.time,
-        "bonds_intact": sim.bond_count() if sim.has_bonds else None,
-        "final": {
-            "ke": e["ke"], "pe_contact": e["pe_contact"],
-            "max_speed": float(speed.max()),
-            "finite": bool(np.isfinite(xs).all() and np.isfinite(vs_).all()),
-        },
-        "frames": frames,
-        "energy_history": e_hist,
-        "output_dir": out_dir if frame_every else None,
-    }
-    if frame_every:
-        with open(os.path.join(out_dir, "report.json"), "w",
-                  encoding="utf-8") as f:
-            json.dump(report, f, indent=1)
-    if return_sim:
-        return report, sim
-    return report
+        xs, vs_ = sim.get_state()
+        mask = (sim.flags.numpy() & INACTIVE) == 0
+        speed = np.linalg.norm(vs_[mask], axis=1) if mask.any() else np.zeros(1)
+        e = sim.energy()
+        report = {
+            "scene": scene.description,
+            "n_particles": int(sim.n),
+            "n_active": int(mask.sum()),
+            "steps": steps, "dt": dt, "duration": sim.time,
+            "bonds_intact": sim.bond_count() if sim.has_bonds else None,
+            "final": {
+                "ke": e["ke"], "pe_contact": e["pe_contact"],
+                "max_speed": float(speed.max()),
+                "finite": bool(np.isfinite(xs).all() and np.isfinite(vs_).all()),
+            },
+            "frames": frames,
+            "energy_history": e_hist,
+            "output_dir": out_dir if has_output_dir else None,
+        }
+        if has_output_dir:
+            with open(os.path.join(out_dir, "report.json"), "w",
+                      encoding="utf-8") as f:
+                json.dump(report, f, indent=1)
+        if return_sim:
+            return report, sim
+        return report
+    finally:
+        if h5_writer is not None:
+            h5_writer.close()
 
 
 def run_json(scene_json, progress=None):

@@ -74,6 +74,12 @@ class ExplicitParticles(BaseModel):
     positions: List[Vec3]
     velocities: Optional[List[Vec3]] = None
 
+    @model_validator(mode="after")
+    def _check_velocity_count(self):
+        if self.velocities is not None and len(self.velocities) != len(self.positions):
+            raise ValueError("explicit velocities length must equal positions length")
+        return self
+
 
 class PackedBed(BaseModel):
     """Volume packing by radius growth to jamming (see generate.pack_box)."""
@@ -84,6 +90,12 @@ class PackedBed(BaseModel):
     region_hi: Vec3
     target_phi: float = Field(0.64, gt=0.3, lt=0.74)
     seed: int = 0
+
+    @model_validator(mode="after")
+    def _check_region(self):
+        if not all(h > l for l, h in zip(self.region_lo, self.region_hi)):
+            raise ValueError("packed_bed region_hi must exceed region_lo on every axis")
+        return self
 
 
 class PourInjector(BaseModel):
@@ -98,6 +110,12 @@ class PourInjector(BaseModel):
     speed: float = Field(1.0, gt=0, description="m/s")
     rate: float = Field(..., gt=0, description="particles/s")
     seed: int = 0
+
+    @model_validator(mode="after")
+    def _check_disk_capacity(self):
+        if self.disk_radius < 2.5 * self.radius:
+            raise ValueError("injector disk_radius must be at least 2.5 * radius")
+        return self
 
 
 ParticleSource = Union[ExplicitParticles, PackedBed, PourInjector]
@@ -160,6 +178,12 @@ class Scene(BaseModel):
             for m in self.materials:
                 if m.young is None:
                     raise ValueError(f"material '{m.name}': hertz model needs young")
+        for p in self.particles:
+            if p.kind == "packed_bed":
+                inside_lo = all(v >= lo for v, lo in zip(p.region_lo, self.domain.lo))
+                inside_hi = all(v <= hi for v, hi in zip(p.region_hi, self.domain.hi))
+                if not (inside_lo and inside_hi):
+                    raise ValueError("packed_bed region must lie within domain")
         return self
 
 
