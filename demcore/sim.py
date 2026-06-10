@@ -38,7 +38,8 @@ FIX_TRANSLATION = 1
 FIX_ROTATION = 2
 
 EMPTY_SLOT = -1
-WALL_ID_BASE = -2
+WALL_ID_BASE = -2     # box walls are partners -2..-7 (face index 0..5)
+MESH_PARTNER = -100   # single history slot for the triangle-mesh boundary
 
 
 @wp.func
@@ -85,6 +86,7 @@ def prune_slots(
     xi_t: wp.array2d(dtype=wp.vec3),
     th_r: wp.array2d(dtype=wp.vec3),
     k_slots: int,
+    mesh_id: wp.uint64,
     box_lo: wp.vec3,
     box_hi: wp.vec3,
 ):
@@ -98,6 +100,12 @@ def prune_slots(
             alive = False
             if partner >= 0:
                 alive = wp.length(pi - x[partner]) < ri + radius[partner]
+            elif partner == MESH_PARTNER:
+                if mesh_id != wp.uint64(0):
+                    q = wp.mesh_query_point_no_sign(mesh_id, pi, ri)
+                    if q.result:
+                        cp = wp.mesh_eval_position(mesh_id, q.face, q.u, q.v)
+                        alive = wp.length(pi - cp) < ri
             else:
                 face = -partner + WALL_ID_BASE  # partner = WALL_ID_BASE - face
                 ov = wall_overlap(face, pi, ri, box_lo, box_hi)
@@ -216,6 +224,8 @@ def compute_forces(
     be_t: wp.array2d(dtype=float),
     mus_t: wp.array2d(dtype=float), mur_t: wp.array2d(dtype=float),
     wall_mat: int,
+    mesh_id: wp.uint64, mesh_mat: int,
+    mesh_vel: wp.vec3, mesh_omega: wp.vec3, mesh_pivot: wp.vec3,
     dt: float,
     box_lo: wp.vec3, box_hi: wp.vec3,
 ):
@@ -274,6 +284,28 @@ def compute_forces(
                 mus_t[mati, wall_mat], mur_t[mati, wall_mat], dt)
             ti += wp.spatial_top(ft)
             fi += wp.spatial_bottom(ft)
+
+    # triangle-mesh boundary (closest-point; handles face/edge/vertex uniformly)
+    if mesh_id != wp.uint64(0):
+        q = wp.mesh_query_point_no_sign(mesh_id, pi, ri)
+        if q.result:
+            cp = wp.mesh_eval_position(mesh_id, q.face, q.u, q.v)
+            dm = wp.length(pi - cp)
+            if dm < ri and dm > 1.0e-9:
+                nm = (pi - cp) / dm             # surface -> particle center
+                # rigid-body surface velocity of the (possibly moving) mesh
+                vmesh = mesh_vel + wp.cross(mesh_omega, cp - mesh_pivot)
+                k = find_or_claim_slot(ids, i, MESH_PARTNER, k_slots)
+                ft = contact_response(
+                    ri - dm, nm, vi, wi, ri, vmesh, zero, ri, mi, ri,
+                    xi_t, th_r, i, k,
+                    model, kn_t[mati, mesh_mat], cn_t[mati, mesh_mat],
+                    kt_t[mati, mesh_mat], ct_t[mati, mesh_mat],
+                    es_t[mati, mesh_mat], gs_t[mati, mesh_mat],
+                    be_t[mati, mesh_mat],
+                    mus_t[mati, mesh_mat], mur_t[mati, mesh_mat], dt)
+                ti += wp.spatial_top(ft)
+                fi += wp.spatial_bottom(ft)
 
     f[i] = fi
     tq[i] = ti
@@ -345,6 +377,7 @@ def compute_energy(
     es_t: wp.array2d(dtype=float), gs_t: wp.array2d(dtype=float),
     mus_t: wp.array2d(dtype=float), mur_t: wp.array2d(dtype=float),
     wall_mat: int,
+    mesh_id: wp.uint64, mesh_mat: int,
     gravity: wp.vec3,
     box_lo: wp.vec3, box_hi: wp.vec3,
     e_kin: wp.array(dtype=float),
@@ -387,6 +420,17 @@ def compute_energy(
                 k_slots, model, kn_t[mati, wall_mat], kt_t[mati, wall_mat],
                 es_t[mati, wall_mat], gs_t[mati, wall_mat],
                 mus_t[mati, wall_mat], mur_t[mati, wall_mat])
+    if mesh_id != wp.uint64(0):
+        q = wp.mesh_query_point_no_sign(mesh_id, pi, ri)
+        if q.result:
+            cp = wp.mesh_eval_position(mesh_id, q.face, q.u, q.v)
+            dm = wp.length(pi - cp)
+            if dm < ri and dm > 1.0e-9:
+                pe += contact_elastic_pe(
+                    ri - dm, ri, 1.0, ids, xi_t, th_r, i, MESH_PARTNER,
+                    k_slots, model, kn_t[mati, mesh_mat], kt_t[mati, mesh_mat],
+                    es_t[mati, mesh_mat], gs_t[mati, mesh_mat],
+                    mus_t[mati, mesh_mat], mur_t[mati, mesh_mat])
     e_pot[i] = pe
 
 
@@ -486,6 +530,7 @@ class DemSim:
                  e_star=0.0, g_star=None, nu=0.3, beta=0.0,
                  mu=0.0, mu_r=0.0,
                  materials=None, mat=None, wall_material=0, pair_overrides=None,
+                 mesh_vertices=None, mesh_faces=None, mesh_material=None,
                  gravity=(0.0, -9.81, 0.0), device=None, k_slots=16):
         self.device = wp.get_device(device)
         self.n = n
@@ -523,6 +568,23 @@ class DemSim:
         self._tab = {k: wp.array(tabs[k], dtype=float, device=dev0)
                      for k in _TAB_KEYS}
         self.mat = wp.array(mat_np, dtype=wp.int32, device=dev0)
+
+        # triangle-mesh boundary (optional)
+        self.mesh = None
+        self.mesh_id = wp.uint64(0)
+        self.mesh_mat = int(mesh_material) if mesh_material is not None \
+            else self.wall_mat
+        self.mesh_vel = wp.vec3(0.0, 0.0, 0.0)
+        self.mesh_omega = wp.vec3(0.0, 0.0, 0.0)
+        self.mesh_pivot = wp.vec3(0.0, 0.0, 0.0)
+        if mesh_vertices is not None:
+            verts = wp.array(np.asarray(mesh_vertices, dtype=np.float32),
+                             dtype=wp.vec3, device=dev0)
+            faces = np.asarray(mesh_faces, dtype=np.int32).reshape(-1)
+            self.mesh = wp.Mesh(points=verts,
+                                indices=wp.array(faces, dtype=wp.int32,
+                                                 device=dev0))
+            self.mesh_id = wp.uint64(self.mesh.id)
 
         self.box_lo = wp.vec3(*box_lo)
         self.box_hi = wp.vec3(*box_hi)
@@ -575,12 +637,44 @@ class DemSim:
     def get_rotation(self):
         return self.w.numpy()
 
+    # -- mesh boundary motion ----------------------------------------------
+    def set_mesh_motion(self, velocity=(0.0, 0.0, 0.0),
+                        omega=(0.0, 0.0, 0.0), pivot=(0.0, 0.0, 0.0)):
+        """Prescribe rigid-body motion of the mesh boundary (translation +
+        rotation about pivot). Applied each step in step()."""
+        self.mesh_vel = wp.vec3(*velocity)
+        self.mesh_omega = wp.vec3(*omega)
+        self.mesh_pivot = wp.vec3(*pivot)
+
+    def _advance_mesh(self, dt):
+        """Move mesh points by the prescribed rigid motion and refit the BVH."""
+        vel = np.array([self.mesh_vel[0], self.mesh_vel[1], self.mesh_vel[2]])
+        om = np.array([self.mesh_omega[0], self.mesh_omega[1], self.mesh_omega[2]])
+        piv = np.array([self.mesh_pivot[0], self.mesh_pivot[1], self.mesh_pivot[2]])
+        if not (vel.any() or om.any()):
+            return
+        p = self.mesh.points.numpy()
+        if om.any():
+            theta = np.linalg.norm(om) * dt
+            axis = om / np.linalg.norm(om)
+            # Rodrigues rotation about pivot
+            rel = p - piv
+            c, s = math.cos(theta), math.sin(theta)
+            rot = (rel * c + np.cross(axis, rel) * s
+                   + np.outer(rel @ axis, axis) * (1 - c))
+            p = piv + rot
+        p = p + vel * dt
+        self.mesh.points = wp.array(p.astype(np.float32), dtype=wp.vec3,
+                                    device=self.device)
+        self.mesh.refit()
+        self.mesh_pivot = wp.vec3(*(piv + vel * dt))
+
     # -- stepping ----------------------------------------------------------
     def step(self, dt):
         self.grid.build(points=self.x, radius=2.0 * self.max_radius)
         wp.launch(prune_slots, dim=self.n,
                   inputs=[self.x, self.radius, self.ids, self.xi_t, self.th_r,
-                          self.k_slots, self.box_lo, self.box_hi],
+                          self.k_slots, self.mesh_id, self.box_lo, self.box_hi],
                   device=self.device)
         t = self._tab
         wp.launch(compute_forces, dim=self.n,
@@ -590,14 +684,18 @@ class DemSim:
                           self.max_radius, self.model,
                           t["kn"], t["cn"], t["kt"], t["ct"],
                           t["es"], t["gs"], t["be"], t["mus"], t["mur"],
-                          self.wall_mat, float(dt),
-                          self.box_lo, self.box_hi],
+                          self.wall_mat,
+                          self.mesh_id, self.mesh_mat,
+                          self.mesh_vel, self.mesh_omega, self.mesh_pivot,
+                          float(dt), self.box_lo, self.box_hi],
                   device=self.device)
         wp.launch(integrate, dim=self.n,
                   inputs=[self.x, self.v, self.w, self.f, self.tq,
                           self.inv_mass, self.inv_inertia, self.flags,
                           self.gravity, float(dt)],
                   device=self.device)
+        if self.mesh is not None:
+            self._advance_mesh(dt)
         self.time += float(dt)
         self.nsteps += 1
 
@@ -620,6 +718,7 @@ class DemSim:
                           self.max_radius, self.model,
                           t["kn"], t["kt"], t["es"], t["gs"],
                           t["mus"], t["mur"], self.wall_mat,
+                          self.mesh_id, self.mesh_mat,
                           self.gravity, self.box_lo, self.box_hi,
                           self._e_kin, self._e_pot, self._e_grav],
                   device=self.device)
