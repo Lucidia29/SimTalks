@@ -462,6 +462,7 @@ def bond_forces(
     v: wp.array(dtype=wp.vec3),
     w: wp.array(dtype=wp.vec3),
     radius: wp.array(dtype=float),
+    flags: wp.array(dtype=wp.int32),
     f: wp.array(dtype=wp.vec3),
     tq: wp.array(dtype=wp.vec3),
     b_ids: wp.array2d(dtype=wp.int32),
@@ -473,6 +474,8 @@ def bond_forces(
     knb: float, ksb: float,          # bond stiffnesses [Pa/m]
     sig_c: float, tau_c: float,      # strengths [Pa]
     lam: float,                      # bond radius factor
+    periodic: wp.vec3i,
+    box_lo: wp.vec3, box_hi: wp.vec3,
     dt: float,
 ):
     """Parallel-bond (BPM) forces/moments, Potyondy & Cundall (2004).
@@ -486,36 +489,49 @@ def bond_forces(
     Adds into f/tq (launch after compute_forces, which overwrites them).
     """
     i = wp.tid()
+    if (flags[i] & INACTIVE) != 0:
+        return
     fi = wp.vec3(0.0, 0.0, 0.0)
     ti = wp.vec3(0.0, 0.0, 0.0)
     for k in range(kb_slots):
         j = b_ids[i, k]
         if j >= 0:
+            # bonds to parked (INACTIVE) particles stay frozen
+            if (flags[j] & INACTIVE) != 0:
+                continue
             d = x[i] - x[j]
+            # minimum image on periodic axes: a wrap teleport must not flip
+            # the bond vector (review_d6 finding, HIGH)
+            for ax in range(3):
+                if periodic[ax] != 0:
+                    span = box_hi[ax] - box_lo[ax]
+                    d[ax] = d[ax] - span * wp.round(d[ax] / span)
             dist = wp.length(d)
             if dist > 1.0e-9:
                 n = d / dist
+                half = 0.5 * dist               # shared bond midpoint lever
                 rb = lam * wp.min(radius[i], radius[j])
                 area = math.pi * rb * rb
                 i_mom = 0.25 * math.pi * rb * rb * rb * rb
                 j_mom = 2.0 * i_mom
 
-                # relative velocity at bond midpoint + relative rotation
+                # relative velocity at the bond midpoint + relative rotation
                 vrel = (v[i] - v[j]
-                        - wp.cross(w[i] * radius[i] + w[j] * radius[j], n))
+                        - wp.cross((w[i] + w[j]) * half, n))
                 vn = wp.dot(vrel, n)            # >0 stretching
                 vt = vrel - vn * n
                 w_rel = w[i] - w[j]
                 wn = wp.dot(w_rel, n)           # twist rate
                 wb = w_rel - wn * n             # bending rate
 
-                # incremental updates (rotate stored vectors into the
-                # current bond plane first)
+                # incremental updates: accumulate with minus sign so each
+                # spring RESISTS the motion (restoring); stored vectors are
+                # rotated into the current bond plane first
                 fn = b_fn[i, k] + knb * area * vn * dt
                 fs = b_fs[i, k]
                 fs = fs - wp.dot(fs, n) * n
                 fs = fs - ksb * area * vt * dt
-                mt = b_mt[i, k] + ksb * j_mom * wn * dt
+                mt = b_mt[i, k] - ksb * j_mom * wn * dt
                 mb = b_mb[i, k]
                 mb = mb - wp.dot(mb, n) * n
                 mb = mb - knb * i_mom * wb * dt
@@ -537,7 +553,7 @@ def bond_forces(
                     # tension resists stretching: force on i along -n
                     fi += -fn * n + fs
                     ti += (mt * n + mb
-                           + wp.cross(-(radius[i]) * n, fs))
+                           + wp.cross(-half * n, fs))
     f[i] = f[i] + fi
     tq[i] = tq[i] + ti
 
@@ -565,10 +581,10 @@ def integrate(
         v[i] = wp.vec3(0.0, 0.0, 0.0)
         w[i] = wp.vec3(0.0, 0.0, 0.0)
         return
+    damp = wp.max(0.0, 1.0 - global_damping * dt)
     if (fl & FIX_TRANSLATION) == 0:
         if global_damping > 0.0:
-            v[i] = v[i] * (1.0 - global_damping * dt)
-            w[i] = w[i] * (1.0 - global_damping * dt)
+            v[i] = v[i] * damp
         v[i] = v[i] + (f[i] * inv_mass[i] + gravity) * dt
         p = x[i] + v[i] * dt
         # periodic wrap (per axis); see register: v1 wraps positions only,
@@ -584,6 +600,8 @@ def integrate(
     else:
         v[i] = wp.vec3(0.0, 0.0, 0.0)
     if (fl & FIX_ROTATION) == 0:
+        if global_damping > 0.0:
+            w[i] = w[i] * damp
         w[i] = w[i] + tq[i] * inv_inertia[i] * dt
     else:
         w[i] = wp.vec3(0.0, 0.0, 0.0)
@@ -723,6 +741,7 @@ class DemSim:
             verts = wp.array(np.asarray(mesh_vertices, dtype=np.float32),
                              dtype=wp.vec3, device=dev0)
             faces = np.asarray(mesh_faces, dtype=np.int32).reshape(-1)
+            self._mesh_faces_np = faces.copy()   # wp.Mesh doesn't expose indices
             self.mesh = wp.Mesh(points=verts,
                                 indices=wp.array(faces, dtype=wp.int32,
                                                  device=dev0))
@@ -792,29 +811,50 @@ class DemSim:
     def bond_particles(self, gap_factor=0.05, pairs=None):
         """Create parallel bonds between spheres whose surface gap is within
         gap_factor*(ri+rj), or between explicit (i, j) pairs. Fills both
-        sides' bond slot tables; returns the number of bonds created."""
+        sides' bond slot tables; returns the number of bonds created.
+
+        Periodic domains use a minimum-image O(n^2) scan (fine for the
+        bonded-assembly sizes of this sprint; cell-list wrap is backlog)."""
         x = self.x.numpy().astype(np.float64)
         r = self.radius.numpy().astype(np.float64)
         ids = self.b_ids.numpy()
+        per = [bool(self.periodic[0]), bool(self.periodic[1]),
+               bool(self.periodic[2])]
         if pairs is None:
             pairs = []
-            cell = 2.0 * (1.0 + gap_factor) * float(r.max())
-            idx = np.floor(x / cell).astype(np.int64)
-            buckets = {}
-            for i, c in enumerate(map(tuple, idx)):
-                buckets.setdefault(c, []).append(i)
-            for c, members in buckets.items():
-                neigh = []
-                for dx in (-1, 0, 1):
-                    for dy in (-1, 0, 1):
-                        for dz in (-1, 0, 1):
-                            neigh += buckets.get((c[0]+dx, c[1]+dy, c[2]+dz), [])
-                for i in members:
-                    for j in neigh:
-                        if j > i:
-                            d = float(np.linalg.norm(x[i] - x[j]))
-                            if d < (r[i] + r[j]) * (1.0 + gap_factor):
-                                pairs.append((i, j))
+            if any(per):
+                lo = np.array([self.box_lo[0], self.box_lo[1], self.box_lo[2]])
+                hi = np.array([self.box_hi[0], self.box_hi[1], self.box_hi[2]])
+                span = hi - lo
+                n_p = len(x)
+                for i in range(n_p):
+                    d = x[i + 1:] - x[i]
+                    for ax in range(3):
+                        if per[ax]:
+                            d[:, ax] -= span[ax] * np.round(d[:, ax] / span[ax])
+                    dist = np.linalg.norm(d, axis=1)
+                    cut = (r[i] + r[i + 1:]) * (1.0 + gap_factor)
+                    for j in np.where(dist < cut)[0]:
+                        pairs.append((i, i + 1 + int(j)))
+            else:
+                cell = 2.0 * (1.0 + gap_factor) * float(r.max())
+                idx = np.floor(x / cell).astype(np.int64)
+                buckets = {}
+                for i, c in enumerate(map(tuple, idx)):
+                    buckets.setdefault(c, []).append(i)
+                for c, members in buckets.items():
+                    neigh = []
+                    for dx in (-1, 0, 1):
+                        for dy in (-1, 0, 1):
+                            for dz in (-1, 0, 1):
+                                neigh += buckets.get(
+                                    (c[0]+dx, c[1]+dy, c[2]+dz), [])
+                    for i in members:
+                        for j in neigh:
+                            if j > i:
+                                d = float(np.linalg.norm(x[i] - x[j]))
+                                if d < (r[i] + r[j]) * (1.0 + gap_factor):
+                                    pairs.append((i, j))
         created = 0
         for i, j in pairs:
             si = np.where(ids[i] == BOND_EMPTY)[0]
@@ -888,12 +928,13 @@ class DemSim:
         if self.has_bonds:
             wp.launch(bond_forces, dim=self.n,
                       inputs=[self.x, self.v, self.w, self.radius,
-                              self.f, self.tq,
+                              self.flags, self.f, self.tq,
                               self.b_ids, self.b_fn, self.b_fs,
                               self.b_mt, self.b_mb, self.kb_slots,
                               self.bond_kn, self.bond_ks,
                               self.bond_sigma_c, self.bond_tau_c,
-                              self.bond_lambda, float(dt)],
+                              self.bond_lambda, self.periodic,
+                              self.box_lo, self.box_hi, float(dt)],
                       device=self.device)
         wp.launch(integrate, dim=self.n,
                   inputs=[self.x, self.v, self.w, self.f, self.tq,
@@ -962,7 +1003,7 @@ class DemSim:
         """
         np.savez(
             path,
-            _fmt=np.int32(2), n=np.int32(self.n), model=np.int32(self.model),
+            _fmt=np.int32(3), n=np.int32(self.n), model=np.int32(self.model),
             k_slots=np.int32(self.k_slots), wall_mat=np.int32(self.wall_mat),
             time=np.float64(self.time), nsteps=np.int64(self.nsteps),
             box_lo=np.array([self.box_lo[0], self.box_lo[1], self.box_lo[2]]),
@@ -980,6 +1021,19 @@ class DemSim:
             b_ids=self.b_ids.numpy(), b_fn=self.b_fn.numpy(),
             b_fs=self.b_fs.numpy(), b_mt=self.b_mt.numpy(),
             b_mb=self.b_mb.numpy(),
+            periodic=np.array([self.periodic[0], self.periodic[1],
+                               self.periodic[2]], dtype=np.int32),
+            mesh_present=np.int32(1 if self.mesh is not None else 0),
+            mesh_points=(self.mesh.points.numpy() if self.mesh is not None
+                         else np.zeros((0, 3), dtype=np.float32)),
+            mesh_indices=(self._mesh_faces_np if self.mesh is not None
+                          else np.zeros(0, dtype=np.int32)),
+            mesh_mat=np.int32(self.mesh_mat),
+            mesh_motion=np.array(
+                [self.mesh_vel[0], self.mesh_vel[1], self.mesh_vel[2],
+                 self.mesh_omega[0], self.mesh_omega[1], self.mesh_omega[2],
+                 self.mesh_pivot[0], self.mesh_pivot[1], self.mesh_pivot[2]],
+                dtype=np.float64),
             **{f"tab_{k}": self._tab[k].numpy() for k in _TAB_KEYS},
         )
 
@@ -988,11 +1042,23 @@ class DemSim:
         """Reconstruct a DemSim from a checkpoint written by save()."""
         d = np.load(path if str(path).endswith(".npz") else str(path) + ".npz")
         model_name = "linear" if int(d["model"]) == MODEL_LINEAR else "hertz"
-        kb = int(d["kb_slots"]) if int(d["_fmt"]) >= 2 else 8
+        fmt = int(d["_fmt"])
+        kb = int(d["kb_slots"]) if fmt >= 2 else 8
+        per = (tuple(bool(p) for p in d["periodic"]) if fmt >= 3
+               else (False, False, False))
+        mesh_v = mesh_f = None
+        if fmt >= 3 and int(d["mesh_present"]):
+            mesh_v = d["mesh_points"]
+            mesh_f = d["mesh_indices"].reshape(-1, 3)
         sim = cls(n=int(d["n"]), radius=d["radius"], mass=d["mass"],
                   box_lo=tuple(d["box_lo"]), box_hi=tuple(d["box_hi"]),
                   model=model_name, gravity=tuple(d["gravity"]),
+                  periodic=per, mesh_vertices=mesh_v, mesh_faces=mesh_f,
+                  mesh_material=(int(d["mesh_mat"]) if fmt >= 3 else None),
                   device=device, k_slots=int(d["k_slots"]), kb_slots=kb)
+        if fmt >= 3 and int(d["mesh_present"]):
+            mm = d["mesh_motion"]
+            sim.set_mesh_motion(tuple(mm[0:3]), tuple(mm[3:6]), tuple(mm[6:9]))
         dev = sim.device
         sim.wall_mat = int(d["wall_mat"])
         sim.time = float(d["time"])
@@ -1007,7 +1073,7 @@ class DemSim:
         sim.th_r = wp.array(d["th_r"], dtype=wp.vec3, device=dev)
         sim._tab = {k: wp.array(d[f"tab_{k}"], dtype=float, device=dev)
                     for k in _TAB_KEYS}
-        if int(d["_fmt"]) >= 2:
+        if fmt >= 2:
             bp = d["bond_params"]
             (sim.bond_kn, sim.bond_ks, sim.bond_sigma_c,
              sim.bond_tau_c, sim.bond_lambda, sim.global_damping) = map(float, bp)

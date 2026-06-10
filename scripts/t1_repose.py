@@ -75,14 +75,20 @@ def run_case(mu_s, mu_r, n=6000, device=None, seed=11, dump_png=True):
     for _ in range(steps_pour):
         sim.step(dt)
         inj.update(sim.time, dt)
-    # settle: run until kinetic energy per active particle is tiny
+    # settle: keep the injector draining (rate may saturate below request —
+    # review_d6 finding), then run until kinetic energy per particle is tiny
     for _ in range(40):
         for _ in range(2000):
             sim.step(dt)
+            if inj.pool:
+                inj.update(sim.time, dt)
         e = sim.energy()
         n_act = int(((sim.flags.numpy() & INACTIVE) == 0).sum())
-        if n_act and e["ke"] / n_act < 1e-9:
+        if n_act and not inj.pool and e["ke"] / n_act < 1e-9:
             break
+    if inj.injected < n:
+        print(f"WARNING: injected {inj.injected}/{n} "
+              f"(rate saturated at capacity {inj.capacity}/batch)")
     xs = sim.get_state()[0]
     act = xs[(sim.flags.numpy() & INACTIVE) == 0]
     ang, r2 = measure_repose(act, (cx, cx))

@@ -165,15 +165,18 @@ def _auto_dt(scene: Scene, sim):
         rho_max = max(m_.density for m_ in scene.materials)
         dt = stable_timestep("hertz", radius=r_min, density=rho_max,
                              shear_modulus=g_min)
-    # bonds are usually the stiffest elements
+    # bonds are usually the stiffest elements; schema allows ks > kn
     if scene.bonds:
-        k_ax = scene.bonds.kn * math.pi * r_min**2
+        k_stiffest = max(scene.bonds.kn,
+                         scene.bonds.ks or 0.4 * scene.bonds.kn)
+        k_ax = k_stiffest * math.pi * r_min**2
         dt = min(dt, 0.2 * math.sqrt((m_min / 2.0) / k_ax))
     return dt
 
 
-def run(scene: Scene, progress=None):
-    """Execute a Scene. Returns a machine-readable report dict."""
+def run(scene: Scene, progress=None, return_sim=False):
+    """Execute a Scene. Returns a machine-readable report dict
+    (or (report, sim) when return_sim=True, e.g. for the MCP server)."""
     sim, injectors = build(scene)
     dt = _auto_dt(scene, sim)
     steps = int(round(scene.solver.duration / dt))
@@ -227,6 +230,8 @@ def run(scene: Scene, progress=None):
         with open(os.path.join(out_dir, "report.json"), "w",
                   encoding="utf-8") as f:
             json.dump(report, f, indent=1)
+    if return_sim:
+        return report, sim
     return report
 
 

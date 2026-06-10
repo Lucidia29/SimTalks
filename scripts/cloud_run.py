@@ -49,8 +49,10 @@ def wait_ssh(host, port, timeout=300):
 
 
 def ssh_args(host, port):
+    # keepalive: a dead link must fail fast, not leave the GPU on all night
     return ["ssh", "-p", str(port), "-o", "StrictHostKeyChecking=accept-new",
-            "-o", "BatchMode=yes", f"root@{host}"]
+            "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30",
+            "-o", "ServerAliveCountMax=6", f"root@{host}"]
 
 
 def main():

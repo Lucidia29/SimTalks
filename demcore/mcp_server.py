@@ -47,42 +47,27 @@ def validate_scene(scene_json: str) -> dict:
         return {"valid": False, "errors": str(exc).splitlines()[:30]}
 
 
+MAX_PARTICLES = int(os.environ.get("DEMCORE_MCP_MAX_PARTICLES", 2_000_000))
+MAX_STEPS = int(os.environ.get("DEMCORE_MCP_MAX_STEPS", 5_000_000))
+
+
 @mcp.tool()
 def run_scene(scene_json: str) -> dict:
     """Execute a Scene JSON. Returns the run report: particle counts, dt,
     energy history, finiteness check, bond survival, output locations.
     The finished state stays loaded for query_state / render_snapshot."""
-    from .runner import build, run, _auto_dt   # local import keeps startup fast
+    from .runner import run, build, _auto_dt
     scene = Scene.model_validate_json(scene_json)
-    sim, injectors = build(scene)
-    dt = _auto_dt(scene, sim)
-    # inline minimal loop (mirror of runner.run, keeping the sim handle)
+    # resource guards: a hostile/oversized scene must not take down the host
+    sim_probe, _ = build(scene)
+    dt = _auto_dt(scene, sim_probe)
     steps = int(round(scene.solver.duration / dt))
-    frame_every = (int(round(scene.output.frame_interval / dt))
-                   if scene.output.frame_interval > 0 else 0)
-    e_hist = []
-    for s_i in range(steps):
-        sim.step(dt)
-        for inj in injectors:
-            inj.update(sim.time, dt)
-        if frame_every and (s_i + 1) % frame_every == 0:
-            e = sim.energy()
-            e["time"] = sim.time
-            e_hist.append(e)
-    xs, vs = sim.get_state()
-    mask = (sim.flags.numpy() & INACTIVE) == 0
-    speed = np.linalg.norm(vs[mask], axis=1) if mask.any() else np.zeros(1)
-    e = sim.energy()
-    report = {
-        "scene": scene.description,
-        "n_particles": int(sim.n), "n_active": int(mask.sum()),
-        "steps": steps, "dt": dt, "duration": sim.time,
-        "bonds_intact": sim.bond_count() if sim.has_bonds else None,
-        "final": {"ke": e["ke"], "pe_contact": e["pe_contact"],
-                  "max_speed": float(speed.max()),
-                  "finite": bool(np.isfinite(xs).all())},
-        "energy_history": e_hist,
-    }
+    if sim_probe.n > MAX_PARTICLES or steps > MAX_STEPS:
+        return {"error": f"scene exceeds host limits: n={sim_probe.n} "
+                         f"(max {MAX_PARTICLES}), steps={steps} "
+                         f"(max {MAX_STEPS})"}
+    del sim_probe
+    report, sim = run(scene, return_sim=True)
     _LAST["sim"] = sim
     _LAST["report"] = report
     return report
@@ -100,6 +85,8 @@ def query_state(what: str = "summary") -> dict:
     if what == "energy":
         return sim.energy()
     if what == "bounds":
+        if not mask.any():
+            return {"n_active": 0, "min": None, "max": None}
         act = xs[mask]
         return {"n_active": int(mask.sum()),
                 "min": act.min(0).tolist(), "max": act.max(0).tolist()}
@@ -119,14 +106,22 @@ def render_snapshot(png_path: str = "") -> dict:
     if sim is None:
         return {"error": "no run yet — call run_scene first"}
     from .viz import dump_frame, snapshot
-    if not png_path:
-        png_path = os.path.join(tempfile.gettempdir(), "demcore_snapshot.png")
+    # sandbox: only ever write inside a dedicated temp directory (an agent
+    # must not be able to overwrite arbitrary files through this tool)
+    out_root = os.path.join(tempfile.gettempdir(), "demcore_snapshots")
+    os.makedirs(out_root, exist_ok=True)
+    name = os.path.basename(png_path) if png_path else "demcore_snapshot.png"
+    if not name.lower().endswith(".png"):
+        name += ".png"
+    png_abs = os.path.join(out_root, name)
     xs, vs = sim.get_state()
     mask = (sim.flags.numpy() & INACTIVE) == 0
-    vtp = png_path.rsplit(".", 1)[0] + ".vtp"
+    if not mask.any():
+        return {"error": "no active particles to render"}
+    vtp = png_abs[:-4] + ".vtp"
     dump_frame(vtp, xs[mask], float(sim.max_radius), vs[mask])
-    snapshot(vtp, png_path)
-    return {"png": os.path.abspath(png_path), "n_rendered": int(mask.sum())}
+    snapshot(vtp, png_abs)
+    return {"png": png_abs, "n_rendered": int(mask.sum())}
 
 
 @mcp.tool()

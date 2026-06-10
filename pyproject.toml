@@ -3,10 +3,10 @@ name = "demcore"
 version = "0.1.0"
 description = "Agent-native particle dynamics kernel (working title)"
 requires-python = ">=3.10"
-dependencies = ["warp-lang>=1.14", "numpy"]
+dependencies = ["warp-lang>=1.14", "numpy", "h5py"]
 
 [project.optional-dependencies]
-dev = ["pytest", "pyvista"]
+dev = ["pytest", "pyvista", "h5py"]
 
 [build-system]
 requires = ["setuptools>=68"]
