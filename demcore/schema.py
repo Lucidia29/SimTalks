@@ -12,6 +12,8 @@ Design goals (agent-native):
 Execution lives in demcore.runner (Scene -> DemSim -> frames + report).
 """
 
+import math
+
 from typing import Annotated, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -19,6 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .psd import truncation_bounds
 
 Vec3 = Tuple[float, float, float]
+Vec4 = Tuple[float, float, float, float]
+PositiveFloat = Annotated[float, Field(gt=0)]
 
 
 class Material(BaseModel):
@@ -218,13 +222,28 @@ class PackedBed(BaseModel):
 
 
 class PourInjector(BaseModel):
-    """Disk-source injector (generate.DiskInjector); overlap-free birth.
+    """Disk-source factory (generate.DiskInjector); overlap-free birth.
     Particle sizes: either a single `radius` or a `size` distribution
-    (sampled per particle at build time, reproducible via seed)."""
-    # exactly-one-of radius/size, machine-visible in the JSON Schema
-    model_config = ConfigDict(json_schema_extra={"oneOf": [
-        {"properties": {"radius": {"type": "number"}}, "required": ["radius"]},
-        {"properties": {"size": {"type": "object"}}, "required": ["size"]},
+    (sampled per particle at build time, reproducible via seed).
+    Generation: exactly one of `rate` (particles/s) or `mass_rate` (kg/s);
+    the factory is open on [start_time, end_time]. With `recycle`, this
+    source's own particles deleted through open domain faces are re-emitted
+    — `count` then bounds CONCURRENT particles from this source, not total
+    throughput (steady-state conveying)."""
+    # exactly-one-of constraints, machine-visible in the JSON Schema
+    model_config = ConfigDict(json_schema_extra={"allOf": [
+        {"oneOf": [
+            {"properties": {"radius": {"type": "number"}},
+             "required": ["radius"]},
+            {"properties": {"size": {"type": "object"}},
+             "required": ["size"]},
+        ]},
+        {"oneOf": [
+            {"properties": {"rate": {"type": "number"}},
+             "required": ["rate"]},
+            {"properties": {"mass_rate": {"type": "number"}},
+             "required": ["mass_rate"]},
+        ]},
     ]})
     kind: Literal["injector"] = "injector"
     material: str
@@ -232,18 +251,36 @@ class PourInjector(BaseModel):
                                     description="particle radius m "
                                                 "(alternative to size)")
     size: Optional[SizeDistribution] = None
-    count: int = Field(..., gt=0, description="total particles to inject")
+    count: int = Field(..., gt=0,
+                       description="pool size: total particles to inject, "
+                                   "or max concurrent when recycle=true")
     center: Vec3
     disk_radius: float = Field(..., gt=0, description="m")
     direction: Vec3 = (0.0, -1.0, 0.0)
     speed: float = Field(1.0, gt=0, description="m/s")
-    rate: float = Field(..., gt=0, description="particles/s")
+    rate: Optional[float] = Field(None, gt=0,
+                                  description="particles/s "
+                                              "(alternative to mass_rate)")
+    mass_rate: Optional[float] = Field(None, gt=0,
+                                       description="kg/s (alternative to "
+                                                   "rate)")
+    start_time: float = Field(0.0, ge=0, description="s; factory opens")
+    end_time: Optional[float] = Field(None, gt=0,
+                                      description="s; factory closes "
+                                                  "(default: never)")
+    recycle: bool = Field(False,
+                          description="re-emit own particles deleted "
+                                      "through open faces")
     seed: int = 0
 
     @model_validator(mode="after")
-    def _check_disk_capacity(self):
+    def _check_injector(self):
         if (self.radius is None) == (self.size is None):
             raise ValueError("injector needs exactly one of radius / size")
+        if (self.rate is None) == (self.mass_rate is None):
+            raise ValueError("injector needs exactly one of rate / mass_rate")
+        if self.end_time is not None and self.end_time <= self.start_time:
+            raise ValueError("injector end_time must exceed start_time")
         r_hi = (self.radius if self.radius is not None
                 else truncation_bounds(self.size)[1])
         if self.disk_radius < 2.5 * r_hi:
@@ -252,7 +289,83 @@ class PourInjector(BaseModel):
         return self
 
 
-ParticleSource = Union[ExplicitParticles, PackedBed, PourInjector]
+class BuiltinClumpTemplate(BaseModel):
+    """Named multi-sphere clump template from built-in shape factories."""
+    name: str = Field(..., description="unique clump template name")
+    shape: Literal["dumbbell", "linear", "triangle", "tetrahedron"]
+    radius: PositiveFloat = Field(..., description="m; member sphere radius")
+    separation: Optional[PositiveFloat] = Field(
+        None, description="m; dumbbell center distance")
+    n: Optional[int] = Field(None, gt=1,
+                             description="linear shape member count")
+    overlap: Optional[float] = Field(
+        None, ge=0.0, lt=1.0,
+        description="linear shape neighbour overlap fraction")
+
+    @model_validator(mode="after")
+    def _check_shape_args(self):
+        if self.shape == "dumbbell":
+            if self.n is not None or self.overlap is not None:
+                raise ValueError("dumbbell clump template only accepts separation")
+        elif self.shape == "linear":
+            if self.n is None:
+                raise ValueError("linear clump template needs n")
+            if self.separation is not None:
+                raise ValueError("linear clump template does not accept separation")
+        else:
+            if (self.separation is not None or self.n is not None
+                    or self.overlap is not None):
+                raise ValueError(
+                    f"{self.shape} clump template does not accept "
+                    "separation, n or overlap")
+        return self
+
+
+class ExplicitClumpTemplate(BaseModel):
+    """Named multi-sphere clump template from explicit member geometry."""
+    name: str = Field(..., description="unique clump template name")
+    shape: Literal["explicit"]
+    offsets: List[Vec3] = Field(
+        ..., min_length=1,
+        description="m; member sphere centers in the template body frame")
+    radii: List[PositiveFloat] = Field(
+        ..., min_length=1, description="m; member sphere radii")
+
+    @model_validator(mode="after")
+    def _check_arrays(self):
+        if len(self.offsets) != len(self.radii):
+            raise ValueError("explicit clump offsets length must equal radii length")
+        return self
+
+
+ClumpTemplateSpec = Annotated[
+    Union[BuiltinClumpTemplate, ExplicitClumpTemplate],
+    Field(discriminator="shape")]
+
+
+class ClumpParticles(BaseModel):
+    """Particle source made of rigid multi-sphere clump copies."""
+    kind: Literal["clump"] = "clump"
+    template: str = Field(..., description="clump template name")
+    material: str
+    positions: List[Vec3] = Field(
+        ..., min_length=1, description="m; clump COM world positions")
+    orientations: Optional[Union[Literal["random"], List[Vec4]]] = Field(
+        None, description="'random' or per-clump quaternion (x,y,z,w)")
+    seed: Optional[int] = Field(
+        None, description="random seed for random orientations")
+
+    @model_validator(mode="after")
+    def _check_arrays(self):
+        if self.orientations is not None and not isinstance(self.orientations, str):
+            if len(self.orientations) != len(self.positions):
+                raise ValueError("clump orientations length must equal positions length")
+        return self
+
+
+ParticleSource = Annotated[
+    Union[ExplicitParticles, PackedBed, PourInjector, ClumpParticles],
+    Field(discriminator="kind")]
 
 
 class Bonds(BaseModel):
@@ -263,6 +376,14 @@ class Bonds(BaseModel):
     tau_c: float = Field(1e30, gt=0, description="shear strength Pa")
     radius_factor: float = Field(1.0, gt=0, le=1.0)
     gap_factor: float = Field(0.05, ge=0, description="bond if gap < f*(ri+rj)")
+
+
+class LiquidBridge(BaseModel):
+    """Global pendular liquid bridge wetting every particle-particle pair."""
+    surface_tension: float = Field(..., gt=0, description="液体表面张力 N/m")
+    volume: float = Field(..., gt=0, description="每个液桥体积 m^3")
+    contact_angle: float = Field(
+        0.0, ge=0, lt=math.pi / 2, description="接触角 rad")
 
 
 class Output(BaseModel):
@@ -288,8 +409,10 @@ class Scene(BaseModel):
     materials: List[Material]
     domain: Domain
     mesh_boundaries: List[MeshBoundary] = []
+    clump_templates: List[ClumpTemplateSpec] = []
     particles: List[ParticleSource]
     bonds: Optional[Bonds] = None
+    liquid_bridge: Optional[LiquidBridge] = None
     solver: Solver
     output: Output = Output()
 
@@ -298,6 +421,9 @@ class Scene(BaseModel):
         names = {m.name for m in self.materials}
         if len(names) != len(self.materials):
             raise ValueError("duplicate material names")
+        template_names = {t.name for t in self.clump_templates}
+        if len(template_names) != len(self.clump_templates):
+            raise ValueError("duplicate clump template names")
         refs = [self.domain.wall_material]
         refs += [b.material for b in self.mesh_boundaries]
         refs += [p.material for p in self.particles]
@@ -318,6 +444,25 @@ class Scene(BaseModel):
                 inside_hi = all(v <= hi for v, hi in zip(p.region_hi, self.domain.hi))
                 if not (inside_lo and inside_hi):
                     raise ValueError("packed_bed region must lie within domain")
+            elif p.kind == "injector":
+                # conservative ball bound: every spawn point lies within
+                # disk_radius of center, plus one particle radius. A disk
+                # outside an open face would spawn-then-instantly-delete
+                r_hi = (p.radius if p.radius is not None
+                        else truncation_bounds(p.size)[1])
+                reach = p.disk_radius + r_hi
+                inside = all(c - reach >= lo and c + reach <= hi
+                             for c, lo, hi in zip(p.center, self.domain.lo,
+                                                  self.domain.hi))
+                if not inside:
+                    raise ValueError(
+                        "injector disk (center +- disk_radius + max particle "
+                        "radius) must lie inside the domain — spawning at or "
+                        "beyond an open face deletes particles at birth")
+            elif p.kind == "clump":
+                if p.template not in template_names:
+                    raise ValueError(
+                        f"unknown clump template reference: '{p.template}'")
         return self
 
 

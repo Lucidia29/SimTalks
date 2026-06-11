@@ -11,7 +11,8 @@ import numpy as np
 
 from .schema import Scene
 from .sim import DemSim, INACTIVE, stable_timestep
-from .generate import pack_box, pack_poly, park_inactive, DiskInjector
+from .generate import (pack_box, pack_poly, park_inactive, DiskInjector,
+                       ClumpTemplate, stamp_clumps, assemble_clump_sources)
 from .h5io import H5Writer
 from .meshio import load_stl
 from .psd import sample_radii
@@ -43,14 +44,37 @@ def _materials_to_dicts(scene: Scene):
     return out
 
 
+def _build_clump_template(spec):
+    if spec.shape == "explicit":
+        return ClumpTemplate(spec.offsets, spec.radii, name=spec.name)
+    if spec.shape == "dumbbell":
+        return ClumpTemplate.dumbbell(
+            spec.radius, separation=spec.separation, name=spec.name)
+    if spec.shape == "linear":
+        return ClumpTemplate.linear(
+            spec.radius, spec.n, overlap=spec.overlap or 0.0, name=spec.name)
+    if spec.shape == "triangle":
+        return ClumpTemplate.triangle(spec.radius, name=spec.name)
+    if spec.shape == "tetrahedron":
+        return ClumpTemplate.tetrahedron(spec.radius, name=spec.name)
+    raise ValueError(f"unknown clump template shape {spec.shape}")  # pragma: no cover
+
+
 def build(scene: Scene):
     """Construct DemSim + injector plan from a validated Scene."""
     mat_index = {m.name: i for i, m in enumerate(scene.materials)}
     densities = {m.name: m.density for m in scene.materials}
+    clump_templates = {
+        spec.name: _build_clump_template(spec)
+        for spec in scene.clump_templates
+    }
 
     # --- resolve particle sources -> initial arrays + injector specs -------
     xs, rs, ms, mats, vs = [], [], [], [], []
     injector_specs = []
+    clump_sources = []
+    clump_mass_parts = []
+    clump_mat_parts = []
     for src in scene.particles:
         if src.kind == "explicit":
             pos = np.asarray(src.positions, dtype=np.float64)
@@ -83,14 +107,39 @@ def build(scene: Scene):
             rho = densities[src.material]
             ms.append(4 / 3 * math.pi * r_s**3 * rho)
             mats.append(np.full(len(pos), mat_index[src.material], dtype=np.int32))
+        elif src.kind == "clump":
+            rng = (np.random.default_rng(src.seed)
+                   if src.orientations == "random" else None)
+            stamped = stamp_clumps(
+                clump_templates[src.template],
+                src.positions,
+                orientations=src.orientations,
+                rng=rng)
+            clump_sources.append(stamped)
+            r_s = stamped[1]
+            rho = densities[src.material]
+            clump_mass_parts.append(4 / 3 * math.pi * r_s**3 * rho)
+            clump_mat_parts.append(
+                np.full(len(r_s), mat_index[src.material], dtype=np.int32))
         elif src.kind == "injector":
             injector_specs.append(src)
         else:                                            # pragma: no cover
             raise ValueError(f"unknown source kind {src.kind}")
 
-    n_explicit = int(sum(len(a) for a in xs))
+    clump_start = int(sum(len(a) for a in xs))
+    clump_member_ids = np.zeros(0, dtype=np.int32)
+    if clump_sources:
+        member_xyz, member_r, clump_member_ids = assemble_clump_sources(
+            clump_sources)
+        xs.append(member_xyz)
+        vs.append(np.zeros((len(member_xyz), 3)))
+        rs.append(member_r)
+        ms.append(np.concatenate(clump_mass_parts))
+        mats.append(np.concatenate(clump_mat_parts))
+
+    n_static = int(sum(len(a) for a in xs))
     n_inject = int(sum(s.count for s in injector_specs))
-    n = n_explicit + n_inject
+    n = n_static + n_inject
     if n == 0:
         raise ValueError("scene has no particles")
 
@@ -150,6 +199,8 @@ def build(scene: Scene):
                 "is BACKLOG)")
 
     bonds = scene.bonds
+    liquid_bridge = (scene.liquid_bridge.model_dump()
+                     if scene.liquid_bridge else None)
     sim = DemSim(
         n=n, radius=r, mass=m,
         box_lo=scene.domain.lo, box_hi=scene.domain.hi,
@@ -166,25 +217,39 @@ def build(scene: Scene):
         bond_tau_c=bonds.tau_c if bonds else 1e30,
         bond_lambda=bonds.radius_factor if bonds else 1.0,
         global_damping=scene.solver.global_damping,
+        liquid_bridge=liquid_bridge,
         gravity=scene.solver.gravity,
         device=scene.solver.device,
     )
     sim.set_state(x=x, v=v)
+    if len(clump_member_ids):
+        clump_ids = np.full(n, -1, dtype=np.int32)
+        stop = clump_start + len(clump_member_ids)
+        clump_ids[clump_start:stop] = clump_member_ids
+        sim.bind_clumps(clump_ids)
     # surfaced into the RunReport by run(); build() keeps its 2-tuple return
     sim._build_warnings = build_warnings
 
     injectors = []
     if injector_specs:
-        base = n_explicit
-        for s, r_s in zip(injector_specs, injector_radii):
+        base = n_static
+        for k_src, (s, r_s) in enumerate(zip(injector_specs, injector_radii)):
             idx = range(base, base + s.count)
-            park_inactive(sim, idx)
+            # stagger parking lines per source: park_inactive restarts its
+            # x-offset enumeration every call, so a shared anchor would park
+            # the k-th particles of two sources at coincident coordinates
+            anchor = (np.array([sim.box_hi[0], sim.box_hi[1], sim.box_hi[2]])
+                      + 10.0 * sim.max_radius)
+            anchor[1] += 3.0 * sim.max_radius * k_src
+            park_inactive(sim, idx, anchor=anchor)
             # lattice pitch from the largest radius in this source keeps
             # birth overlap-free for every sampled pair
             inj = DiskInjector(sim, center=s.center, radius=s.disk_radius,
                                direction=s.direction, speed=s.speed,
-                               rate=s.rate, particle_radius=float(r_s.max()),
-                               seed=s.seed)
+                               rate=s.rate, mass_rate=s.mass_rate,
+                               particle_radius=float(r_s.max()),
+                               seed=s.seed, start_time=s.start_time,
+                               end_time=s.end_time, recycle=s.recycle)
             inj.pool = [int(i) for i in idx]
             injectors.append(inj)
             base += s.count
@@ -217,6 +282,20 @@ def _auto_dt(scene: Scene, sim):
         k_ax = k_stiffest * math.pi * r_min**2
         dt = min(dt, 0.2 * math.sqrt((m_min / 2.0) / k_ax))
     return dt
+
+
+def _is_shortfall(demanded, residual, atom):
+    """No-silent-truncation reporting predicate (project rule; cf. ISSUES I-3).
+
+    True iff the factory left at least one *emittable unit* of demand unmet.
+    ``atom`` is the smallest emittable unit — 1.0 in particle-rate mode, the
+    lightest pooled particle mass in mass-rate mode. A residual below one atom
+    legitimately idles (you cannot emit a fraction of a particle), so it is
+    not a shortfall. Crucially there is NO relative (percent-of-demand) gate:
+    the prior ``residual / demanded > 0.05`` test silently swallowed sub-5%
+    losses, whose absolute magnitude scales with demand (e.g. 400 of 10000).
+    """
+    return demanded > 0 and residual > 1e-9 and residual >= atom
 
 
 def run(scene: Scene, progress=None, return_sim=False):
@@ -282,19 +361,62 @@ def run(scene: Scene, progress=None, return_sim=False):
                 "max_speed": float(speed.max()),
                 "finite": bool(np.isfinite(xs).all() and np.isfinite(vs_).all()),
             },
+            "removed": sim.removed_count(),
+            "slot_overflow": sim.slot_overflow_count(),
             "frames": frames,
             "energy_history": e_hist,
             "output_dir": out_dir if has_output_dir else None,
         }
-        # agent-readable warnings (no silent caps)
+        if injectors:
+            report["injectors"] = [
+                {"center": list(inj.center), "injected": inj.injected,
+                 "injected_mass": inj.injected_mass,
+                 "recycled": inj.recycled, "parked": len(inj.pool)}
+                for inj in injectors]
+        # agent-readable warnings (no silent caps). Shortfall is judged by
+        # the residual quota — the exact unmet demand accumulated while the
+        # factory was open — not by pool state (a recycle factory's parked
+        # pool is by design, but its rate shortfall is still a shortfall)
         warnings = list(getattr(sim, "_build_warnings", []))
+        if report["slot_overflow"] > 0:
+            warnings.append(
+                f"{report['slot_overflow']} particle-particle contact-sides "
+                "ran history-free at the final step because the contact-history"
+                " table overflowed (coordination number > k_slots); both sides "
+                "degrade together so forces stay Newton-consistent, but their "
+                "tangential/rolling history is lost. Raise k_slots if this is "
+                "large.")
         for inj in injectors:
-            if inj.pool:
+            center = tuple(round(c, 3) for c in inj.center)
+            t_close = (min(inj.end_time, sim.time)
+                       if inj.end_time is not None else sim.time)
+            open_t = t_close - inj.start_time
+            if open_t <= 0:
                 warnings.append(
-                    f"injector at {tuple(round(c, 3) for c in inj.center)}: "
-                    f"injected {inj.injected}, {len(inj.pool)} still parked — "
-                    f"rate saturated by disk capacity ({inj.capacity}/batch) "
-                    f"or duration too short")
+                    f"injector at {center}: factory never opened "
+                    f"(start_time {inj.start_time:g} s >= run end "
+                    f"{sim.time:.4g} s); injected 0")
+                continue
+            if inj.mass_rate is not None:
+                demanded, unit = inj.mass_rate * open_t, "kg"
+                # smallest emittable unit: a residual below the LIGHTEST
+                # available particle legitimately idles (can't emit a
+                # fraction of a particle). min, not max — max hid shortfalls
+                # up to the heaviest pooled particle.
+                owned_masses = [inj._mass_np[i] for i in inj._owned]
+                atom = float(min(owned_masses)) if owned_masses else 0.0
+            else:
+                demanded, unit = inj.rate * open_t, "particles"
+                atom = 1.0
+            residual = inj.unmet_demand()
+            if _is_shortfall(demanded, residual, atom):
+                warnings.append(
+                    f"injector at {center}: unmet demand {residual:.4g} "
+                    f"{unit} of {demanded:.4g} requested while open — "
+                    f"throughput limited by disk capacity "
+                    f"({inj.capacity}/batch), pool depth"
+                    + (", or exit/recycle rate" if inj.recycle else "")
+                    + f"; injected {inj.injected}, {len(inj.pool)} parked")
         if warnings:
             report["warnings"] = warnings
         if has_output_dir:

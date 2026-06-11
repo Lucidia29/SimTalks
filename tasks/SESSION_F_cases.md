@@ -27,7 +27,7 @@
    球形/单粒径/Hertz-Mindlin+滚阻/多刚体运动网格/快照起算;
    多粒径与 Factory 在 B 流开发中;多球团簇内核已支持、EDEM 模板导入待做。
 
-`[F]` 前缀提交;收工更新 COORDINATION.md 状态板,push。
+`[F]` 前缀提交;收工更新 `C:\_Projects\SimTalks\progress\SESSION_F_status.md`(格式见 `progress/README.md`),push。
 
 ## Codex 协同(必读 tasks/CODEX_DOCTRINE.md)
 本流适合派给 Codex 的活(编号 codex_F01 起):
