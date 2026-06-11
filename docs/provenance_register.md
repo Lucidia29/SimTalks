@@ -29,6 +29,7 @@
 | 5 | 每颗粒固定槽位接触历史表（双侧独立弹簧免原子操作） | demcore/sim.py | PUBLIC | GPU DEM 通行做法（如 Govender et al. Blaze-DEM 系列公开描述）；本实现细节为独立设计 | 06-10 |
 | 6 | 材料对组合规则（E*/G* 串联、摩擦取小、阻尼几何平均） | demcore/sim.py `_pair_tables` | PUBLIC | Johnson 1985；DEM 通行做法 | 06-10 |
 | 7 | Rayleigh 时间步判据 / 线性接触半周期时间步 | demcore/sim.py `stable_timestep` | PUBLIC | Li, Xu & Thornton 2005；O'Sullivan & Bray 2004；标准公式 | 06-10 |
+| 15 | 多球团簇刚体动力学（四元数姿态、体坐标 Euler 方程含陀螺项、成员散射） | demcore/sim.py clump_* kernels | PUBLIC | 刚体动力学标准方法（Goldstein 经典力学）；multi-sphere DEM 通行做法（Favier et al. 1999） | 06-11 |
 | 8 | 三角网格边界接触（最近点查询，face/edge/vertex 统一处理） | demcore/sim.py mesh block | PUBLIC | 最近点-球接触为 DEM-mesh 通行做法；Warp BVH 最近点查询（Apache 2.0）；几何法向 (center-cp)/d 为标准构造 | 06-10 |
 | 9 | 网格边界刚体规定运动（接触点表面速度 v+ω×r） | demcore/sim.py `_advance_mesh` | PUBLIC | 刚体运动学标准公式 | 06-10 |
 | 10 | 半径生长法体积填充（生长+松弛至 jamming） | demcore/generate.py `pack_box` | PUBLIC | Lubachevsky & Stillinger 1990 方法族；He, Ekere & Cai 1999 | 06-10 |

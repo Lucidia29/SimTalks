@@ -215,6 +215,7 @@ def compute_forces(
     mass: wp.array(dtype=float),
     mat: wp.array(dtype=wp.int32),
     flags: wp.array(dtype=wp.int32),
+    clump_id: wp.array(dtype=wp.int32),
     f: wp.array(dtype=wp.vec3),
     tq: wp.array(dtype=wp.vec3),
     ids: wp.array2d(dtype=wp.int32),
@@ -255,11 +256,13 @@ def compute_forces(
     ti = wp.vec3(0.0, 0.0, 0.0)
     zero = wp.vec3(0.0, 0.0, 0.0)
 
-    # particle-particle
+    # particle-particle (same-clump members never contact each other)
+    ci = clump_id[i]
     query = wp.hash_grid_query(grid, pi, ri + max_radius)
     j = int(0)
     while wp.hash_grid_query_next(query, j):
-        if j != i and (flags[j] & INACTIVE) == 0:
+        if (j != i and (flags[j] & INACTIVE) == 0
+                and (ci < 0 or clump_id[j] != ci)):
             d = pi - x[j]
             dist = wp.length(d)
             rj = radius[j]
@@ -387,6 +390,7 @@ def compute_energy(
     mass: wp.array(dtype=float),
     mat: wp.array(dtype=wp.int32),
     flags: wp.array(dtype=wp.int32),
+    clump_id: wp.array(dtype=wp.int32),
     inv_inertia: wp.array(dtype=float),
     ids: wp.array2d(dtype=wp.int32),
     xi_t: wp.array2d(dtype=wp.vec3),
@@ -425,10 +429,12 @@ def compute_energy(
     e_grav[i] = -mi * wp.dot(gravity, pi)
 
     pe = float(0.0)
+    ci = clump_id[i]
     query = wp.hash_grid_query(grid, pi, ri + max_radius)
     j = int(0)
     while wp.hash_grid_query_next(query, j):
-        if j != i and (flags[j] & INACTIVE) == 0:
+        if (j != i and (flags[j] & INACTIVE) == 0
+                and (ci < 0 or clump_id[j] != ci)):
             d = pi - x[j]
             dist = wp.length(d)
             rj = radius[j]
@@ -575,6 +581,93 @@ def bond_forces(
 
 
 @wp.kernel
+def clump_reduce(
+    x: wp.array(dtype=wp.vec3),
+    f: wp.array(dtype=wp.vec3),
+    tq: wp.array(dtype=wp.vec3),
+    c_members: wp.array(dtype=wp.int32),
+    c_start: wp.array(dtype=wp.int32),
+    c_x: wp.array(dtype=wp.vec3),
+    c_f: wp.array(dtype=wp.vec3),
+    c_t: wp.array(dtype=wp.vec3),
+):
+    """Sum member forces/torques to the clump COM (one thread per clump)."""
+    c = wp.tid()
+    fs = wp.vec3(0.0, 0.0, 0.0)
+    ts = wp.vec3(0.0, 0.0, 0.0)
+    com = c_x[c]
+    for k in range(c_start[c], c_start[c + 1]):
+        i = c_members[k]
+        fs += f[i]
+        ts += tq[i] + wp.cross(x[i] - com, f[i])
+    c_f[c] = fs
+    c_t[c] = ts
+
+
+@wp.kernel
+def clump_integrate(
+    c_x: wp.array(dtype=wp.vec3),
+    c_q: wp.array(dtype=wp.quat),
+    c_v: wp.array(dtype=wp.vec3),
+    c_w: wp.array(dtype=wp.vec3),
+    c_f: wp.array(dtype=wp.vec3),
+    c_t: wp.array(dtype=wp.vec3),
+    c_inv_mass: wp.array(dtype=float),
+    c_inv_inertia_b: wp.array(dtype=wp.mat33),   # body frame
+    gravity: wp.vec3,
+    global_damping: float,
+    dt: float,
+):
+    """Rigid-body update: semi-implicit Euler with body-frame Euler equations
+    (I_world = R I_b R^T; gyroscopic term included)."""
+    c = wp.tid()
+    damp = wp.max(0.0, 1.0 - global_damping * dt)
+    rot = wp.quat_to_matrix(c_q[c])
+    inv_iw = rot * c_inv_inertia_b[c] * wp.transpose(rot)
+    # angular: dw = I^-1 (T - w x (I w))
+    iw = wp.inverse(inv_iw)
+    w0 = c_w[c] * damp
+    dw = inv_iw * (c_t[c] - wp.cross(w0, iw * w0))
+    w_new = w0 + dw * dt
+    c_w[c] = w_new
+    v_new = c_v[c] * damp + (c_f[c] * c_inv_mass[c] + gravity) * dt
+    c_v[c] = v_new
+    c_x[c] = c_x[c] + v_new * dt
+    dq = wp.quat(w_new[0], w_new[1], w_new[2], 0.0) * c_q[c]
+    q = wp.normalize(wp.quat(
+        c_q[c][0] + 0.5 * dt * dq[0], c_q[c][1] + 0.5 * dt * dq[1],
+        c_q[c][2] + 0.5 * dt * dq[2], c_q[c][3] + 0.5 * dt * dq[3]))
+    c_q[c] = q
+
+
+@wp.kernel
+def clump_scatter(
+    c_members: wp.array(dtype=wp.int32),
+    c_start: wp.array(dtype=wp.int32),
+    c_offsets: wp.array(dtype=wp.vec3),          # body frame, member order
+    c_x: wp.array(dtype=wp.vec3),
+    c_q: wp.array(dtype=wp.quat),
+    c_v: wp.array(dtype=wp.vec3),
+    c_w: wp.array(dtype=wp.vec3),
+    x: wp.array(dtype=wp.vec3),
+    v: wp.array(dtype=wp.vec3),
+    w: wp.array(dtype=wp.vec3),
+):
+    """Write rigid member positions/velocities back to the particle arrays."""
+    c = wp.tid()
+    com = c_x[c]
+    q = c_q[c]
+    vv = c_v[c]
+    ww = c_w[c]
+    for k in range(c_start[c], c_start[c + 1]):
+        i = c_members[k]
+        r = wp.quat_rotate(q, c_offsets[k])
+        x[i] = com + r
+        v[i] = vv + wp.cross(ww, r)
+        w[i] = ww
+
+
+@wp.kernel
 def advance_mesh_points(
     base: wp.array(dtype=wp.vec3),
     out: wp.array(dtype=wp.vec3),
@@ -605,6 +698,7 @@ def integrate(
     inv_mass: wp.array(dtype=float),
     inv_inertia: wp.array(dtype=float),
     flags: wp.array(dtype=wp.int32),
+    clump_id: wp.array(dtype=wp.int32),
     gravity: wp.vec3,
     periodic: wp.vec3i,
     box_lo: wp.vec3,
@@ -613,6 +707,8 @@ def integrate(
     dt: float,
 ):
     i = wp.tid()
+    if clump_id[i] >= 0:
+        return   # rigid members are driven by clump_scatter
     fl = flags[i]
     if (fl & INACTIVE) != 0:
         v[i] = wp.vec3(0.0, 0.0, 0.0)
@@ -837,6 +933,10 @@ class DemSim:
         self._e_pot = wp.zeros(n, dtype=float, device=dev)
         self._e_grav = wp.zeros(n, dtype=float, device=dev)
 
+        # multi-sphere clumps (rigid sphere clusters); empty by default
+        self.clump_id = wp.full(n, -1, dtype=wp.int32, device=dev)
+        self.n_clumps = 0
+
         self.time = 0.0      # accumulated physical time
         self.nsteps = 0      # steps taken
 
@@ -924,6 +1024,96 @@ class DemSim:
     def bond_count(self):
         """Number of intact bonds (each bond counted once)."""
         return int((self.b_ids.numpy() >= 0).sum()) // 2
+
+    # -- multi-sphere clumps -------------------------------------------------
+    def bind_clumps(self, clump_ids):
+        """Rigidify groups of existing particles into clumps.
+
+        clump_ids: per-particle int array; -1 = free sphere, otherwise a
+        clump index 0..C-1 (each index used by >= 2 particles). The clump's
+        mass, COM, and inertia tensor (member spheres' own inertia included)
+        are derived from the CURRENT particle state; body frame = world frame
+        at bind time. Member contact history with same-clump partners should
+        be empty (bind before stepping, or after a settle with no intra
+        overlap); intra-clump contacts are excluded from then on.
+        """
+        cid = np.asarray(clump_ids, dtype=np.int32)
+        if len(cid) != self.n:
+            raise ValueError("clump_ids must have length n")
+        n_c = int(cid.max()) + 1 if (cid >= 0).any() else 0
+        if n_c == 0:
+            return 0
+        x = self.x.numpy().astype(np.float64)
+        v = self.v.numpy().astype(np.float64)
+        m = self.mass.numpy().astype(np.float64)
+        r = self.radius.numpy().astype(np.float64)
+
+        members, starts = [], [0]
+        c_x = np.zeros((n_c, 3))
+        c_v = np.zeros((n_c, 3))
+        c_m = np.zeros(n_c)
+        inv_ib = np.zeros((n_c, 3, 3))
+        offsets = []
+        for c in range(n_c):
+            idx = np.where(cid == c)[0]
+            if len(idx) < 1:
+                raise ValueError(f"clump {c} has no members")
+            mc = m[idx].sum()
+            com = (m[idx, None] * x[idx]).sum(0) / mc
+            vel = (m[idx, None] * v[idx]).sum(0) / mc
+            inertia = np.zeros((3, 3))
+            for i in idx:
+                rel = x[i] - com
+                inertia += m[i] * (np.dot(rel, rel) * np.eye(3)
+                                   - np.outer(rel, rel))
+                inertia += 0.4 * m[i] * r[i] ** 2 * np.eye(3)
+            members.extend(int(i) for i in idx)
+            starts.append(len(members))
+            offsets.extend((x[i] - com) for i in idx)
+            c_x[c], c_v[c], c_m[c] = com, vel, mc
+            inv_ib[c] = np.linalg.inv(inertia)
+
+        dev = self.device
+        self.clump_id = wp.array(cid, dtype=wp.int32, device=dev)
+        self.c_members = wp.array(np.array(members, dtype=np.int32),
+                                  dtype=wp.int32, device=dev)
+        self.c_start = wp.array(np.array(starts, dtype=np.int32),
+                                dtype=wp.int32, device=dev)
+        self.c_offsets = wp.array(np.array(offsets, dtype=np.float32),
+                                  dtype=wp.vec3, device=dev)
+        self.c_x = wp.array(c_x.astype(np.float32), dtype=wp.vec3, device=dev)
+        self.c_q = wp.array(np.tile([0.0, 0.0, 0.0, 1.0], (n_c, 1))
+                            .astype(np.float32), dtype=wp.quat, device=dev)
+        self.c_v = wp.array(c_v.astype(np.float32), dtype=wp.vec3, device=dev)
+        self.c_w = wp.zeros(n_c, dtype=wp.vec3, device=dev)
+        self.c_f = wp.zeros(n_c, dtype=wp.vec3, device=dev)
+        self.c_t = wp.zeros(n_c, dtype=wp.vec3, device=dev)
+        self.c_inv_mass = wp.array((1.0 / c_m).astype(np.float32),
+                                   dtype=float, device=dev)
+        self.c_inv_inertia_b = wp.array(inv_ib.astype(np.float32),
+                                        dtype=wp.mat33, device=dev)
+        self.n_clumps = n_c
+        # initial member angular state: at rest in the clump frame
+        wp.launch(clump_scatter, dim=n_c,
+                  inputs=[self.c_members, self.c_start, self.c_offsets,
+                          self.c_x, self.c_q, self.c_v, self.c_w,
+                          self.x, self.v, self.w],
+                  device=dev)
+        return n_c
+
+    def set_clump_velocity(self, c, velocity=None, omega=None):
+        """Set rigid velocity of clump c (host convenience)."""
+        if velocity is not None:
+            a = self.c_v.numpy(); a[c] = velocity
+            self.c_v = wp.array(a, dtype=wp.vec3, device=self.device)
+        if omega is not None:
+            a = self.c_w.numpy(); a[c] = omega
+            self.c_w = wp.array(a, dtype=wp.vec3, device=self.device)
+        wp.launch(clump_scatter, dim=self.n_clumps,
+                  inputs=[self.c_members, self.c_start, self.c_offsets,
+                          self.c_x, self.c_q, self.c_v, self.c_w,
+                          self.x, self.v, self.w],
+                  device=self.device)
 
     # -- mesh boundary motion ----------------------------------------------
     def _sync_mesh_arrays(self):
@@ -1043,7 +1233,8 @@ class DemSim:
         t = self._tab
         wp.launch(compute_forces, dim=self.n,
                   inputs=[self.grid.id, self.x, self.v, self.w, self.radius,
-                          self.mass, self.mat, self.flags, self.f, self.tq,
+                          self.mass, self.mat, self.flags, self.clump_id,
+                          self.f, self.tq,
                           self.ids, self.xi_t, self.th_r, self.k_slots,
                           self.max_radius, self.model,
                           t["kn"], t["cn"], t["kt"], t["ct"],
@@ -1069,10 +1260,27 @@ class DemSim:
         wp.launch(integrate, dim=self.n,
                   inputs=[self.x, self.v, self.w, self.f, self.tq,
                           self.inv_mass, self.inv_inertia, self.flags,
+                          self.clump_id,
                           self.gravity, self.periodic,
                           self.box_lo, self.box_hi,
                           self.global_damping, float(dt)],
                   device=self.device)
+        if self.n_clumps:
+            wp.launch(clump_reduce, dim=self.n_clumps,
+                      inputs=[self.x, self.f, self.tq, self.c_members,
+                              self.c_start, self.c_x, self.c_f, self.c_t],
+                      device=self.device)
+            wp.launch(clump_integrate, dim=self.n_clumps,
+                      inputs=[self.c_x, self.c_q, self.c_v, self.c_w,
+                              self.c_f, self.c_t, self.c_inv_mass,
+                              self.c_inv_inertia_b, self.gravity,
+                              self.global_damping, float(dt)],
+                      device=self.device)
+            wp.launch(clump_scatter, dim=self.n_clumps,
+                      inputs=[self.c_members, self.c_start, self.c_offsets,
+                              self.c_x, self.c_q, self.c_v, self.c_w,
+                              self.x, self.v, self.w],
+                      device=self.device)
         if self.n_mesh:
             self._advance_meshes(dt)
         self.time += float(dt)
@@ -1092,7 +1300,8 @@ class DemSim:
         t = self._tab
         wp.launch(compute_energy, dim=self.n,
                   inputs=[self.grid.id, self.x, self.v, self.w, self.radius,
-                          self.mass, self.mat, self.flags, self.inv_inertia,
+                          self.mass, self.mat, self.flags, self.clump_id,
+                          self.inv_inertia,
                           self.ids, self.xi_t, self.th_r, self.k_slots,
                           self.max_radius, self.model,
                           t["kn"], t["kt"], t["es"], t["gs"],
@@ -1132,7 +1341,17 @@ class DemSim:
         counters. The production result format is HDF5 (D7); this restart
         blob is intentionally dependency-light.
         """
-        mesh_blobs = {}
+        mesh_blobs = {"clump_id": self.clump_id.numpy(),
+                      "n_clumps": np.int32(self.n_clumps)}
+        if self.n_clumps:
+            mesh_blobs.update(
+                c_members=self.c_members.numpy(),
+                c_start=self.c_start.numpy(),
+                c_offsets=self.c_offsets.numpy(),
+                c_x=self.c_x.numpy(), c_q=self.c_q.numpy(),
+                c_v=self.c_v.numpy(), c_w=self.c_w.numpy(),
+                c_inv_mass=self.c_inv_mass.numpy(),
+                c_inv_inertia_b=self.c_inv_inertia_b.numpy())
         for i, msh in enumerate(self.meshes):
             mesh_blobs[f"meshp_{i}"] = msh.points.numpy()
             mesh_blobs[f"meshf_{i}"] = self._mesh_faces_np[i]
@@ -1220,6 +1439,26 @@ class DemSim:
             sim.b_mt = wp.array(d["b_mt"], dtype=float, device=dev)
             sim.b_mb = wp.array(d["b_mb"], dtype=wp.vec3, device=dev)
             sim.has_bonds = bool((d["b_ids"] >= 0).any())
+        if fmt >= 4 and "n_clumps" in d:
+            sim.clump_id = wp.array(d["clump_id"], dtype=wp.int32, device=dev)
+            sim.n_clumps = int(d["n_clumps"])
+            if sim.n_clumps:
+                sim.c_members = wp.array(d["c_members"], dtype=wp.int32,
+                                         device=dev)
+                sim.c_start = wp.array(d["c_start"], dtype=wp.int32,
+                                       device=dev)
+                sim.c_offsets = wp.array(d["c_offsets"], dtype=wp.vec3,
+                                         device=dev)
+                sim.c_x = wp.array(d["c_x"], dtype=wp.vec3, device=dev)
+                sim.c_q = wp.array(d["c_q"], dtype=wp.quat, device=dev)
+                sim.c_v = wp.array(d["c_v"], dtype=wp.vec3, device=dev)
+                sim.c_w = wp.array(d["c_w"], dtype=wp.vec3, device=dev)
+                sim.c_f = wp.zeros(sim.n_clumps, dtype=wp.vec3, device=dev)
+                sim.c_t = wp.zeros(sim.n_clumps, dtype=wp.vec3, device=dev)
+                sim.c_inv_mass = wp.array(d["c_inv_mass"], dtype=float,
+                                          device=dev)
+                sim.c_inv_inertia_b = wp.array(d["c_inv_inertia_b"],
+                                               dtype=wp.mat33, device=dev)
         return sim
 
 
