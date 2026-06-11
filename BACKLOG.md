@@ -6,7 +6,7 @@
 - 网格边界单历史槽在最近点跳变（凹角）时切向弹簧错误延续 → 按 face id 分槽
 - fp32 增量 bond 应力在准静态加载下被吸收（增量 < ulp）→ fp64 选项的实证依据之一
 - bond 剪切/弯曲矢量只做平面投影未随 n 共旋（大转动慢漂移）→ 共旋修正
-- 注入器多源停泊位重叠 + bond_particles 会键合停泊颗粒 → park 错位 + 创建时跳过 INACTIVE
+- ~~注入器多源停泊位重叠 + bond_particles 会键合停泊颗粒~~ → 已修复 06-10（B 流 factory v1：runner 按源错位停泊锚点；bond_particles 自动扫描跳过 INACTIVE）
 - schema 校验缺口：PackedBed 区域不验 hi>lo/域内含、ExplicitParticles velocities 长度、注入可行性预检
 - runner 多源初始位置重叠无检查 → 构建时重叠扫描告警
 - Output.formats 'h5' 已可接 h5io（codex_005 落地）→ runner 接线

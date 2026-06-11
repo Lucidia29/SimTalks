@@ -37,6 +37,10 @@ MODEL_HERTZ = 1
 FIX_TRANSLATION = 1
 FIX_ROTATION = 2
 INACTIVE = 4          # parked outside the domain; no contacts, no integration
+REMOVED = 8           # deleted through an open face; always paired with
+                      # INACTIVE. Distinguishes "exited the domain" from
+                      # "parked awaiting injection" (factory recycling,
+                      # diagnostics). Cleared when a factory recycles the slot.
 
 EMPTY_SLOT = -1
 WALL_ID_BASE = -2     # box walls are partners -2..-7 (face index 0..5)
@@ -750,7 +754,7 @@ def integrate(
                 if hi_open != 0 and p[ax] > box_hi[ax] + 2.0 * max_radius:
                     gone = True
         if gone:
-            flags[i] = fl | INACTIVE
+            flags[i] = fl | INACTIVE | REMOVED
             # park on a sparse line outside the +x/+y/+z corner
             s = 3.0 * max_radius
             x[i] = wp.vec3(box_hi[0] + 10.0 * max_radius + float(i) * s,
@@ -1033,10 +1037,15 @@ class DemSim:
         sides' bond slot tables; returns the number of bonds created.
 
         Periodic domains use a minimum-image O(n^2) scan (fine for the
-        bonded-assembly sizes of this sprint; cell-list wrap is backlog)."""
+        bonded-assembly sizes of this sprint; cell-list wrap is backlog).
+
+        Parked (INACTIVE) particles are never auto-bonded: injector pools
+        park multiple sources outside the domain where positions may
+        coincide. Explicit `pairs` are honored as given."""
         x = self.x.numpy().astype(np.float64)
         r = self.radius.numpy().astype(np.float64)
         ids = self.b_ids.numpy()
+        act = (self.flags.numpy() & INACTIVE) == 0
         per = [bool(self.periodic[0]), bool(self.periodic[1]),
                bool(self.periodic[2])]
         if pairs is None:
@@ -1047,6 +1056,8 @@ class DemSim:
                 span = hi - lo
                 n_p = len(x)
                 for i in range(n_p):
+                    if not act[i]:
+                        continue
                     d = x[i + 1:] - x[i]
                     for ax in range(3):
                         if per[ax]:
@@ -1054,13 +1065,15 @@ class DemSim:
                     dist = np.linalg.norm(d, axis=1)
                     cut = (r[i] + r[i + 1:]) * (1.0 + gap_factor)
                     for j in np.where(dist < cut)[0]:
-                        pairs.append((i, i + 1 + int(j)))
+                        if act[i + 1 + int(j)]:
+                            pairs.append((i, i + 1 + int(j)))
             else:
                 cell = 2.0 * (1.0 + gap_factor) * float(r.max())
                 idx = np.floor(x / cell).astype(np.int64)
                 buckets = {}
                 for i, c in enumerate(map(tuple, idx)):
-                    buckets.setdefault(c, []).append(i)
+                    if act[i]:
+                        buckets.setdefault(c, []).append(i)
                 for c, members in buckets.items():
                     neigh = []
                     for dx in (-1, 0, 1):

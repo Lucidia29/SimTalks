@@ -4,7 +4,7 @@
     {"name": "sand", "density": 2500, "kn": 1e4, "cn": 0.4,
      "ct": 0.4, "friction": 0.4, "rolling_friction": 0.05}
   ],
-  "domain": {"lo": [0, 0, 0], "hi": [0.3, 0.6, 0.3], "wall_material": "sand"},
+  "domain": {"lo": [0, 0, 0], "hi": [0.3, 0.6, 0.3], "wall_material": "sand", "open_faces": [false, false, false, false, false, false]},
   "particles": [
     {"kind": "injector", "material": "sand",
      "size": {"type": "lognormal", "median": 0.004, "sigma_g": 1.15},
