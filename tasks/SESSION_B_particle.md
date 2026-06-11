@@ -1,6 +1,6 @@
 # Session B 开工提示词 —— 颗粒功能扩展流
 
-工作目录建议:`git worktree add ..\demcore-B -b feat/particle`,session 开在该目录。
+工作目录:本流 worktree 已建好,`C:\_Projects\SimTalks\particle`(feat/particle),session 开在该目录。
 把下面整段贴给新 session:
 
 ---
@@ -29,10 +29,22 @@
 - GPU 回归按 COORDINATION.md 仲裁;用完关机;
 - 收工:更新 `C:\_Projects\SimTalks\progress\SESSION_B_status.md`(格式见 `progress/README.md`）,push。
 
-## Codex 协同(必读 tasks/CODEX_DOCTRINE.md)
-本流适合派给 Codex 的活(编号 codex_B01 起):
-- 粒径分布的 schema/runner 接线与统计还原测试(你定分布数学,它写管道);
-- EDEM 多球模板解析器(扩展 edem_import,纯解析无物理);
-- 分布/堆积统计诊断工具(直方图、phi 报告);
-- 你每个 kernel 改动的对抗性 review。
-接触物理 kernel(液桥力、Factory 的激活 kernel)自己写。
+## Codex 协同(必读 tasks/CODEX_DOCTRINE.md;调度 `--cd C:\_Projects\SimTalks\particle`)
+
+**切口铁律:正确性风险归我,机械管道归 Codex。** 每个功能的标准切法 = 我写物理 kernel + V&V 判据,Codex 写 schema/runner 接线 + 统计/回归测试脚手架 + 解析器 + 诊断工具 + 文档,我跑门禁验收(简报编号 codex_B01 起,放 `tasks/`)。
+
+按 B 流路线图的真实分工:
+
+| 功能 | 我写(kernel + 判据) | Codex 写(管道 + 测试) |
+|------|---------------------|------------------------|
+| 粒径分布 ✓ | 四分布采样数学、截断/质量基 r³ 权 | schema/runner 接线、分布统计还原测试 |
+| Factory ✓ | 激活 / 出域回收 kernel、REMOVED 位语义 | mass_rate→颗粒数换算接线、调度窗回归测试 |
+| 液桥力(下一个) | Willett 简化毛细力 kernel + 两球桥断裂解析对照 V&V | 湿接触参数 schema/runner 接线、表面张力/液桥体积参数扫掠测试 |
+| 多球模板库 | 团簇质量属性 / 惯量计算判据 | EDEM 多球模板解析器(扩展 edem_import,纯解析)、模板库诊断工具 |
+
+横切恒派 Codex:
+- 我每个 kernel 改动的**对抗性 review**(最高杠杆,便宜的第二双眼睛);
+- 分布 / 堆积统计诊断工具(直方图、phi 报告、碎片计数);
+- 文档(给红线:数字只准出自仓库内报告)。
+
+绝不派 Codex:接触物理 kernel 本体(液桥力、Factory 激活、bond 共旋修正、槽位溢出双侧降级)——正确性风险集中,V&V 我自己守门;sim.py 架构级改动(它看不到全局决策史)。
