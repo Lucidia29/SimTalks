@@ -19,7 +19,7 @@ Independent implementation from public literature:
   - Buoyancy as -rho_f V_p g: hydrostatic pressure-gradient force of a
     quiescent fluid (Anderson & Jackson 1967 set-II decomposition reduces
     to exactly this when the fluid is uniform and static).
-  # provenance: see register #22
+  # provenance: see register #27
 
 Scope v1 (documented limits):
   - one-way: particles feel the fluid; the fluid field is prescribed and

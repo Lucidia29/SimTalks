@@ -34,7 +34,7 @@ Independent implementation from public literature:
     momentum balance (the eps grad-p form used for the pressure profile);
   - particle-centroid porosity mapping: standard in unresolved CFD-DEM
     (see e.g. the reviews of Zhu et al., Chem. Eng. Sci. 62 (2007)).
-  # provenance: see register #23
+  # provenance: see register #28
 
 Scope v1 (documented limits):
   - quasi-1D: porosity/velocity/sink vary along ONE axis only (slab cells);

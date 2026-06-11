@@ -397,3 +397,175 @@ class DiskInjector:
         self.injected += n_spawn
         self.injected_mass += batch_mass
         return n_spawn
+
+
+# -- multi-sphere clump templates ------------------------------------------
+#
+# A ClumpTemplate is a rigid multi-sphere SHAPE in its own body frame; stamping
+# it places many world-space copies (member spheres) that DemSim.bind_clumps
+# then rigidifies. The clump rigid-body dynamics, inertia tensor and contact
+# path are already implemented and V&V'd in demcore.sim (see test_clumps.py);
+# this layer is pure placement geometry — it adds no new physics.
+
+def _quat_rotate(q, v):
+    """Rotate vectors `v` (..,3) by quaternion(s) `q` (..,4) in (x,y,z,w)
+    order — the same convention as warp's wp.quat / wp.quat_rotate used by the
+    clump kernels. Vectorised, no SciPy dependency."""
+    q = np.asarray(q, dtype=np.float64)
+    v = np.asarray(v, dtype=np.float64)
+    u = q[..., :3]
+    w = q[..., 3:4]
+    uv = np.cross(u, v)
+    return v + 2.0 * w * uv + 2.0 * np.cross(u, uv)
+
+
+def _random_unit_quats(k, rng):
+    """k uniformly-random orientation quaternions (x,y,z,w) — Shoemake (1992)."""
+    u = rng.random((k, 3))
+    q = np.column_stack([
+        np.sqrt(1 - u[:, 0]) * np.sin(2 * np.pi * u[:, 1]),
+        np.sqrt(1 - u[:, 0]) * np.cos(2 * np.pi * u[:, 1]),
+        np.sqrt(u[:, 0]) * np.sin(2 * np.pi * u[:, 2]),
+        np.sqrt(u[:, 0]) * np.cos(2 * np.pi * u[:, 2]),
+    ])
+    return q
+
+
+class ClumpTemplate:
+    """A rigid sphere cluster defined in its body frame, COM-centered.
+
+    `offsets` (k,3) are the member-sphere centers and `radii` (k,) their radii.
+    On construction the offsets are shifted so the body origin is the
+    mass-weighted centroid (sphere mass proportional to r^3), matching
+    DemSim.bind_clumps which derives the COM from the placed members. The body
+    axes are left as given (the shape factories orient simple shapes sensibly).
+    """
+
+    def __init__(self, offsets, radii, name=""):
+        off = np.asarray(offsets, dtype=np.float64).reshape(-1, 3)
+        rad = np.asarray(radii, dtype=np.float64).reshape(-1)
+        if len(off) != len(rad):
+            raise ValueError("offsets and radii must have equal length")
+        if len(off) < 1:
+            raise ValueError("a clump template needs at least one sphere")
+        if np.any(rad <= 0.0):
+            raise ValueError("clump member radii must be positive")
+        m = rad ** 3                         # mass up to the common rho factor
+        com = (m[:, None] * off).sum(0) / m.sum()
+        self.offsets = off - com
+        self.radii = rad
+        self.name = name
+
+    @property
+    def n_spheres(self):
+        return len(self.radii)
+
+    @property
+    def bounding_radius(self):
+        """Smallest sphere about the COM containing every member sphere."""
+        return float((np.linalg.norm(self.offsets, axis=1) + self.radii).max())
+
+    # --- common shape factories (equal-radius unless noted) ----------------
+
+    @classmethod
+    def dumbbell(cls, radius, separation=None, name="dumbbell"):
+        """Two equal spheres; `separation` is the center distance (default
+        2*radius => just touching)."""
+        s = float(separation) if separation is not None else 2.0 * radius
+        return cls([[-s / 2, 0, 0], [s / 2, 0, 0]], [radius, radius], name)
+
+    @classmethod
+    def linear(cls, radius, n, overlap=0.0, name=None):
+        """`n` equal spheres along x; center pitch = 2 r (1 - overlap),
+        overlap in [0, 1) lets consecutive spheres interpenetrate."""
+        if n < 2:
+            raise ValueError("linear clump needs n >= 2")
+        if not 0.0 <= overlap < 1.0:
+            raise ValueError("overlap must be in [0, 1)")
+        pitch = 2.0 * radius * (1.0 - overlap)
+        xs = (np.arange(n) - (n - 1) / 2.0) * pitch
+        offs = np.column_stack([xs, np.zeros(n), np.zeros(n)])
+        return cls(offs, np.full(n, radius), name or f"linear{n}")
+
+    @classmethod
+    def triangle(cls, radius, name="triangle"):
+        """Three equal touching spheres at the corners of an equilateral
+        triangle (edge = 2 radius), in the z=0 plane."""
+        rc = 2.0 * radius / math.sqrt(3.0)        # circumradius for edge 2r
+        ang = np.array([0.0, 2.0, 4.0]) * math.pi / 3.0
+        offs = np.column_stack([rc * np.cos(ang), rc * np.sin(ang),
+                                np.zeros(3)])
+        return cls(offs, np.full(3, radius), name)
+
+    @classmethod
+    def tetrahedron(cls, radius, name="tetrahedron"):
+        """Four equal touching spheres at the vertices of a regular
+        tetrahedron (every edge = 2 radius)."""
+        verts = np.array([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]],
+                         dtype=np.float64)
+        # raw pairwise distance is 2*sqrt(2); scale so edge = 2 radius
+        offs = verts * (radius / math.sqrt(2.0))
+        return cls(offs, np.full(4, radius), name)
+
+
+def stamp_clumps(template, positions, orientations=None, rng=None):
+    """Place K copies of `template` into world space.
+
+    positions:    (K,3) clump COM world positions.
+    orientations: None (all identity), the string "random" (uniform random
+                  orientations, needs `rng`), or a (K,4) array of (x,y,z,w)
+                  quaternions.
+    Returns (member_xyz (M,3), member_radii (M,), clump_id (M,)) with M =
+    K * template.n_spheres and clump_id in 0..K-1 — ready to append to a
+    DemSim and rigidify with bind_clumps. Members of copy c carry clump id c.
+    """
+    pos = np.asarray(positions, dtype=np.float64).reshape(-1, 3)
+    k = len(pos)
+    nsp = template.n_spheres
+    if orientations is None:
+        quats = np.tile([0.0, 0.0, 0.0, 1.0], (k, 1))
+    elif isinstance(orientations, str):
+        if orientations != "random":
+            raise ValueError("orientations string must be 'random'")
+        if rng is None:
+            raise ValueError("random orientations need an rng")
+        quats = _random_unit_quats(k, rng)
+    else:
+        quats = np.asarray(orientations, dtype=np.float64).reshape(-1, 4)
+        if len(quats) != k:
+            raise ValueError("orientations length must equal positions length")
+
+    member_xyz = np.empty((k * nsp, 3))
+    member_r = np.empty(k * nsp)
+    clump_id = np.empty(k * nsp, dtype=np.int32)
+    for c in range(k):
+        rotated = _quat_rotate(quats[c], template.offsets)   # (nsp,3)
+        sl = slice(c * nsp, (c + 1) * nsp)
+        member_xyz[sl] = pos[c] + rotated
+        member_r[sl] = template.radii
+        clump_id[sl] = c
+    return member_xyz, member_r, clump_id
+
+
+def assemble_clump_sources(sources):
+    """Concatenate several stamped clump sources into one DemSim-ready batch.
+
+    `sources`: list of (member_xyz, member_radii, clump_id_local) tuples, each
+    as returned by stamp_clumps (clump ids local to that source, 0..Kc-1).
+    Returns (member_xyz (M,3), member_radii (M,), clump_id_global (M,)) with
+    clump ids offset so every clump across all sources is unique — the array
+    to hand DemSim.bind_clumps. Free (non-clump) spheres are not part of this;
+    append them separately with clump id -1.
+    """
+    xyz_parts, r_parts, id_parts = [], [], []
+    offset = 0
+    for member_xyz, member_r, cid_local in sources:
+        cid = np.asarray(cid_local, dtype=np.int64)
+        xyz_parts.append(np.asarray(member_xyz, dtype=np.float64).reshape(-1, 3))
+        r_parts.append(np.asarray(member_r, dtype=np.float64).reshape(-1))
+        id_parts.append(cid + offset)
+        offset += (int(cid.max()) + 1) if len(cid) else 0
+    if not xyz_parts:
+        return (np.zeros((0, 3)), np.zeros(0), np.zeros(0, dtype=np.int32))
+    return (np.vstack(xyz_parts), np.concatenate(r_parts),
+            np.concatenate(id_parts).astype(np.int32))

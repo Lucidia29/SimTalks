@@ -12,6 +12,8 @@ Design goals (agent-native):
 Execution lives in demcore.runner (Scene -> DemSim -> frames + report).
 """
 
+import math
+
 from typing import Annotated, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -19,6 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .psd import truncation_bounds
 
 Vec3 = Tuple[float, float, float]
+Vec4 = Tuple[float, float, float, float]
+PositiveFloat = Annotated[float, Field(gt=0)]
 
 
 class Material(BaseModel):
@@ -285,7 +289,83 @@ class PourInjector(BaseModel):
         return self
 
 
-ParticleSource = Union[ExplicitParticles, PackedBed, PourInjector]
+class BuiltinClumpTemplate(BaseModel):
+    """Named multi-sphere clump template from built-in shape factories."""
+    name: str = Field(..., description="unique clump template name")
+    shape: Literal["dumbbell", "linear", "triangle", "tetrahedron"]
+    radius: PositiveFloat = Field(..., description="m; member sphere radius")
+    separation: Optional[PositiveFloat] = Field(
+        None, description="m; dumbbell center distance")
+    n: Optional[int] = Field(None, gt=1,
+                             description="linear shape member count")
+    overlap: Optional[float] = Field(
+        None, ge=0.0, lt=1.0,
+        description="linear shape neighbour overlap fraction")
+
+    @model_validator(mode="after")
+    def _check_shape_args(self):
+        if self.shape == "dumbbell":
+            if self.n is not None or self.overlap is not None:
+                raise ValueError("dumbbell clump template only accepts separation")
+        elif self.shape == "linear":
+            if self.n is None:
+                raise ValueError("linear clump template needs n")
+            if self.separation is not None:
+                raise ValueError("linear clump template does not accept separation")
+        else:
+            if (self.separation is not None or self.n is not None
+                    or self.overlap is not None):
+                raise ValueError(
+                    f"{self.shape} clump template does not accept "
+                    "separation, n or overlap")
+        return self
+
+
+class ExplicitClumpTemplate(BaseModel):
+    """Named multi-sphere clump template from explicit member geometry."""
+    name: str = Field(..., description="unique clump template name")
+    shape: Literal["explicit"]
+    offsets: List[Vec3] = Field(
+        ..., min_length=1,
+        description="m; member sphere centers in the template body frame")
+    radii: List[PositiveFloat] = Field(
+        ..., min_length=1, description="m; member sphere radii")
+
+    @model_validator(mode="after")
+    def _check_arrays(self):
+        if len(self.offsets) != len(self.radii):
+            raise ValueError("explicit clump offsets length must equal radii length")
+        return self
+
+
+ClumpTemplateSpec = Annotated[
+    Union[BuiltinClumpTemplate, ExplicitClumpTemplate],
+    Field(discriminator="shape")]
+
+
+class ClumpParticles(BaseModel):
+    """Particle source made of rigid multi-sphere clump copies."""
+    kind: Literal["clump"] = "clump"
+    template: str = Field(..., description="clump template name")
+    material: str
+    positions: List[Vec3] = Field(
+        ..., min_length=1, description="m; clump COM world positions")
+    orientations: Optional[Union[Literal["random"], List[Vec4]]] = Field(
+        None, description="'random' or per-clump quaternion (x,y,z,w)")
+    seed: Optional[int] = Field(
+        None, description="random seed for random orientations")
+
+    @model_validator(mode="after")
+    def _check_arrays(self):
+        if self.orientations is not None and not isinstance(self.orientations, str):
+            if len(self.orientations) != len(self.positions):
+                raise ValueError("clump orientations length must equal positions length")
+        return self
+
+
+ParticleSource = Annotated[
+    Union[ExplicitParticles, PackedBed, PourInjector, ClumpParticles],
+    Field(discriminator="kind")]
 
 
 class Bonds(BaseModel):
@@ -296,6 +376,14 @@ class Bonds(BaseModel):
     tau_c: float = Field(1e30, gt=0, description="shear strength Pa")
     radius_factor: float = Field(1.0, gt=0, le=1.0)
     gap_factor: float = Field(0.05, ge=0, description="bond if gap < f*(ri+rj)")
+
+
+class LiquidBridge(BaseModel):
+    """Global pendular liquid bridge wetting every particle-particle pair."""
+    surface_tension: float = Field(..., gt=0, description="液体表面张力 N/m")
+    volume: float = Field(..., gt=0, description="每个液桥体积 m^3")
+    contact_angle: float = Field(
+        0.0, ge=0, lt=math.pi / 2, description="接触角 rad")
 
 
 class Output(BaseModel):
@@ -321,8 +409,10 @@ class Scene(BaseModel):
     materials: List[Material]
     domain: Domain
     mesh_boundaries: List[MeshBoundary] = []
+    clump_templates: List[ClumpTemplateSpec] = []
     particles: List[ParticleSource]
     bonds: Optional[Bonds] = None
+    liquid_bridge: Optional[LiquidBridge] = None
     solver: Solver
     output: Output = Output()
 
@@ -331,6 +421,9 @@ class Scene(BaseModel):
         names = {m.name for m in self.materials}
         if len(names) != len(self.materials):
             raise ValueError("duplicate material names")
+        template_names = {t.name for t in self.clump_templates}
+        if len(template_names) != len(self.clump_templates):
+            raise ValueError("duplicate clump template names")
         refs = [self.domain.wall_material]
         refs += [b.material for b in self.mesh_boundaries]
         refs += [p.material for p in self.particles]
@@ -366,6 +459,10 @@ class Scene(BaseModel):
                         "injector disk (center +- disk_radius + max particle "
                         "radius) must lie inside the domain — spawning at or "
                         "beyond an open face deletes particles at birth")
+            elif p.kind == "clump":
+                if p.template not in template_names:
+                    raise ValueError(
+                        f"unknown clump template reference: '{p.template}'")
         return self
 
 

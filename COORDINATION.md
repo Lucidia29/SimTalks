@@ -100,8 +100,16 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | 06-11 | D | mesh 接触 kernel 内反作用 wrench 回收(力回馈接口) | **已设计,scope 改定**(docs/coupling_mesh_feedback.md §6):非 atomic;compute_forces +3 参 + mesh 分支 2 写、prune_slots +1 行清零、step 插 coupler 循环、register_coupler、设备速度表 kernel。A 在 D 到 M2 时落地 |
 
 ## 合并待办提醒(A 流)
-- **D 流合并(feat/mbd @ d5c3fca,A review GO)** 合并前置:① Rui 物理验收 ② GPU 回归绿
-  ③ D 补 review HIGH 测试缺口(γ/驱动惯性/prismatic γ 钉死) ④ 合并时不传播 037a6f5 删除 + STL 行尾。
+- ✅ **B 流液桥合并完成(f1eda25,门禁 187/1)**。
+- **D 流合并(feat/mbd @ a424b2d)** 合并前置:① Rui 物理验收 ✅ ② GPU 回归 **⛔ FAULT**
+  ③ D 测试硬化 ✅(a424b2d) ④ 合并时不传播 037a6f5 删除 + STL 行尾 ✅(已恢复)。
+  **GPU SEGFAULT** 在 particle_mbd.py:114 `wp.launch(_surface_motion_update)`,
+  test_t0_m5_drum_equivalence 触发。CPU 端 gpu-test/d-mbd-premerge 211/1 全绿,云端 fault。
+  详情见 progress/SESSION_D_status.md;复现分支 origin/gpu-test/d-mbd-premerge。
+  **等 D 修复后 A 重测云回归 → 绿后合并。**
+- ✅ **B 流团簇模板第二轮可合并**(feat/particle @ 95876c8,门禁 191/1):60dbae8 + 95876c8,
+  A 已粗审 generate.py 结构(ClumpTemplate + stamp_clumps + assemble_clump_sources),
+  待 D 合并完成后续合此轮(避免合并队列乱序)。
 - **D 流合并时**:feat/mbd 的隔离清理提交 12cadb5 删除了 tasks/docs/scripts 中 D 流无关文件;
   这些删除**不得传播到 main**(main 是总编排,保留全量)。合并前 revert 12cadb5 或合并后
   `git checkout main -- tasks docs scripts`。(F/feat/vv 的 3454985、C/feat/fields 的 934dbd1 同理:
@@ -117,12 +125,12 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 
 | 流 | 当前任务 | 阻塞项 | 分支 | 最近更新 |
 |----|---------|--------|------|---------|
-| A | FieldPlugin 已提交(ad1f21c);**Factory 已合 main(16da34a,门禁 152)**;**mesh 力回馈接口已设计**(docs/coupling_mesh_feedback.md,atomic-add 否决→atomic-free)。下一步:C 热场合并(待 C rebase)/E G-4 决策/D 到 M0.3 时落 sim.py 写窗口 | 无 | main | 06-11 |
-| B | Factory 已被 A 合入 main(review 21 项确认,1 blocker 已修,余入 BACKLOG);下一步 P2 液桥力 | 无(Factory 已合) | feat/particle | 06-11 |
-| C | 阶段一热传导完成(457108f,110/110);**阶段二 CFD 第一块:GMG 压力泊松核**(ec386bf:fluid/poisson_gmg.py,MMS 二阶 4.00 + h-无关 9 V-cycle 残差 1e-11,Ghia 1982 锚点 5 位吻合,113/113);下一步 MAC 交错网格流求解器→Ghia 方腔 Re=100 | 无(方腔纯 CFD 不需 rebase;单球沉降步再 rebase 拿 FieldPlugin 曳力) | feat/fields | 06-11 |
-| D | **M0.1/M0.2/review 修复三笔已提交**(feat/mbd @ d5c3fca,159/159);A 独立 review **GO 0 blocker**(13 非阻塞,主线=V&V 测试比数字弱,γ/驱动/prismatic 未钉死,已路由 D)。等 Rui 物理验收 + GPU 回归 + 测试硬化→合并 | 无(M0.3 上行等 A 写窗口) | feat/mbd | 06-11 |
-| E | **PoC-2 收官,sprint-2 E 硬线全绿**(0cd2915:μ_r 标定环 0.02→0.1203/目标0.12,6 仿真误差 3e-4,胜 bisection 18×;tBPTT 窗口偏差曲线=梯度正确性选择器;新增 G-6~G-8 守则,G-4 二次实证)。下一步 PoC-3(等 C 曳力)或自适应窗口 | 无(冻结 tag 隔离区) | feat/diff | 06-11 |
-| F | vv/feat/vv 就位(working tree 干净);螺旋案例已成(303M pps);等 Rui 下一案例 | 等 Rui 提供案例 | feat/vv | 06-11 |
+| A | 液桥已合(f1eda25);D GPU 回归启动→**FAULT**(particle_mbd.py:114 SEGFAULT,已转 D);E G-review 已转 C(G-2/G-4 整改建议) | 无 | main | 06-11 |
+| B | **P2 团簇模板第二轮就绪**(60dbae8 + 95876c8,191/1),等 A 在 D 合并后合此轮 | 无 | feat/particle | 06-11 |
+| C | rung#2 单球沉降 T0-13 五测全绿(a37539d,169/169);E G-review 给出 G-2/G-4 fix 建议(15 行,rung#3 前合);下一步 rung#3 Ergun | 无 | feat/fields | 06-11 |
+| D | feat/mbd @ a424b2d 测试硬化全闭环(160/1 CPU);**GPU 回归 FAULT**(particle_mbd.py:114 wp.launch SEGFAULT)。合并 blocker | **⛔ GPU SEGFAULT 待修** | feat/mbd | 06-11 |
+| E | **G-review C 曳力 kernel 已完成**(2 过/2 不过/1 N.A.,详 SESSION_C status)。等 D M0.3 触发下一轮 | 无 | feat/diff | 06-11 |
+| F | V&V registry 扩到 56 cases(EDEM/Rocky/Zenodo 新增 10);报告生成器已验收(e428ede,7c66c39) | 等 Rui 案例 | feat/vv | 06-11 |
 
 ## 共享约定(全流强制)
 - Clean-room:实现自公开文献;旧代码只经知识级/算法级(登记)通道(DECISIONS D0b);

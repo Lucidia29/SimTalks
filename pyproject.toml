@@ -12,5 +12,5 @@ dev = ["pytest", "pyvista", "h5py", "mcp"]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["demcore"]
+[tool.setuptools.packages.find]
+include = ["demcore*"]
