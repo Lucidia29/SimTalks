@@ -209,8 +209,9 @@ def main():
                 dump_frame(os.path.join(
                     OUT, f"screw_{(s_i+1)//frame_every:04d}.vtp"),
                     xs, case["particle_radius"], vs)
-            except Exception:
-                pass
+            except Exception as exc:   # never silently lose frames
+                print(f"FRAME DUMP FAILED at t={sim.time:.3f}: {exc}",
+                      flush=True)
     sim.synchronize()
     elapsed = wall.perf_counter() - t0
 

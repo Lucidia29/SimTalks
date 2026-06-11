@@ -14,13 +14,45 @@ import os
 import sys
 
 import numpy as np
-import pyvista as pv
+
+try:
+    import pyvista as pv
+except ImportError:          # rendering unavailable; VTP writing still works
+    pv = None
+
+
+def _write_vtp_numpy(path, x, speed=None):
+    """Dependency-free ASCII VTP point-cloud writer (ParaView-compatible).
+    Fallback so headless/cloud runs NEVER silently lose frames."""
+    x = np.asarray(x, dtype=np.float32)
+    n = len(x)
+    with open(path, "w", encoding="ascii") as f:
+        f.write('<?xml version="1.0"?>\n'
+                '<VTKFile type="PolyData" version="0.1" '
+                'byte_order="LittleEndian">\n<PolyData>\n'
+                f'<Piece NumberOfPoints="{n}" NumberOfVerts="0" '
+                'NumberOfLines="0" NumberOfStrips="0" NumberOfPolys="0">\n')
+        if speed is not None:
+            f.write('<PointData Scalars="|v|">\n'
+                    '<DataArray type="Float32" Name="|v|" format="ascii">\n')
+            f.write(" ".join(f"{s:.5g}" for s in speed))
+            f.write("\n</DataArray>\n</PointData>\n")
+        f.write('<Points>\n<DataArray type="Float32" '
+                'NumberOfComponents="3" format="ascii">\n')
+        for p in x:
+            f.write(f"{p[0]:.7g} {p[1]:.7g} {p[2]:.7g}\n")
+        f.write("</DataArray>\n</Points>\n</Piece>\n</PolyData>\n</VTKFile>\n")
 
 
 def dump_frame(path, x, radius, v=None):
+    speed = (np.linalg.norm(np.asarray(v), axis=1).astype(np.float32)
+             if v is not None else None)
+    if pv is None:
+        _write_vtp_numpy(path, x, speed)
+        return
     cloud = pv.PolyData(np.asarray(x, dtype=np.float32))
-    if v is not None:
-        cloud["|v|"] = np.linalg.norm(np.asarray(v), axis=1).astype(np.float32)
+    if speed is not None:
+        cloud["|v|"] = speed
     cloud.field_data["radius"] = [radius]
     cloud.save(path)
 
