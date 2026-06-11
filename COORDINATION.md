@@ -33,7 +33,7 @@
 | 流 | 当前任务 | 分支 | 最近更新 |
 |----|---------|------|---------|
 | A | 螺旋可视化补跑(云上);FieldPlugin 设计;与 Rui 谈产品架构 | main | 06-11 |
-| B | 未启动(提示词就绪:tasks/SESSION_B_particle.md) | - | 06-11 |
+| B | P1 粒径分布完成(1622a39,门禁 126/126,对抗 review 7 项已修,待 A 合并);下一步 P1 Factory 持续生成 | feat/particle | 06-10 |
 | C | 未启动(tasks/SESSION_C_thermal_cfd.md) | - | 06-11 |
 | D | 未启动(tasks/SESSION_D_fem_dem.md) | - | 06-11 |
 | E | 未启动(tasks/SESSION_E_differentiable.md) | - | 06-11 |
