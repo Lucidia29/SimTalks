@@ -101,3 +101,5 @@ set_state 放好坐标后再调用**（参考 `tests/test_clumps_template.py::_b
 
 ## 完成动作
 写完后在本文件末尾追加一行：`<!-- codex_B02 done -->`
+
+<!-- codex_B02 done -->

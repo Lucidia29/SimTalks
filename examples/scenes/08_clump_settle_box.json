@@ -1,0 +1,49 @@
+{
+  "description": "Dumbbell clumps settling in a closed box",
+  "materials": [
+    {
+      "name": "glass",
+      "density": 2500,
+      "kn": 10000,
+      "cn": 1.0,
+      "friction": 0.4,
+      "rolling_friction": 0.05
+    }
+  ],
+  "domain": {
+    "lo": [0, 0, 0],
+    "hi": [0.25, 0.35, 0.25],
+    "wall_material": "glass",
+    "open_faces": [false, false, false, false, false, false]
+  },
+  "clump_templates": [
+    {
+      "name": "glass_dumbbell",
+      "shape": "dumbbell",
+      "radius": 0.008,
+      "separation": 0.022
+    }
+  ],
+  "particles": [
+    {
+      "kind": "clump",
+      "template": "glass_dumbbell",
+      "material": "glass",
+      "positions": [
+        [0.07, 0.20, 0.08],
+        [0.13, 0.24, 0.12],
+        [0.18, 0.19, 0.17]
+      ],
+      "orientations": "random",
+      "seed": 8
+    }
+  ],
+  "solver": {
+    "duration": 0.35,
+    "gravity": [0, -9.81, 0]
+  },
+  "output": {
+    "directory": "out/08_clump_settle",
+    "frame_interval": 0.05
+  }
+}
