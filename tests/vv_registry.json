@@ -411,11 +411,11 @@
      "reference": "Agent-native architecture (README)",
      "pass_criteria": "All six steps return structured data; verdict inputs are actionable",
      "tests": [
-       "tests/test_agent_loop.py::test_agent_full_loop",
-       "tests/test_agent_loop.py::test_agent_error_recovery",
-       "tests/test_agent_loop.py::test_agent_query_all_modes"
+       "tests/test_agent_loop.py::TestAgentFullLoop",
+       "tests/test_agent_loop.py::TestAgentErrorRecovery",
+       "tests/test_agent_loop.py::TestAgentQueryAllModes"
      ],
-     "status": "planned"},
+     "status": "green"},
 
 
     {"id": "MCP-SCHEMA", "layer": "mcp", "tier": "gate",
@@ -447,8 +447,8 @@
      "description": "The V&V gate tool runs the test suite and returns structured green/fail status.",
      "reference": "MCP server contract",
      "pass_criteria": "Returns {green: bool, exit_code: int, summary: list}",
-     "tests": ["tests/test_agent_loop.py::test_mcp_vv_gate_returns_structured"],
-     "status": "planned"},
+     "tests": ["tests/test_agent_loop.py::TestMCPVVGate::test_vv_gate_returns_structured_result"],
+     "status": "green"},
 
 
     {"id": "INT-CHECKPOINT", "layer": "integration", "tier": "gate",
