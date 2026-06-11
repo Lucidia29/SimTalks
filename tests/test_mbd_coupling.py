@@ -10,6 +10,7 @@ Two layers of comparison:
      amplification of fp32-level path differences through contacts.
 """
 import numpy as np
+import warp as wp
 
 from demcore.sim import DemSim
 from demcore.mbd import MbdSystem
@@ -17,6 +18,13 @@ from demcore.coupling.particle_mbd import ParticleMbdCoupling
 
 OMEGA = 10.0
 HALF = 0.1
+
+
+def _device():
+    """Run on CUDA when available so the GPU gate actually exercises the
+    coupling launches (their cross-domain reads were the GPU segfault); fall
+    back to CPU locally. sim and MBD must share this device."""
+    return "cuda" if wp.is_cuda_available() else "cpu"
 
 
 def _box_mesh(half=HALF):
@@ -45,7 +53,7 @@ def _particles():
     return x, v
 
 
-def _make_sim(mesh_omega):
+def _make_sim(mesh_omega, device):
     verts, faces = _box_mesh()
     x0, v0 = _particles()
     sim = DemSim(
@@ -56,7 +64,7 @@ def _make_sim(mesh_omega):
                  "velocity": (0.0, 0.0, 0.0),
                  "omega": (0.0, 0.0, mesh_omega),
                  "pivot": (0.0, 0.0, 0.0)}],
-        device="cpu")
+        device=device)
     sim.set_state(x=x0, v=v0)
     return sim
 
@@ -64,13 +72,14 @@ def _make_sim(mesh_omega):
 def test_t0_m5_drum_equivalence():
     dt = 1e-4
     n_steps = 2000                       # 0.2 s, ~1/3 turn
+    dev = _device()
 
     # path A: prescribed kinematic rotation
-    sim_kin = _make_sim(mesh_omega=OMEGA)
+    sim_kin = _make_sim(mesh_omega=OMEGA, device=dev)
 
     # path B: MBD body, revolute + constant-speed driver, coupled skin
-    sim_mbd = _make_sim(mesh_omega=0.0)
-    mbd = MbdSystem(gravity=(0.0, -9.81, 0.0))
+    sim_mbd = _make_sim(mesh_omega=0.0, device=dev)
+    mbd = MbdSystem(gravity=(0.0, -9.81, 0.0), device=dev)   # same device as sim
     drum = mbd.add_body(mass=1.0, inertia=np.diag([0.01] * 3),
                         x=(0.0, 0.0, 0.0), w=(0.0, 0.0, OMEGA))
     mbd.add_revolute(drum, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
@@ -106,3 +115,21 @@ def test_t0_m5_drum_equivalence():
     dx = np.abs(xs_kin - xs_mbd).max()
     assert dx < 1e-5, f"particle divergence {dx:.2e}"
     assert np.isfinite(vs_mbd).all()
+
+
+def test_coupling_device_mismatch_guard():
+    """bind() must reject an MbdSystem on a different device than the sim — on
+    CUDA that mismatch is a hard segfault inside the launch (foreign device
+    pointer), which is how the GPU regression originally died. The guard turns
+    it into a clear error. Forced here with a sentinel so it is deterministic
+    on a CPU-only box (no second real device needed)."""
+    import pytest
+    sim = _make_sim(mesh_omega=0.0, device="cpu")
+    mbd = MbdSystem(gravity=(0.0, -9.81, 0.0), device="cpu")
+    drum = mbd.add_body(mass=1.0, inertia=np.diag([0.01] * 3), x=(0, 0, 0))
+    mbd.add_revolute(drum, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    mbd.finalize()
+    cpl = ParticleMbdCoupling(mbd)
+    mbd.device = object()                  # sentinel: unequal to any wp.Device
+    with pytest.raises(ValueError, match="device"):
+        cpl.bind(sim, mesh_index=0, body=drum)

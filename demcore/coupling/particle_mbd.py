@@ -88,6 +88,16 @@ class ParticleMbdCoupling(FieldPlugin):
         """Take ownership of sim.meshes[mesh_index]: its vertices follow
         `body`. Captures the CURRENT vertex positions in the body frame —
         bind in the assembly configuration."""
+        if self.mbd.device != sim.device:
+            # the coupling kernels read MBD body arrays and write sim mesh
+            # arrays in one launch — those cannot span devices. A mismatch is
+            # silent on CPU but a hard segfault on CUDA (the launch dereferences
+            # a foreign device pointer). MbdSystem() grabs the global default
+            # device, which is cuda on a GPU box even when the sim is on cpu.
+            raise ValueError(
+                f"MbdSystem is on device '{self.mbd.device}' but the sim is on "
+                f"'{sim.device}'. Build the MbdSystem on the sim's device: "
+                "MbdSystem(..., device=sim.device).")
         if not (0 <= mesh_index < sim.n_mesh):
             raise ValueError(f"mesh_index {mesh_index} out of range")
         if not (0 <= body < self.mbd.nb):
