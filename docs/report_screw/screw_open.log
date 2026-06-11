@@ -1,0 +1,112 @@
+Warp 1.14.0 initialized:
+   CUDA Toolkit 12.9, Driver 13.0
+   Devices:
+     "cpu"      : "x86_64"
+     "cuda:0"   : "NVIDIA GeForce RTX 4090 D" (24 GiB, sm_89, mempool enabled)
+   Kernel cache:
+     /root/.cache/warp/1.14.0
+loaded EDEM snapshot t=3.000001s n=300000
+hash grid dims: [230, 58, 143]
+steps=2500000 dt=4e-06 mesh_every=10 axis=[0.866 0.    0.5  ] s_mid=0.492
+Module demcore.sim 7fd7747 load on device 'cuda:0' took 10924.52 ms  (compiled)
+t=  0.100s conveyed=  1168 removed=     0 max|v|=  1.25 pps=229,792,381 finite=True
+t=  0.200s conveyed=  1475 removed=     0 max|v|=  1.16 pps=334,574,407 finite=True
+t=  0.300s conveyed=  1870 removed=     0 max|v|=  0.84 pps=312,271,900 finite=True
+t=  0.400s conveyed=  2439 removed=     0 max|v|=  0.82 pps=320,614,774 finite=True
+t=  0.500s conveyed=  3210 removed=     0 max|v|=  0.77 pps=317,192,520 finite=True
+t=  0.600s conveyed=  4142 removed=     0 max|v|=  0.78 pps=308,604,490 finite=True
+t=  0.700s conveyed=  5176 removed=     0 max|v|=  0.86 pps=321,169,194 finite=True
+t=  0.800s conveyed=  6230 removed=     0 max|v|=  0.94 pps=300,523,532 finite=True
+t=  0.900s conveyed=  7217 removed=     0 max|v|=  0.86 pps=310,881,792 finite=True
+t=  1.000s conveyed=  8034 removed=     0 max|v|=  0.89 pps=313,855,317 finite=True
+t=  1.100s conveyed=  8825 removed=     0 max|v|=  1.01 pps=301,002,137 finite=True
+t=  1.200s conveyed=  9721 removed=     0 max|v|=  1.01 pps=318,516,584 finite=True
+t=  1.300s conveyed= 10964 removed=     0 max|v|=  1.07 pps=306,299,712 finite=True
+t=  1.400s conveyed= 12440 removed=     0 max|v|=  0.99 pps=317,934,619 finite=True
+t=  1.500s conveyed= 14015 removed=     0 max|v|=  1.18 pps=311,913,223 finite=True
+t=  1.600s conveyed= 15620 removed=     0 max|v|=  1.20 pps=292,678,789 finite=True
+t=  1.700s conveyed= 17195 removed=     0 max|v|=  1.14 pps=308,471,506 finite=True
+t=  1.800s conveyed= 18646 removed=     0 max|v|=  1.20 pps=301,466,461 finite=True
+t=  1.900s conveyed= 19938 removed=     0 max|v|=  1.15 pps=313,724,613 finite=True
+t=  2.000s conveyed= 21082 removed=     0 max|v|=  1.10 pps=306,220,447 finite=True
+t=  2.100s conveyed= 22097 removed=     0 max|v|=  1.09 pps=287,861,537 finite=True
+t=  2.200s conveyed= 23225 removed=     0 max|v|=  1.15 pps=306,360,713 finite=True
+t=  2.300s conveyed= 24559 removed=     0 max|v|=  1.21 pps=296,852,330 finite=True
+t=  2.400s conveyed= 26058 removed=     0 max|v|=  1.02 pps=311,770,774 finite=True
+t=  2.500s conveyed= 27673 removed=     0 max|v|=  1.07 pps=312,990,138 finite=True
+t=  2.600s conveyed= 29308 removed=     0 max|v|=  1.06 pps=296,755,093 finite=True
+t=  2.700s conveyed= 30985 removed=     0 max|v|=  1.00 pps=305,710,595 finite=True
+t=  2.800s conveyed= 32603 removed=     0 max|v|=  0.82 pps=288,241,184 finite=True
+t=  2.900s conveyed= 34171 removed=     0 max|v|=  0.92 pps=302,064,194 finite=True
+t=  3.000s conveyed= 35619 removed=     0 max|v|=  0.83 pps=307,472,551 finite=True
+t=  3.100s conveyed= 36915 removed=     0 max|v|=  0.83 pps=293,634,745 finite=True
+t=  3.200s conveyed= 38115 removed=     0 max|v|=  0.90 pps=298,859,920 finite=True
+t=  3.300s conveyed= 39340 removed=     0 max|v|=  0.83 pps=282,967,143 finite=True
+t=  3.400s conveyed= 40645 removed=     0 max|v|=  0.88 pps=300,194,717 finite=True
+t=  3.500s conveyed= 42124 removed=     0 max|v|=  1.02 pps=304,965,506 finite=True
+t=  3.600s conveyed= 43711 removed=     0 max|v|=  0.96 pps=293,353,060 finite=True
+t=  3.700s conveyed= 45306 removed=     0 max|v|=  1.08 pps=309,249,970 finite=True
+t=  3.800s conveyed= 46871 removed=     0 max|v|=  1.13 pps=291,972,342 finite=True
+t=  3.900s conveyed= 48436 removed=     0 max|v|=  1.14 pps=300,363,896 finite=True
+t=  4.000s conveyed= 50024 removed=     0 max|v|=  1.14 pps=295,826,165 finite=True
+t=  4.100s conveyed= 51509 removed=     0 max|v|=  1.10 pps=285,589,452 finite=True
+t=  4.200s conveyed= 52924 removed=     0 max|v|=  1.19 pps=305,199,771 finite=True
+t=  4.300s conveyed= 54236 removed=     7 max|v|=  1.21 pps=291,796,938 finite=True
+t=  4.400s conveyed= 55444 removed=    72 max|v|=  1.40 pps=297,425,320 finite=True
+t=  4.500s conveyed= 56734 removed=   133 max|v|=  1.70 pps=293,683,313 finite=True
+t=  4.600s conveyed= 58161 removed=   179 max|v|=  1.99 pps=284,157,880 finite=True
+t=  4.700s conveyed= 59638 removed=   194 max|v|=  2.72 pps=301,239,789 finite=True
+t=  4.800s conveyed= 61149 removed=   205 max|v|=  2.60 pps=290,844,817 finite=True
+t=  4.900s conveyed= 62649 removed=   207 max|v|=  1.16 pps=303,312,347 finite=True
+t=  5.000s conveyed= 64209 removed=   208 max|v|=  1.12 pps=300,868,405 finite=True
+t=  5.100s conveyed= 65760 removed=   210 max|v|=  1.72 pps=284,382,497 finite=True
+t=  5.200s conveyed= 67332 removed=   218 max|v|=  1.74 pps=292,224,502 finite=True
+t=  5.300s conveyed= 68829 removed=   245 max|v|=  1.80 pps=279,692,025 finite=True
+t=  5.400s conveyed= 70248 removed=   475 max|v|=  1.58 pps=300,827,767 finite=True
+t=  5.500s conveyed= 71570 removed=   817 max|v|=  2.07 pps=299,726,969 finite=True
+t=  5.600s conveyed= 72807 removed=  1153 max|v|=  2.58 pps=281,044,452 finite=True
+t=  5.700s conveyed= 74143 removed=  1416 max|v|=  2.76 pps=291,722,483 finite=True
+t=  5.800s conveyed= 75543 removed=  1592 max|v|=  2.44 pps=282,687,733 finite=True
+t=  5.900s conveyed= 77033 removed=  1717 max|v|=  3.14 pps=296,871,844 finite=True
+t=  6.000s conveyed= 78544 removed=  1813 max|v|=  3.20 pps=301,469,544 finite=True
+t=  6.100s conveyed= 80026 removed=  1967 max|v|=  2.68 pps=290,070,453 finite=True
+t=  6.200s conveyed= 81487 removed=  2269 max|v|=  1.84 pps=298,352,703 finite=True
+t=  6.300s conveyed= 82988 removed=  2782 max|v|=  1.85 pps=281,391,460 finite=True
+t=  6.400s conveyed= 84506 removed=  3518 max|v|=  2.23 pps=289,599,307 finite=True
+t=  6.500s conveyed= 85968 removed=  4390 max|v|=  2.65 pps=291,769,281 finite=True
+t=  6.600s conveyed= 87384 removed=  5241 max|v|=  2.61 pps=286,438,821 finite=True
+t=  6.700s conveyed= 88725 removed=  6048 max|v|=  3.15 pps=302,361,348 finite=True
+t=  6.800s conveyed= 89978 removed=  6658 max|v|=  3.17 pps=284,352,533 finite=True
+t=  6.900s conveyed= 91354 removed=  7220 max|v|=  2.21 pps=294,717,711 finite=True
+t=  7.000s conveyed= 92763 removed=  7891 max|v|=  2.81 pps=300,815,333 finite=True
+t=  7.100s conveyed= 94236 removed=  8755 max|v|=  2.93 pps=292,266,627 finite=True
+t=  7.200s conveyed= 95754 removed=  9782 max|v|=  2.89 pps=313,509,323 finite=True
+t=  7.300s conveyed= 97239 removed= 10958 max|v|=  2.64 pps=301,759,639 finite=True
+t=  7.400s conveyed= 98709 removed= 12226 max|v|=  2.70 pps=314,114,098 finite=True
+t=  7.500s conveyed=100177 removed= 13438 max|v|=  2.32 pps=308,958,729 finite=True
+t=  7.600s conveyed=101660 removed= 14702 max|v|=  2.68 pps=290,603,698 finite=True
+t=  7.700s conveyed=103119 removed= 15887 max|v|=  2.55 pps=306,986,687 finite=True
+t=  7.800s conveyed=104465 removed= 16970 max|v|=  2.31 pps=301,588,311 finite=True
+t=  7.900s conveyed=105745 removed= 17995 max|v|=  3.21 pps=315,164,116 finite=True
+t=  8.000s conveyed=107030 removed= 19003 max|v|=  2.37 pps=305,438,296 finite=True
+t=  8.100s conveyed=108382 removed= 20021 max|v|=  2.59 pps=290,380,181 finite=True
+t=  8.200s conveyed=109803 removed= 21143 max|v|=  2.77 pps=308,233,231 finite=True
+t=  8.300s conveyed=111233 removed= 22442 max|v|=  2.90 pps=301,746,088 finite=True
+t=  8.400s conveyed=112683 removed= 23882 max|v|=  3.05 pps=317,483,765 finite=True
+t=  8.500s conveyed=114151 removed= 25339 max|v|=  2.90 pps=320,986,289 finite=True
+t=  8.600s conveyed=115664 removed= 26850 max|v|=  2.80 pps=302,574,900 finite=True
+t=  8.700s conveyed=117143 removed= 28254 max|v|=  2.87 pps=313,968,786 finite=True
+t=  8.800s conveyed=118621 removed= 29597 max|v|=  2.50 pps=297,148,342 finite=True
+t=  8.900s conveyed=120054 removed= 30852 max|v|=  2.89 pps=310,321,772 finite=True
+t=  9.000s conveyed=121401 removed= 32013 max|v|=  2.63 pps=318,180,536 finite=True
+t=  9.100s conveyed=122700 removed= 33177 max|v|=  2.82 pps=303,222,382 finite=True
+t=  9.200s conveyed=123946 removed= 34354 max|v|=  2.29 pps=309,800,861 finite=True
+t=  9.300s conveyed=125247 removed= 35602 max|v|=  3.23 pps=295,316,456 finite=True
+t=  9.400s conveyed=126650 removed= 36933 max|v|=  3.06 pps=312,253,153 finite=True
+t=  9.500s conveyed=128101 removed= 38409 max|v|=  2.96 pps=317,645,070 finite=True
+t=  9.600s conveyed=129518 removed= 40005 max|v|=  3.11 pps=308,675,833 finite=True
+t=  9.700s conveyed=130927 removed= 41621 max|v|=  2.90 pps=325,242,126 finite=True
+t=  9.800s conveyed=132413 removed= 43164 max|v|=  3.15 pps=309,390,771 finite=True
+t=  9.900s conveyed=133889 removed= 44628 max|v|=  2.99 pps=317,486,319 finite=True
+t= 10.000s conveyed=135347 removed= 45952 max|v|=  2.40 pps=313,352,024 finite=True
+{"n": 300000, "steps": 2500000, "dt": 4e-06, "sim_time": 10.0, "wall_s": 2492.9, "particle_steps_per_s": 300852261, "wall_per_sim_second": 249.3, "mesh_advance_every": 10, "device": "cuda:0"}
