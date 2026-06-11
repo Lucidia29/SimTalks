@@ -12,7 +12,13 @@
   现状：单侧降级（牛顿第三定律在极端配位有小违反），但**不再静默**，可经 report 看见并提示扩 k_slots。
 - 网格边界单历史槽在最近点跳变（凹角）时切向弹簧错误延续 → 按 face id 分槽
 - fp32 增量 bond 应力在准静态加载下被吸收（增量 < ulp）→ fp64 选项的实证依据之一
-- bond 剪切/弯曲矢量只做平面投影未随 n 共旋（大转动慢漂移）→ 共旋修正
+- ~~bond 剪切/弯曲矢量只做平面投影未随 n 共旋（大转动慢漂移）→ 共旋修正~~
+  → 已修复 06-11（B 流）：bond_forces 对存储的剪切力/弯曲矩先按增量旋转
+  θ=cross(n,v_cen)/dist·dt + n·(w_mean·n)·dt 共旋，再投影+增量。关键是 n·(w_mean·n)
+  扭转项——旧的纯平面投影对绕 n 的扭转完全无作用（剪切矢量已在平面内，投影不改它）；
+  轴倾转那部分投影本来就近似对了（仅 O(ωdt)）。θ 在 i↔j 互换下不变，保持反对称。
+  V&V（test_bond_corotation.py，已确认关掉共旋即失败）：x-bond 扭 90° 把 y-剪切搬到 +z；
+  弯曲矩同理；自由对动量守恒（反对称）。provenance #13 BPM 共旋更新。
 - ~~注入器多源停泊位重叠 + bond_particles 会键合停泊颗粒~~ → 已修复 06-10（B 流 factory v1：runner 按源错位停泊锚点；bond_particles 自动扫描跳过 INACTIVE）
 - schema 校验缺口：PackedBed 区域不验 hi>lo/域内含、ExplicitParticles velocities 长度、注入可行性预检
 - runner 多源初始位置重叠无检查 → 构建时重叠扫描告警
