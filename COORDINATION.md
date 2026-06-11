@@ -68,8 +68,10 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 
 | 日期 | 请求方 | 依赖 | 描述 | 状态 |
 |------|--------|------|------|------|
-| 06-11 | C | A | FieldPlugin 钩子(post_force/post_integrate) | **已交付** core/plugins.py, 9/9 测试绿 |
-| 06-11 | D | A | 网格边界力回馈接口(MBD 体=动力学化网格边界) | 待设计 |
+| 06-11 | C | A | FieldPlugin 钩子(post_force/post_integrate) | **已交付** core/plugins.py, 已提交 ad1f21c, 9/9 绿 |
+| 06-11 | C | A | feat/fields rebase 到 main 授权(拿 FieldPlugin+Factory) | **已授权(A)**:Factory 已合(16da34a),现在 rebase 时机正好;API 见 core/plugins.py docstring,用例见 demcore/sim.py attach_plugin |
+| 06-11 | D | A | 网格边界力回馈接口(MBD 体=动力学化网格边界) | **D 已交提案**(mesh 接触 kernel 内 atomic-add 反作用 wrench 到 per-body 数组+mesh→body 映射,需小 sim.py 写窗口);待 A 仲裁 |
+| 06-11 | E | A | 守则 G-4(力对状态连续→pathwise 可微)升格为 B/C/D 新 kernel 强制 review 项 | 待 A 决策(E 建议 PoC-2 多体验证后定) |
 
 ---
 
@@ -80,7 +82,7 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | A 总编排/架构 | main 直接 | core/、接口层、协调文件、docs | 物理域实现 | 偶发 |
 | B 颗粒功能 | feat/particle | **sim.py(默认所有者)**、generate/schema/runner、tests | fields*/fluid*/fem* | 回归 |
 | C 热→CFD | feat/fields | thermal/、fluid/、coupling/particle_fluid.py、tests | sim.py(钩子窗口除外) | 中 |
-| D MBD→FEM-DEM | feat/fem | mbd/、coupling/particle_mbd.py、tests | sim.py(钩子窗口除外) | 中 |
+| D MBD→FEM-DEM | feat/mbd | mbd/、coupling/particle_mbd.py、tests | sim.py(钩子窗口除外) | 中 |
 | E 可微 | feat/diff | experiments/diff/、docs/diff_* | 一切核心(PoC 验证后再谈) | 中 |
 | F 案例测试 | case/* | scripts/、edem_import、docs/report_*、ISSUES.md | demcore/ 其余(bug 登 ISSUES 不自修) | **大户** |
 
@@ -95,6 +97,13 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | 日期 | 流 | 改动范围 | 状态 |
 |------|----|---------|------|
 | 06-11 | A | FieldPlugin 钩子(post_force/post_integrate 注册点) | **已完成** |
+| 06-11 | D | mesh 接触 kernel 内反作用 wrench atomic-add 到 per-body force/torque 数组(力回馈接口) | 待 A 仲裁批准(D 提案,详案随 M0 设计文档) |
+
+## 合并待办提醒(A 流)
+- **D 流合并时**:feat/mbd 的隔离清理提交 12cadb5 删除了 tasks/docs/scripts 中 D 流无关文件;
+  这些删除**不得传播到 main**(main 是总编排,保留全量)。合并前 revert 12cadb5 或合并后
+  `git checkout main -- tasks docs scripts`。(F/feat/vv 的 3454985、C/feat/fields 的 934dbd1 同理:
+  各 worktree 内的 tasks/ 清理是其本地视图,勿带入 main。)
 
 ## GPU 仲裁
 - 主实例 pro-7810da586e4d(4090D)。用前 `python scripts/autodl_power.py status pro-7810da586e4d`;
@@ -106,12 +115,12 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 
 | 流 | 当前任务 | 阻塞项 | 分支 | 最近更新 |
 |----|---------|--------|------|---------|
-| A | FieldPlugin 已交付;产品架构讨论中;待合并 B 流 Factory | 无 | main | 06-11 |
-| B | Factory 持续生成(mass_rate/调度窗/出域回收,be1b6fb 待 A 合并);下一步 P2 液桥力 | 等 A 合并 Factory PR | feat/particle | 06-10 |
-| C | 未启动(tasks/SESSION_C_thermal_cfd.md) | FieldPlugin 已就绪,可启动 | - | 06-11 |
-| D | 未启动(tasks/SESSION_D_fem_dem.md) | 需 A 设计网格边界力回馈接口 | - | 06-11 |
-| E | PoC-1 绿;下一步 PoC-2 μ_r 标定环 | 无 | feat/diff | 06-10 |
-| F | 螺旋案例完成(303M pps);等 Rui 提供下一案例 | 等案例 | main | 06-11 |
+| A | FieldPlugin 已提交(ad1f21c);**Factory 已合 main(16da34a,门禁 152)**;progress/ 机制落地。下一步:答 C rebase/D 接口/E G-4 | 无 | main | 06-11 |
+| B | Factory 已被 A 合入 main(review 21 项确认,1 blocker 已修,余入 BACKLOG);下一步 P2 液桥力 | 无(Factory 已合) | feat/particle | 06-11 |
+| C | **阶段一接触热传导完成**(457108f:fields_thermal.py,T0-11/12 绿,门禁 110/110);备阶段二 CFD | 需 rebase feat/fields 到 main 拿 FieldPlugin(已请求 A 授权,见依赖表) | feat/fields | 06-11 |
+| D | M0 开工(铰接+驱动刚体);feat/mbd 已 ff 到 main 584cc44;力回馈接口提案已交(见依赖表) | 无硬阻塞;接口提案待 A 仲裁后开 sim.py 写窗口 | feat/mbd | 06-11 |
+| E | **PoC-1 三 case 全绿**(d7b49e3:tape 伴随梯度=解析=FD;LSD 病理量化);diff_feasibility.md 入档(E-1~E-11 天敌+G-1~G-5 守则);下一步 PoC-2 μ_r 标定环 | 无(冻结 tag 隔离区) | feat/diff | 06-11 |
+| F | vv/feat/vv 就位(working tree 干净);螺旋案例已成(303M pps);等 Rui 下一案例 | 等 Rui 提供案例 | feat/vv | 06-11 |
 
 ## 共享约定(全流强制)
 - Clean-room:实现自公开文献;旧代码只经知识级/算法级(登记)通道(DECISIONS D0b);

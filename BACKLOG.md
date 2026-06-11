@@ -1,5 +1,35 @@
 # Backlog（13 天冲刺范围外，只进不出）
 
+## review_factory 遗留（Factory 合并 16da34a 对抗 review，2026-06-11；25 项 21 确认，1 blocker 已修）
+> A 流合并把关 5 维对抗 review。**归属 B 流**（generate/schema/sim/runner/tests/h5io 均 B 领地），B 择机清理。
+
+**已在合并中随手修复（A，merge 16da34a）——B 勿重复**：
+- runner.py 静默截断 blocker（I-4）：去 5% 相对门 → `_is_shortfall()`
+- runner.py 窗长 float 噪声时 `residual/demanded` 除近零 → 假阳告警（除法已删，连带修复）
+- runner.py mass 模式 idle 阈用 MAX 颗粒质量 → 多分散真缺料假阴（改 min，连带修复）
+
+**B 流 — HIGH（真缺陷/真覆盖缺口，优先清）**：
+- schema.py：`direction` 零/退化向量未校验 → NaN 污染整轮，却过 schema
+- test_factory.py：commit #1 修复项（spawn 清 REMOVED）**未被钉死**——变异后全测试仍过（B "已变异测试"主张证伪）
+- test_factory.py：多分散 mass_rate 精确性无断言（唯一测试受吞吐限制 + 20% 带宽）
+- test_factory.py：无多源隔离测试——源 A 收编源 B 颗粒的路径无守卫
+
+**B 流 — MEDIUM**：
+- generate.py：`_recycle_pool` 仅在 pool 全空才触发 → 低速率/深池时回收饥饿、突发式，削平"稳态输送"承诺（非泄漏，确定性完好）
+- generate.py：drained-pool 稳态下 `_recycle_pool` 每步强制 device→host flags 拷贝（特性主用例热路径，性能）
+- runner.py：start_time==run-end 边界，"never opened"告警可能与实际注入矛盾
+- schema.py：disk-in-domain 检查 direction/open_faces 盲 → 未达其防 churn 本意
+- schema.py：`recycle=True` + 全实心域被接受 → recycle 永不触发，静默 no-op
+- test_factory.py：稳态回收近 smoke 测（bounded-count 断言重言式，无吞吐守恒）；window-close 后未断言注入已停
+
+**B 流 — LOW**：
+- generate.py：构造器默认 pool 扫描把所有 INACTIVE 收为 _owned（runner 每次按源切片覆写，生产路径安全，仅误用）
+- sim.py：`removed_count()` 混淆首次出域与回收颗粒再出域 → recycle 工厂 removed 遥测歧义
+- sim.py：integrate kernel 再停泊覆写按源停泊错位 → 各源回收颗粒塌到 source-0 的 y 线（停泊位，不影响物理）
+- h5io.py：HDF5 帧嵌入停泊/回收 ghost，仅可选 `active` mask 排除 → 忽略 mask 的下游见 ghost 云增长
+- schema.py：injector-only + bonds 过 schema 但运行时崩（"no bonds created"）
+- 文档：commit 称 14 测实为 12；BACKLOG schema-gap "注入可行性预检"子项仍开
+
 ## review_d6 遗留（SPRINT 级，冲刺内择机修；完整记录 docs/review_d6_findings.json）
 - 接触槽位溢出单侧降级违反牛顿第三定律（极端配位数时）→ 溢出时双侧降级或计数告警
   （部分缓解 06-10：runner 按 PSD 尺寸比自动扩容 k_slots≤64，超界入 RunReport 告警；kernel 级溢出计数器仍待做）
