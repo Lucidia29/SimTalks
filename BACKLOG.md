@@ -17,7 +17,10 @@
 - 多面体颗粒接触（GJK/EPA 路线）
 - CFD-DEM（笛卡尔网格 + 显式投影 + 几何多重网格，见 docs/sprint_plan.md 战略章节）
 - SPH / MPM 自由表面流
-- 接触热传导（T0-11/12 已在 V&V 清单中占位）
+- ~~接触热传导~~（T0-11/12 绿，fields_thermal.py，[C] 流）；后续增量：
+  墙/网格热边界（Dirichlet/Neumann/Cauchy）、力反算接触半径（a³=3FR_eff/4E*，
+  降刚度跑法下几何 a=√(R_eff·δ) 高估热导）、Feng 完整管网粒内热阻（高 Bi/大接触斑
+  时才需要）、摩擦生热、气相导热/辐射、FieldPlugin 钩子接入（等 A 流）
 - 磨损模型
 - 多 GPU 域分解
 - rerun.io / Web 遥测流可视化

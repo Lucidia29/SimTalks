@@ -34,7 +34,7 @@
 |----|---------|------|---------|
 | A | 螺旋可视化补跑(云上);FieldPlugin 设计;与 Rui 谈产品架构 | main | 06-11 |
 | B | 未启动(提示词就绪:tasks/SESSION_B_particle.md) | - | 06-11 |
-| C | 未启动(tasks/SESSION_C_thermal_cfd.md) | - | 06-11 |
+| C | 阶段一接触热传导完成:fields_thermal.py(独立模块,未碰 sim.py)+T0-11/12 绿,全门禁 110/110;阶段二 CFD 等 Rui/A 流设计确认 | feat/fields | 06-11 |
 | D | 未启动(tasks/SESSION_D_fem_dem.md) | - | 06-11 |
 | E | 未启动(tasks/SESSION_E_differentiable.md) | - | 06-11 |
 | F | 螺旋案例完成(303M pps,41min/10s,稳态 1.82kg/s);等下一案例(tasks/SESSION_F_cases.md) | main | 06-11 |

@@ -37,6 +37,7 @@
 | 12 | 周期边界 v1（位置回卷+周期轴禁壁） | demcore/sim.py integrate | PUBLIC | 标准做法 | 06-10 |
 | 13 | 平行键 BPM（轴/剪/扭/弯增量更新 + 最大应力断裂判据） | demcore/sim.py `bond_forces` | PUBLIC | Potyondy & Cundall, IJRMMS 41 (2004) | 06-10 |
 | 14 | 全局粘性阻尼（准静态松弛） | demcore/sim.py `integrate` | PUBLIC | DEM 通行做法；仅用于静力松弛，动力学验证算例不启用 | 06-10 |
+| 16 | 接触热传导：收缩热导 H=4a/(1/k_eq+R_c)（a=√(R_eff·δ)，k_eq=k_i·k_j/(k_i+k_j)）+ lumped 颗粒温度 + 显式更新（Gershgorin 稳定界） | demcore/fields_thermal.py | PUBLIC | Batchelor & O'Brien, Proc. R. Soc. A 355 (1977)；Feng, Han, Li & Owen 管网模型（JCP 227, 2008 及后续，3D 单接触管即退化为 B&O）；Vargas & McCarthy, AIChE J. 47 (2001) lumped TPD。旧代码 solver/thermal.cu 经 **L2 详读**：吸收其 3D 公式形态与界面热阻系数 R_c 参数语义（均有公开文献覆盖），Warp 实现为独立重写（per-particle 双侧遍历免原子操作，与旧 atomicAdd 结构不同） | 06-11 |
 
 - **PBC v1 限制**（T0-15）：仅位置回卷；**跨周期面的接触对不生效**（hash-grid 不跨界搜索，
   需 ghost 颗粒机制，已入 BACKLOG）。当前适用：稀疏流/单颗粒回卷场景；不适用：跨界密集接触。
