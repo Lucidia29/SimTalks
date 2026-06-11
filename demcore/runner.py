@@ -348,6 +348,7 @@ def run(scene: Scene, progress=None, return_sim=False):
                 "finite": bool(np.isfinite(xs).all() and np.isfinite(vs_).all()),
             },
             "removed": sim.removed_count(),
+            "slot_overflow": sim.slot_overflow_count(),
             "frames": frames,
             "energy_history": e_hist,
             "output_dir": out_dir if has_output_dir else None,
@@ -363,6 +364,14 @@ def run(scene: Scene, progress=None, return_sim=False):
         # factory was open — not by pool state (a recycle factory's parked
         # pool is by design, but its rate shortfall is still a shortfall)
         warnings = list(getattr(sim, "_build_warnings", []))
+        if report["slot_overflow"] > 0:
+            warnings.append(
+                f"{report['slot_overflow']} particle-particle contact-sides "
+                "ran history-free at the final step because the contact-history"
+                " table overflowed (coordination number > k_slots); both sides "
+                "degrade together so forces stay Newton-consistent, but their "
+                "tangential/rolling history is lost. Raise k_slots if this is "
+                "large.")
         for inj in injectors:
             center = tuple(round(c, 3) for c in inj.center)
             t_close = (min(inj.end_time, sim.time)

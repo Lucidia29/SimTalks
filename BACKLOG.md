@@ -1,8 +1,15 @@
 # Backlog（13 天冲刺范围外，只进不出）
 
 ## review_d6 遗留（SPRINT 级，冲刺内择机修；完整记录 docs/review_d6_findings.json）
-- 接触槽位溢出单侧降级违反牛顿第三定律（极端配位数时）→ 溢出时双侧降级或计数告警
-  （部分缓解 06-10：runner 按 PSD 尺寸比自动扩容 k_slots≤64，超界入 RunReport 告警；kernel 级溢出计数器仍待做）
+- 接触槽位溢出单侧降级违反牛顿第三定律（极端配位数时）→ 溢出时双侧降级**或计数告警**
+  → 06-11（B 流）取「计数告警」路（项目「无静默截断」原则）：kernel 级溢出计数器
+  `sim.slot_overflow_count()` + `RunReport.slot_overflow` + 显式 warning（test_slot_overflow.py）。
+  **仍待做**：真正的双侧对称降级。试过 in-kernel 双侧（pair 用历史 ⟺ 双方行都持有该对），
+  但该 cross-read 顺序依赖（CPU 串行时成桥步先处理者读不到对方 claim → 两侧不对称），
+  反而破坏非溢出常规场景的动量守恒（test_t0_8 回归）。无竞态版需相位拆分
+  （claim pass + barrier + read-only force pass），代价接触搜索翻倍，对罕见 corner case
+  （k_slots 已自动扩到 ≤64）当前不值 → 高配位准静态算例需要时再做。
+  现状：单侧降级（牛顿第三定律在极端配位有小违反），但**不再静默**，可经 report 看见并提示扩 k_slots。
 - 网格边界单历史槽在最近点跳变（凹角）时切向弹簧错误延续 → 按 face id 分槽
 - fp32 增量 bond 应力在准静态加载下被吸收（增量 < ulp）→ fp64 选项的实证依据之一
 - bond 剪切/弯曲矢量只做平面投影未随 n 共旋（大转动慢漂移）→ 共旋修正

@@ -86,6 +86,16 @@ def find_or_claim_slot(ids: wp.array2d(dtype=wp.int32), i: int, partner: int,
     return free
 
 
+@wp.func
+def find_slot(ids: wp.array2d(dtype=wp.int32), i: int, partner: int,
+              k_slots: int) -> int:
+    """Read-only slot lookup (no claiming); -1 if `partner` is absent."""
+    for k in range(k_slots):
+        if ids[i, k] == partner:
+            return k
+    return -1
+
+
 @wp.kernel
 def prune_slots(
     x: wp.array(dtype=wp.vec3),
@@ -281,6 +291,7 @@ def compute_forces(
     dt: float,
     box_lo: wp.vec3, box_hi: wp.vec3,
     lb_gamma: float, lb_vol: float, lb_theta: float, lb_scmax: float,
+    overflow: wp.array(dtype=wp.int32),
 ):
     tid = wp.tid()
     i = wp.hash_grid_point_id(grid, tid)
@@ -320,6 +331,14 @@ def compute_forces(
                     r_eff = ri * rj / (ri + rj)
                     mb = mat[j]
                     k = find_or_claim_slot(ids, i, j, k_slots)
+                    # overflow: this side's slot table is full, so the contact
+                    # runs history-free. Count it (no silent truncation) so the
+                    # degradation surfaces in the run report. A truly two-sided
+                    # symmetric degradation needs a separate race-free claim
+                    # pass (BACKLOG); single-sided overflow is rare because the
+                    # runner auto-expands k_slots to <=64.
+                    if k < 0:
+                        wp.atomic_add(overflow, 0, 1)
                     ft = contact_response(
                         delta, n, vi, wi, ri, v[j], w[j], rj, m_eff, r_eff,
                         xi_t, th_r, i, k,
@@ -385,16 +404,6 @@ def compute_forces(
 
     f[i] = fi
     tq[i] = ti
-
-
-@wp.func
-def find_slot(ids: wp.array2d(dtype=wp.int32), i: int, partner: int,
-              k_slots: int) -> int:
-    """Read-only slot lookup (no claiming)."""
-    for k in range(k_slots):
-        if ids[i, k] == partner:
-            return k
-    return -1
 
 
 @wp.func
@@ -1000,6 +1009,10 @@ class DemSim:
                            device=dev)
         self.xi_t = wp.zeros((n, self.k_slots), dtype=wp.vec3, device=dev)
         self.th_r = wp.zeros((n, self.k_slots), dtype=wp.vec3, device=dev)
+        # particle-particle contacts that ran history-free because a slot
+        # table overflowed, in the most recent compute_forces (honest health
+        # metric; counts both degraded sides). Reset each step.
+        self._slot_overflow = wp.zeros(1, dtype=wp.int32, device=dev)
 
         self.b_ids = wp.full((n, self.kb_slots), BOND_EMPTY, dtype=wp.int32,
                              device=dev)
@@ -1357,8 +1370,14 @@ class DemSim:
             self.lb_scmax = 0.0
         self._grid_radius = 2.0 * self.max_radius + self.lb_scmax
 
+    def slot_overflow_count(self):
+        """particle-particle contact-sides that ran history-free due to slot
+        overflow in the last step (0 = every contact kept its history)."""
+        return int(self._slot_overflow.numpy()[0])
+
     def step(self, dt):
         self.grid.build(points=self.x, radius=self._grid_radius)
+        self._slot_overflow.zero_()
         wp.launch(prune_slots, dim=self.n,
                   inputs=[self.x, self.radius, self.ids, self.xi_t, self.th_r,
                           self.k_slots, self.n_mesh, self._mesh_ids,
@@ -1380,7 +1399,7 @@ class DemSim:
                           self.periodic, self.open_mask,
                           float(dt), self.box_lo, self.box_hi,
                           self.lb_gamma, self.lb_vol, self.lb_theta,
-                          self.lb_scmax],
+                          self.lb_scmax, self._slot_overflow],
                   device=self.device)
         if self.has_bonds:
             wp.launch(bond_forces, dim=self.n,
