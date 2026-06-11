@@ -27,7 +27,7 @@
 - 不碰 fluid*/fields*/fem*(C/D 流领地);A 流会落一个 FieldPlugin 钩子,落地后你的
   step() 改动要保持钩子兼容;
 - GPU 回归按 COORDINATION.md 仲裁;用完关机;
-- 收工:更新 COORDINATION.md 状态板 + docs/SESSIONS.md 进度行,push。
+- 收工:更新 `C:\_Projects\SimTalks\progress\SESSION_B_status.md`(格式见 `progress/README.md`）,push。
 
 ## Codex 协同(必读 tasks/CODEX_DOCTRINE.md)
 本流适合派给 Codex 的活(编号 codex_B01 起):

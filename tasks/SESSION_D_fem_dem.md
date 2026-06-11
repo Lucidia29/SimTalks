@@ -31,7 +31,7 @@ demcore/sim.py);FEM-DEM 的正确姿势是:FEM 求解器驱动表面网格顶点
 5. M3 后与 Rui 确认方向(几何非线性?壳单元?模态?)再扩。
 
 纪律:只写 demcore/fem*.py 与自己的 tests/;要在 sim.py 加边界钩子时找 A 流登记窗口;
-`[D]` 前缀提交;每个里程碑全量门禁绿;收工更新状态板,push。
+`[D]` 前缀提交;每个里程碑全量门禁绿;收工更新 `C:\_Projects\SimTalks\progress\SESSION_D_status.md`(格式见 `progress/README.md`),push。
 
 ## Codex 协同(必读 tasks/CODEX_DOCTRINE.md)
 本流适合派给 Codex 的活(编号 codex_D01 起):

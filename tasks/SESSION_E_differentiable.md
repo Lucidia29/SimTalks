@@ -31,7 +31,7 @@ EDEM/商业 DEM 均无此能力。
    (可微性约束清单 + 梯度质量评估 + 对 B/C/D 的编码守则建议)。
 
 公开文献:Warp 官方 diffsim 例子、DiffTaichi(Hu 2020)、gradSim(2021)。
-`[E]` 前缀提交;收工更新状态板,push。
+`[E]` 前缀提交;收工更新 `C:\_Projects\SimTalks\progress\SESSION_E_status.md`(格式见 `progress/README.md`),push。
 
 ## Codex 协同(必读 tasks/CODEX_DOCTRINE.md)
 本流适合派给 Codex 的活(编号 codex_E01 起):

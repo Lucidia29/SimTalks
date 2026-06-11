@@ -29,7 +29,7 @@
      Stokes/Schiller-Naumann → 固定床压降 vs Ergun → 最小流化速度 vs Wen-Yu;
    - 全程保持 kernel 可微友好(无主机往返、无不可微分支),E 流最终要穿透你的代码。
 
-纪律:不写 sim.py(需要钩子找 A 流登记窗口);GPU 按仲裁;收工更新状态板,push。
+纪律:不写 sim.py(需要钩子找 A 流登记窗口);GPU 按仲裁;收工更新 `C:\_Projects\SimTalks\progress\SESSION_C_status.md`(格式见 `progress/README.md`),push。
 
 ## Codex 协同(必读 tasks/CODEX_DOCTRINE.md)
 本流适合派给 Codex 的活(编号 codex_C01 起):
