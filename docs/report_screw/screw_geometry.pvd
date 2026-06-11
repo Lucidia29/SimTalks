@@ -3,5 +3,43 @@
 <Collection>
 <DataSet timestep="0.2500" file="screwgeo_0001.vtp"/>
 <DataSet timestep="0.5000" file="screwgeo_0002.vtp"/>
+<DataSet timestep="0.7500" file="screwgeo_0003.vtp"/>
+<DataSet timestep="1.0000" file="screwgeo_0004.vtp"/>
+<DataSet timestep="1.2500" file="screwgeo_0005.vtp"/>
+<DataSet timestep="1.5000" file="screwgeo_0006.vtp"/>
+<DataSet timestep="1.7500" file="screwgeo_0007.vtp"/>
+<DataSet timestep="2.0000" file="screwgeo_0008.vtp"/>
+<DataSet timestep="2.2500" file="screwgeo_0009.vtp"/>
+<DataSet timestep="2.5000" file="screwgeo_0010.vtp"/>
+<DataSet timestep="2.7500" file="screwgeo_0011.vtp"/>
+<DataSet timestep="3.0000" file="screwgeo_0012.vtp"/>
+<DataSet timestep="3.2500" file="screwgeo_0013.vtp"/>
+<DataSet timestep="3.5000" file="screwgeo_0014.vtp"/>
+<DataSet timestep="3.7500" file="screwgeo_0015.vtp"/>
+<DataSet timestep="4.0000" file="screwgeo_0016.vtp"/>
+<DataSet timestep="4.2500" file="screwgeo_0017.vtp"/>
+<DataSet timestep="4.5000" file="screwgeo_0018.vtp"/>
+<DataSet timestep="4.7500" file="screwgeo_0019.vtp"/>
+<DataSet timestep="5.0000" file="screwgeo_0020.vtp"/>
+<DataSet timestep="5.2500" file="screwgeo_0021.vtp"/>
+<DataSet timestep="5.5000" file="screwgeo_0022.vtp"/>
+<DataSet timestep="5.7500" file="screwgeo_0023.vtp"/>
+<DataSet timestep="6.0000" file="screwgeo_0024.vtp"/>
+<DataSet timestep="6.2500" file="screwgeo_0025.vtp"/>
+<DataSet timestep="6.5000" file="screwgeo_0026.vtp"/>
+<DataSet timestep="6.7500" file="screwgeo_0027.vtp"/>
+<DataSet timestep="7.0000" file="screwgeo_0028.vtp"/>
+<DataSet timestep="7.2500" file="screwgeo_0029.vtp"/>
+<DataSet timestep="7.5000" file="screwgeo_0030.vtp"/>
+<DataSet timestep="7.7500" file="screwgeo_0031.vtp"/>
+<DataSet timestep="8.0000" file="screwgeo_0032.vtp"/>
+<DataSet timestep="8.2500" file="screwgeo_0033.vtp"/>
+<DataSet timestep="8.5000" file="screwgeo_0034.vtp"/>
+<DataSet timestep="8.7500" file="screwgeo_0035.vtp"/>
+<DataSet timestep="9.0000" file="screwgeo_0036.vtp"/>
+<DataSet timestep="9.2500" file="screwgeo_0037.vtp"/>
+<DataSet timestep="9.5000" file="screwgeo_0038.vtp"/>
+<DataSet timestep="9.7500" file="screwgeo_0039.vtp"/>
+<DataSet timestep="10.0000" file="screwgeo_0040.vtp"/>
 </Collection>
 </VTKFile>
