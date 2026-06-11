@@ -212,6 +212,39 @@ def contact_response(
     return wp.spatial_vector(t, f)
 
 
+@wp.func
+def capillary_willett(dist: float, ri: float, rj: float,
+                      gamma: float, vol: float, theta: float) -> float:
+    """Simplified-Willett capillary force magnitude (attractive, >= 0) for a
+    pendular liquid bridge of fixed volume `vol` between two spheres.
+
+    provenance: see register #19 (PUBLIC). Force fit: Willett, Adams, Johnson
+    & Seville, Langmuir 16 (2000) 9396. Rupture distance: Lian, Thornton &
+    Adams, J. Colloid Interface Sci. 161 (1993) 138. Returns 0 beyond rupture.
+
+        R   = 2 ri rj / (ri + rj)           Willett effective radius
+        V*  = V / R^3
+        S   = dist - (ri + rj)              surface separation (clamp >= 0)
+        S+  = S / sqrt(4 V / R)             scaled separation
+        F*  = cos(theta) / (1 + 2.1 S+ + 10 S+^2)
+        F   = 2 pi R gamma F*               (attractive)
+        S_c = (1 + theta/2)(V*^(1/3) + V*^(2/3)/10) R   rupture distance
+
+    In overlap (S < 0) the bridge force saturates at its contact plateau
+    2 pi R gamma cos(theta) (S+ clamped to 0); the repulsive contact force is
+    handled separately, so the two add to the correct net normal force.
+    """
+    rw = 2.0 * ri * rj / (ri + rj)
+    cbrt = wp.pow(vol / (rw * rw * rw), 1.0 / 3.0)   # V*^(1/3)
+    s_c = (1.0 + 0.5 * theta) * (cbrt + cbrt * cbrt / 10.0) * rw
+    s = dist - (ri + rj)
+    if s >= s_c:
+        return 0.0
+    s_plus = wp.max(s, 0.0) / wp.sqrt(4.0 * vol / rw)
+    f_star = wp.cos(theta) / (1.0 + 2.1 * s_plus + 10.0 * s_plus * s_plus)
+    return 2.0 * 3.141592653589793 * rw * gamma * f_star
+
+
 @wp.kernel
 def compute_forces(
     grid: wp.uint64,
@@ -247,6 +280,7 @@ def compute_forces(
     open_mask: int,
     dt: float,
     box_lo: wp.vec3, box_hi: wp.vec3,
+    lb_gamma: float, lb_vol: float, lb_theta: float, lb_scmax: float,
 ):
     tid = wp.tid()
     i = wp.hash_grid_point_id(grid, tid)
@@ -266,7 +300,10 @@ def compute_forces(
 
     # particle-particle (same-clump members never contact each other)
     ci = clump_id[i]
-    query = wp.hash_grid_query(grid, pi, ri + max_radius)
+    q_rad = ri + max_radius
+    if lb_gamma > 0.0:
+        q_rad = q_rad + lb_scmax        # widen to catch pendular-bridge pairs
+    query = wp.hash_grid_query(grid, pi, q_rad)
     j = int(0)
     while wp.hash_grid_query_next(query, j):
         if (j != i and (flags[j] & INACTIVE) == 0
@@ -274,23 +311,30 @@ def compute_forces(
             d = pi - x[j]
             dist = wp.length(d)
             rj = radius[j]
-            if dist < ri + rj and dist > 1.0e-9:
+            if dist > 1.0e-9:
                 n = d / dist
-                delta = ri + rj - dist
-                mj = mass[j]
-                m_eff = mi * mj / (mi + mj)
-                r_eff = ri * rj / (ri + rj)
-                mb = mat[j]
-                k = find_or_claim_slot(ids, i, j, k_slots)
-                ft = contact_response(
-                    delta, n, vi, wi, ri, v[j], w[j], rj, m_eff, r_eff,
-                    xi_t, th_r, i, k,
-                    model, kn_t[mati, mb], cn_t[mati, mb],
-                    kt_t[mati, mb], ct_t[mati, mb],
-                    es_t[mati, mb], gs_t[mati, mb], be_t[mati, mb],
-                    mus_t[mati, mb], mur_t[mati, mb], dt)
-                ti += wp.spatial_top(ft)
-                fi += wp.spatial_bottom(ft)
+                if dist < ri + rj:
+                    delta = ri + rj - dist
+                    mj = mass[j]
+                    m_eff = mi * mj / (mi + mj)
+                    r_eff = ri * rj / (ri + rj)
+                    mb = mat[j]
+                    k = find_or_claim_slot(ids, i, j, k_slots)
+                    ft = contact_response(
+                        delta, n, vi, wi, ri, v[j], w[j], rj, m_eff, r_eff,
+                        xi_t, th_r, i, k,
+                        model, kn_t[mati, mb], cn_t[mati, mb],
+                        kt_t[mati, mb], ct_t[mati, mb],
+                        es_t[mati, mb], gs_t[mati, mb], be_t[mati, mb],
+                        mus_t[mati, mb], mur_t[mati, mb], dt)
+                    ti += wp.spatial_top(ft)
+                    fi += wp.spatial_bottom(ft)
+                if lb_gamma > 0.0:
+                    # pendular liquid bridge: attractive, pulls i toward j
+                    # (along -n); active in overlap and out to rupture.
+                    fcap = capillary_willett(dist, ri, rj,
+                                             lb_gamma, lb_vol, lb_theta)
+                    fi = fi - fcap * n
 
     # box walls (m_eff = mi, r_eff = ri for sphere-plane); none on periodic
     # axes; open (outflow) faces have no walls either
@@ -852,6 +896,7 @@ class DemSim:
                  bond_kn=0.0, bond_ks=None, bond_sigma_c=1e30,
                  bond_tau_c=1e30, bond_lambda=1.0, kb_slots=8,
                  global_damping=0.0,
+                 liquid_bridge=None,
                  gravity=(0.0, -9.81, 0.0), device=None, k_slots=16):
         self.device = wp.get_device(device)
         self.n = n
@@ -870,6 +915,7 @@ class DemSim:
         r_np = _as_array(radius, n)
         m_np = _as_array(mass, n)
         self.max_radius = float(r_np.max())
+        self._set_liquid_bridge(liquid_bridge, float(r_np.min()))
         inertia = 0.4 * m_np * r_np * r_np   # solid sphere
 
         if materials is None:
@@ -1284,8 +1330,35 @@ class DemSim:
                                          device=self.device)
 
     # -- stepping ----------------------------------------------------------
+    def _set_liquid_bridge(self, spec, r_min):
+        """Configure the pendular liquid-bridge model (simplified Willett).
+
+        `spec`: None/{} disables; else a dict with `surface_tension` (N/m),
+        `volume` (m^3 per bridge) and `contact_angle` (rad) — a single global
+        liquid wetting every particle-particle pair (v1). Both surface tension
+        and volume must be > 0 or the model stays off.
+
+        `lb_scmax` is the widest rupture distance, used to grow the neighbour
+        search radius. The leading rupture term V^(1/3) is radius-independent
+        and the residual grows as 1/R, so evaluating at the smallest particle
+        radius bounds the rupture distance over all pairs from above.
+        """
+        s = spec or {}
+        self.lb_gamma = float(s.get("surface_tension", 0.0))
+        self.lb_vol = float(s.get("volume", 0.0))
+        self.lb_theta = float(s.get("contact_angle", 0.0))
+        if self.lb_gamma > 0.0 and self.lb_vol > 0.0:
+            vstar = self.lb_vol / (r_min ** 3)        # Willett R = r_min here
+            self.lb_scmax = ((1.0 + 0.5 * self.lb_theta)
+                             * (vstar ** (1.0 / 3.0)
+                                + vstar ** (2.0 / 3.0) / 10.0) * r_min)
+        else:
+            self.lb_gamma = 0.0          # off unless both gamma and volume > 0
+            self.lb_scmax = 0.0
+        self._grid_radius = 2.0 * self.max_radius + self.lb_scmax
+
     def step(self, dt):
-        self.grid.build(points=self.x, radius=2.0 * self.max_radius)
+        self.grid.build(points=self.x, radius=self._grid_radius)
         wp.launch(prune_slots, dim=self.n,
                   inputs=[self.x, self.radius, self.ids, self.xi_t, self.th_r,
                           self.k_slots, self.n_mesh, self._mesh_ids,
@@ -1305,7 +1378,9 @@ class DemSim:
                           self._mesh_vels, self._mesh_omegas,
                           self._mesh_pivots,
                           self.periodic, self.open_mask,
-                          float(dt), self.box_lo, self.box_hi],
+                          float(dt), self.box_lo, self.box_hi,
+                          self.lb_gamma, self.lb_vol, self.lb_theta,
+                          self.lb_scmax],
                   device=self.device)
         if self.has_bonds:
             wp.launch(bond_forces, dim=self.n,
@@ -1357,8 +1432,11 @@ class DemSim:
 
         Returns dict: ke (translational+rotational), pe_contact (elastic
         springs), pe_gravity (-m g.x, arbitrary reference), total.
+
+        Note: capillary (liquid-bridge) potential energy is NOT included in
+        pe_contact in v1 — same audit caveat as bond elastic PE.
         """
-        self.grid.build(points=self.x, radius=2.0 * self.max_radius)
+        self.grid.build(points=self.x, radius=self._grid_radius)
         t = self._tab
         wp.launch(compute_energy, dim=self.n,
                   inputs=[self.grid.id, self.x, self.v, self.w, self.radius,
@@ -1423,7 +1501,9 @@ class DemSim:
                  [float(self._mesh_mats_np[i])]])
         np.savez(
             path,
-            _fmt=np.int32(4), n=np.int32(self.n), model=np.int32(self.model),
+            _fmt=np.int32(5), n=np.int32(self.n), model=np.int32(self.model),
+            lb_params=np.array([self.lb_gamma, self.lb_vol, self.lb_theta],
+                               dtype=np.float64),
             mesh_count=np.int32(self.n_mesh), **mesh_blobs,
             k_slots=np.int32(self.k_slots), wall_mat=np.int32(self.wall_mat),
             time=np.float64(self.time), nsteps=np.int64(self.nsteps),
@@ -1484,6 +1564,11 @@ class DemSim:
                   model=model_name, gravity=tuple(d["gravity"]),
                   periodic=per, meshes=mesh_specs, open_faces=open_faces,
                   device=device, k_slots=int(d["k_slots"]), kb_slots=kb)
+        if fmt >= 5 and "lb_params" in d:
+            g, vv, th = (float(p) for p in d["lb_params"])
+            sim._set_liquid_bridge(
+                {"surface_tension": g, "volume": vv, "contact_angle": th},
+                float(np.asarray(d["radius"]).min()))
         if "removed" in d:
             sim._removed = wp.array(np.array([int(d["removed"])],
                                              dtype=np.int32),
