@@ -33,7 +33,7 @@
 | 流 | 当前任务 | 分支 | 最近更新 |
 |----|---------|------|---------|
 | A | 螺旋可视化补跑(云上);FieldPlugin 设计;与 Rui 谈产品架构 | main | 06-11 |
-| B | P1 粒径分布完成(1622a39,门禁 126/126,对抗 review 7 项已修,待 A 合并);下一步 P1 Factory 持续生成 | feat/particle | 06-10 |
+| B | P1 两硬核全绿:粒径分布(已被 A 合入 e1a6cd4)+ Factory 持续生成(mass_rate/调度窗/出域回收,be1b6fb 待 A 合并);门禁 142/142,两轮对抗 review 17 项已修;下一步 P2 液桥力 | feat/particle | 06-10 |
 | C | 未启动(tasks/SESSION_C_thermal_cfd.md) | - | 06-11 |
 | D | 未启动(tasks/SESSION_D_fem_dem.md) | - | 06-11 |
 | E | PoC-1 绿(tape/FD/解析三方一致;LSD 事件跳变致梯度符号反的病理已量化,平滑斜坡修复已验证;天敌清单+B/C/D 守则草案见 demcore-E:docs/diff_feasibility.md);下一步 PoC-2 μ_r 标定环 | feat/diff(tag diff-base-20260610) | 06-10 |
