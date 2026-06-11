@@ -157,4 +157,10 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 - **G-6 乘法等价、忌除法重构**:切向/滚阻等"由力反解位移"处用乘法等价形式,**不用 `−ft/kt` 除法重构**——
   分离接触瞬间伴随爆炸(E-12,实测梯度 −80 vs 真值 +0.96)。
 - (diff 模式专项,建该模式时再查:G-2 可标定参数存 wp.array;G-5 dtype 参数化 fp64 选项;
-  G-7 √δ 起止 1e-3·R 地板;G-8 tBPTT 窗口选梯度正确性——窗口是正确性选择器非省内存技巧。)
+  G-7 标定观测量定义在耗散相;G-8 tBPTT 窗口选梯度正确性;G-9 workspace 复用必须显式清 grad。
+  **√δ / |u|^0.687 等"分数次幂地板"统一在 G-4 推论下,不另设 G 号**——
+  编号真相源:diff_feasibility.md §3。)
+
+> **编号校正 06-11**(E 流提醒,无静默截断):此前 A 误将"√δ 地板""tBPTT 窗口"分别写作 G-7/G-8,
+> 与 diff_feasibility.md §3 不一致。已订正:diff_feasibility.md §3 是编号真相源;
+> COORDINATION 复述时如有矛盾以 diff_feasibility.md 为准。
