@@ -11,6 +11,7 @@
 | 03_packed_bed_h5 | 体积填充（RCP）、HDF5 归档输出 | T1-4 |
 | 04_bonded_beam | BPM 键合链、全局阻尼准静态 | T0-9 |
 | 05_hopper_discharge | STL 网格边界（translate 摆放）、料斗卸料 | T1-2 |
+| 06_psd_pour | 粒径分布（对数正态注入器、多分散流） | tests/test_psd.py |
 
 ## 运行方式
 

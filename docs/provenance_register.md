@@ -37,6 +37,8 @@
 | 12 | 周期边界 v1（位置回卷+周期轴禁壁） | demcore/sim.py integrate | PUBLIC | 标准做法 | 06-10 |
 | 13 | 平行键 BPM（轴/剪/扭/弯增量更新 + 最大应力断裂判据） | demcore/sim.py `bond_forces` | PUBLIC | Potyondy & Cundall, IJRMMS 41 (2004) | 06-10 |
 | 14 | 全局粘性阻尼（准静态松弛） | demcore/sim.py `integrate` | PUBLIC | DEM 通行做法；仅用于静力松弛，动力学验证算例不启用 | 06-10 |
+| 16 | 粒径分布采样（均匀/截断正态/对数正态；解析窗口质量预核验 + 拒绝采样截断，数量基） | demcore/psd.py | PUBLIC | 标准统计学；对数正态 PSD 为粉体教科书做法（Allen, Particle Size Measurement）；拒绝采样而非 clip，避免边界质量堆积（需求语义来自 feature_inventory 经验点13，L1 知识级） | 06-10 |
+| 17 | 多分散指定半径填充（比例尺度生长 s·r_i → s=1，jamming 时响亮失败） | demcore/generate.py `pack_poly` | PUBLIC | Lubachevsky & Stillinger 1990 生长法天然支持任意尺寸混合；He, Ekere & Cai 1999；与 #10 同族，绝对半径语义为本实现独立设计 | 06-10 |
 
 - **PBC v1 限制**（T0-15）：仅位置回卷；**跨周期面的接触对不生效**（hash-grid 不跨界搜索，
   需 ghost 颗粒机制，已入 BACKLOG）。当前适用：稀疏流/单颗粒回卷场景；不适用：跨界密集接触。
