@@ -100,9 +100,16 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | 06-11 | D | mesh 接触 kernel 内反作用 wrench 回收(力回馈接口) | **已设计,scope 改定**(docs/coupling_mesh_feedback.md §6):非 atomic;compute_forces +3 参 + mesh 分支 2 写、prune_slots +1 行清零、step 插 coupler 循环、register_coupler、设备速度表 kernel。A 在 D 到 M2 时落地 |
 
 ## 合并待办提醒(A 流)
-- ✅ **B 流液桥合并完成(f1eda25,门禁 187/1)**:3 笔提交(afae60f+25b03c7+1e59f60)零冲突合入,FieldPlugin/coupling 设计文档完好。
-- **D 流合并(feat/mbd @ d5c3fca,A review GO)** 合并前置:① Rui 物理验收 ✅ ② GPU 回归绿 ⬜
-  ③ D 补 review HIGH 测试缺口(γ/驱动惯性/prismatic γ 钉死) ⬜ ④ 合并时不传播 037a6f5 删除 + STL 行尾。
+- ✅ **B 流液桥合并完成(f1eda25,门禁 187/1)**。
+- **D 流合并(feat/mbd @ a424b2d)** 合并前置:① Rui 物理验收 ✅ ② GPU 回归 **⛔ FAULT**
+  ③ D 测试硬化 ✅(a424b2d) ④ 合并时不传播 037a6f5 删除 + STL 行尾 ✅(已恢复)。
+  **GPU SEGFAULT** 在 particle_mbd.py:114 `wp.launch(_surface_motion_update)`,
+  test_t0_m5_drum_equivalence 触发。CPU 端 gpu-test/d-mbd-premerge 211/1 全绿,云端 fault。
+  详情见 progress/SESSION_D_status.md;复现分支 origin/gpu-test/d-mbd-premerge。
+  **等 D 修复后 A 重测云回归 → 绿后合并。**
+- ✅ **B 流团簇模板第二轮可合并**(feat/particle @ 95876c8,门禁 191/1):60dbae8 + 95876c8,
+  A 已粗审 generate.py 结构(ClumpTemplate + stamp_clumps + assemble_clump_sources),
+  待 D 合并完成后续合此轮(避免合并队列乱序)。
 - **D 流合并时**:feat/mbd 的隔离清理提交 12cadb5 删除了 tasks/docs/scripts 中 D 流无关文件;
   这些删除**不得传播到 main**(main 是总编排,保留全量)。合并前 revert 12cadb5 或合并后
   `git checkout main -- tasks docs scripts`。(F/feat/vv 的 3454985、C/feat/fields 的 934dbd1 同理:
@@ -118,12 +125,12 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 
 | 流 | 当前任务 | 阻塞项 | 分支 | 最近更新 |
 |----|---------|--------|------|---------|
-| A | **液桥已合 main(f1eda25,门禁 187/1)**;Factory+液桥两轮合入完成。D merge 待 D 测试硬化+GPU 回归;C 已 merge main 到 feat/fields 进曳力耦合 | 无 | main | 06-11 |
-| B | **P2 液桥力已合 main(f1eda25)**:Willett 毛细力+schema/runner+11 V&V+54 点扫掠。下一步 P2 多球团簇模板库 | 无(液桥已合) | feat/particle | 06-11 |
-| C | GMG+MAC 方腔全绿(116/116);**已 merge main 到 feat/fields(c548d96,拿到 FieldPlugin+液桥)**;进 rung#2 单球沉降曳力耦合 | 无 | feat/fields | 06-11 |
-| D | feat/mbd @ d5c3fca(159/159);A review GO;**测试硬化中**(γ/驱动惯性/prismatic γ)。等硬化+GPU 回归→A 执行合并 | 无(M0.3 等 A 写窗口) | feat/mbd | 06-11 |
-| E | **停摆/待机**(Rui 决定)。PoC-2 全绿(0cd2915);G-1~G-8 守则已入档。PoC-3 等 C 曳力就绪 | 无(冻结隔离) | feat/diff | 06-11 |
-| F | V&V registry 40 cases + agent loop 16 测全绿(146/146);Codex codex_F01 报告生成器在写 | 等 Rui 提供下一案例 | feat/vv | 06-11 |
+| A | 液桥已合(f1eda25);D GPU 回归启动→**FAULT**(particle_mbd.py:114 SEGFAULT,已转 D);E G-review 已转 C(G-2/G-4 整改建议) | 无 | main | 06-11 |
+| B | **P2 团簇模板第二轮就绪**(60dbae8 + 95876c8,191/1),等 A 在 D 合并后合此轮 | 无 | feat/particle | 06-11 |
+| C | rung#2 单球沉降 T0-13 五测全绿(a37539d,169/169);E G-review 给出 G-2/G-4 fix 建议(15 行,rung#3 前合);下一步 rung#3 Ergun | 无 | feat/fields | 06-11 |
+| D | feat/mbd @ a424b2d 测试硬化全闭环(160/1 CPU);**GPU 回归 FAULT**(particle_mbd.py:114 wp.launch SEGFAULT)。合并 blocker | **⛔ GPU SEGFAULT 待修** | feat/mbd | 06-11 |
+| E | **G-review C 曳力 kernel 已完成**(2 过/2 不过/1 N.A.,详 SESSION_C status)。等 D M0.3 触发下一轮 | 无 | feat/diff | 06-11 |
+| F | V&V registry 扩到 56 cases(EDEM/Rocky/Zenodo 新增 10);报告生成器已验收(e428ede,7c66c39) | 等 Rui 案例 | feat/vv | 06-11 |
 
 ## 共享约定(全流强制)
 - Clean-room:实现自公开文献;旧代码只经知识级/算法级(登记)通道(DECISIONS D0b);
