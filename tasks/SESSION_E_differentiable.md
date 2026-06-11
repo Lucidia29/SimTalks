@@ -32,3 +32,11 @@ EDEM/商业 DEM 均无此能力。
 
 公开文献:Warp 官方 diffsim 例子、DiffTaichi(Hu 2020)、gradSim(2021)。
 `[E]` 前缀提交;收工更新状态板,push。
+
+## Codex 协同(必读 tasks/CODEX_DOCTRINE.md)
+本流适合派给 Codex 的活(编号 codex_E01 起):
+- 有限差分梯度对照器(规格明确:中心差分、步长扫描、相对误差报告);
+- 实验 harness(参数扫描、损失曲线记录与绘图);
+- docs/diff_feasibility.md 的数据整理与排版(结论你写);
+- 你 Tape 用法的对抗性 review(重点:意外的图断裂点)。
+可微性分析与平滑化策略设计自己做——这是本流的核心知识产出。

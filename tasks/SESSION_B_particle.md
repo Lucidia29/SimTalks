@@ -28,3 +28,11 @@
   step() 改动要保持钩子兼容;
 - GPU 回归按 COORDINATION.md 仲裁;用完关机;
 - 收工:更新 COORDINATION.md 状态板 + docs/SESSIONS.md 进度行,push。
+
+## Codex 协同(必读 tasks/CODEX_DOCTRINE.md)
+本流适合派给 Codex 的活(编号 codex_B01 起):
+- 粒径分布的 schema/runner 接线与统计还原测试(你定分布数学,它写管道);
+- EDEM 多球模板解析器(扩展 edem_import,纯解析无物理);
+- 分布/堆积统计诊断工具(直方图、phi 报告);
+- 你每个 kernel 改动的对抗性 review。
+接触物理 kernel(液桥力、Factory 的激活 kernel)自己写。

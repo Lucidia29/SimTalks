@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<VTKFile type="Collection" version="0.1">
+<Collection>
+<DataSet timestep="0.2500" file="screw_0001.vtp"/>
+<DataSet timestep="0.5000" file="screw_0002.vtp"/>
+</Collection>
+</VTKFile>

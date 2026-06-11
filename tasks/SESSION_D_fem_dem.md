@@ -32,3 +32,11 @@ demcore/sim.py);FEM-DEM 的正确姿势是:FEM 求解器驱动表面网格顶点
 
 纪律:只写 demcore/fem*.py 与自己的 tests/;要在 sim.py 加边界钩子时找 A 流登记窗口;
 `[D]` 前缀提交;每个里程碑全量门禁绿;收工更新状态板,push。
+
+## Codex 协同(必读 tasks/CODEX_DOCTRINE.md)
+本流适合派给 Codex 的活(编号 codex_D01 起):
+- 四面体网格资产生成(参数化悬臂梁/板网格生成器 + 自检);
+- 单元刚度阵单测(对照教科书已知 Tet4 刚度阵数值);
+- 应力/变形后处理与 ParaView 导出;
+- 你 FEM kernel 的对抗性 review(重点:组装的索引正确性)。
+单元公式、显式推进、耦合力分配 kernel 自己写。

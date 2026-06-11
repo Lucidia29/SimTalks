@@ -30,3 +30,11 @@
    - 全程保持 kernel 可微友好(无主机往返、无不可微分支),E 流最终要穿透你的代码。
 
 纪律:不写 sim.py(需要钩子找 A 流登记窗口);GPU 按仲裁;收工更新状态板,push。
+
+## Codex 协同(必读 tasks/CODEX_DOCTRINE.md)
+本流适合派给 Codex 的活(编号 codex_C01 起):
+- 温度场/流场的 h5io 扩展与 ParaView 单元场导出器;
+- V&V 基准数据表整理(Ghia cavity 表等经典数据它离线知识就有,标 APPROX 待你核verify);
+- 残差/收敛诊断与绘图工具;热场、流场切片可视化;
+- 你每个 kernel(热导、投影、GMG)的对抗性 review。
+热传导 kernel、投影法、GMG 光滑器/限制/延拓这些数值核心自己写。
