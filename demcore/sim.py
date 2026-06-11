@@ -609,15 +609,30 @@ def bond_forces(
                 wn = wp.dot(w_rel, n)           # twist rate
                 wb = w_rel - wn * n             # bending rate
 
+                # corotate the stored shear force and bending moment with the
+                # bond's incremental rotation BEFORE updating, so they track the
+                # bond axis under large rotation instead of merely projecting
+                # onto the current plane (the old projection let them lag -> slow
+                # drift). theta = bond-axis tilt (centres' perpendicular relative
+                # velocity) + mean twist about n. theta is invariant under the
+                # i<->j swap (n->-n, v_cen->-v_cen), so the antisymmetric pair
+                # copies stay consistent. axial fn and twist mt are scalars
+                # rebuilt along the current n each step, so they need no rotation.
+                v_cen = v[i] - v[j]
+                w_mean = 0.5 * (w[i] + w[j])
+                theta = (wp.cross(n, v_cen) / dist
+                         + n * wp.dot(w_mean, n)) * dt
+
                 # incremental updates: accumulate with minus sign so each
-                # spring RESISTS the motion (restoring); stored vectors are
-                # rotated into the current bond plane first
+                # spring RESISTS the motion (restoring)
                 fn = b_fn[i, k] + knb * area * vn * dt
                 fs = b_fs[i, k]
-                fs = fs - wp.dot(fs, n) * n
+                fs = fs + wp.cross(theta, fs)        # corotate
+                fs = fs - wp.dot(fs, n) * n          # numerical re-projection
                 fs = fs - ksb * area * vt * dt
                 mt = b_mt[i, k] - ksb * j_mom * wn * dt
                 mb = b_mb[i, k]
+                mb = mb + wp.cross(theta, mb)        # corotate
                 mb = mb - wp.dot(mb, n) * n
                 mb = mb - knb * i_mom * wb * dt
 
