@@ -1,0 +1,58 @@
+<svg viewBox="0 0 980 640" xmlns="http://www.w3.org/2000/svg" role="img" font-family="system-ui, sans-serif">
+  <title>demcore platform architecture</title>
+  <rect x="0" y="0" width="980" height="640" fill="#ffffff"/>
+  <rect x="40" y="20" width="900" height="68" rx="10" fill="#eef2ff" stroke="#c7d2fe"/>
+  <text x="60" y="48" font-size="15" font-weight="700" fill="#1e293b">Agent 面(AgentFactory 入口)</text>
+  <text x="60" y="70" font-size="12" fill="#475569">MCP 工具集 · 场景智能体 · V&amp;V 门禁即工具 · 可微标定 (E 流)</text>
+  <rect x="40" y="104" width="900" height="68" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="60" y="132" font-size="15" font-weight="700" fill="#1e293b">scene/ 统一场景与运行时</text>
+  <text x="60" y="154" font-size="12" fill="#475569">一个 Scene JSON 描述所有域+耦合 · runner = 多域编排器 · io/(HDF5·VTP·导入器)</text>
+  <rect x="40" y="188" width="900" height="118" rx="10" fill="#fff7ed" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="60" y="216" font-size="15" font-weight="700" fill="#9a3412">coupling/ 耦合总线(一等公民)+ core/scheduler 时间编排</text>
+  <text x="60" y="236" font-size="12" fill="#7c2d12">subcycling:CFD 一大步 : DEM N 小步 · 显式数据交换算子 · 物理域互不 import</text>
+  <rect x="60" y="250" width="266" height="42" rx="7" fill="#ffffff" stroke="#fdba74"/>
+  <text x="74" y="268" font-size="12.5" font-weight="600" fill="#1e293b">particle_fluid.py</text>
+  <text x="74" y="284" font-size="11" fill="#64748b">P2G/G2P · 空隙率 · 曳力(半隐式)</text>
+  <rect x="346" y="250" width="266" height="42" rx="7" fill="#ffffff" stroke="#fdba74"/>
+  <text x="360" y="268" font-size="12.5" font-weight="600" fill="#1e293b">particle_solid.py / particle_mbd.py</text>
+  <text x="360" y="284" font-size="11" fill="#64748b">网格边界=统一接口:顶点驱动↓ 接触力回馈↑</text>
+  <rect x="632" y="250" width="266" height="42" rx="7" fill="#ffffff" stroke="#e2e8f0" stroke-dasharray="5 4"/>
+  <text x="646" y="268" font-size="12.5" font-weight="600" fill="#94a3b8">fluid_solid.py(远期 FSI)</text>
+  <text x="646" y="284" font-size="11" fill="#94a3b8">thermal ↔ 各域(FieldPlugin)</text>
+  <rect x="40" y="322" width="208" height="96" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="58" y="350" font-size="14" font-weight="700" fill="#14532d">particles/ DEM</text>
+  <text x="58" y="370" font-size="11" fill="#166534">接触·bond·团簇·生成·PSD</text>
+  <text x="58" y="386" font-size="11" fill="#166534">已建成(130 V&amp;V)</text>
+  <text x="58" y="404" font-size="11" font-weight="600" fill="#0369a1">B 流属地</text>
+  <rect x="271" y="322" width="208" height="96" rx="10" fill="#fefce8" stroke="#fde047"/>
+  <text x="289" y="350" font-size="14" font-weight="700" fill="#713f12">fluid/ CFD</text>
+  <text x="289" y="370" font-size="11" fill="#854d0e">笛卡尔 FVM·显式投影·GMG</text>
+  <text x="289" y="386" font-size="11" fill="#854d0e">窗口期硬核(进行中)</text>
+  <text x="289" y="404" font-size="11" font-weight="600" fill="#0369a1">C 流属地(热场同属)</text>
+  <rect x="502" y="322" width="208" height="96" rx="10" fill="#fefce8" stroke="#fde047"/>
+  <text x="520" y="350" font-size="14" font-weight="700" fill="#713f12">mbd/ 多体</text>
+  <text x="520" y="370" font-size="11" fill="#854d0e">刚体+约束+驱动</text>
+  <text x="520" y="386" font-size="11" fill="#854d0e">M0(团簇积分器复用)</text>
+  <text x="520" y="404" font-size="11" font-weight="600" fill="#0369a1">D 流属地</text>
+  <rect x="733" y="322" width="207" height="96" rx="10" fill="#fafafa" stroke="#d4d4d8" stroke-dasharray="5 4"/>
+  <text x="751" y="350" font-size="14" font-weight="700" fill="#71717a">solid/ FEM</text>
+  <text x="751" y="370" font-size="11" fill="#a1a1aa">显式小应变 Tet4</text>
+  <text x="751" y="386" font-size="11" fill="#a1a1aa">窗口后(D 流 M1+)</text>
+  <text x="751" y="404" font-size="11" font-weight="600" fill="#0369a1">D 流属地</text>
+  <rect x="40" y="434" width="900" height="86" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="60" y="462" font-size="15" font-weight="700" fill="#1e293b">core/ 共享计算基底(单一 Warp 计算图)</text>
+  <text x="60" y="484" font-size="12" fill="#475569">FieldPlugin 场注册表+步进钩子 · 域/边界语义(墙·开放·周期) · scheduler · 确定性 · 端到端可微(横切)</text>
+  <text x="60" y="504" font-size="12" fill="#475569">CPU/GPU 同源 kernel · 一个内存空间 = 耦合零拷贝、可微不断图</text>
+  <g stroke="#cbd5e1" stroke-width="1.5" fill="none">
+    <line x1="490" y1="88" x2="490" y2="104"/>
+    <line x1="490" y1="172" x2="490" y2="188"/>
+    <line x1="144" y1="306" x2="144" y2="322"/>
+    <line x1="375" y1="306" x2="375" y2="322"/>
+    <line x1="606" y1="306" x2="606" y2="322"/>
+    <line x1="836" y1="306" x2="836" y2="322"/>
+    <line x1="490" y1="418" x2="490" y2="434"/>
+  </g>
+  <text x="60" y="556" font-size="12" fill="#475569">铁律:物理域互不 import,只经 coupling/ 交换 · 同一仓库同一包(原子提交·一个门禁·一个可微图)</text>
+  <text x="60" y="576" font-size="12" fill="#475569">迁移:窗口期内 fluid/ mbd/ coupling/ 以新子包生长,sim.py 拆分为 particles/ 推迟到 6/22 后</text>
+  <text x="60" y="596" font-size="12" fill="#475569">F 流横跨所有层做案例验证 · E 流(可微)是 core 的横切属性,不是独立的域</text>
+</svg>

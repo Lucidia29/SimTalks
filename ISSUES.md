@@ -7,3 +7,4 @@
 | I-1 | MEDIUM | 螺旋输送(EDEM) | 第二轮云上运行 80 步/s vs 剖析 900 步/s,同码同机未复现 | 疑似被杀进程残留 CUDA 上下文;已有防复发机制(密集遥测+脱挂运行) | B 观察 | 监控中 |
 | I-2 | LOW | 螺旋输送(EDEM) | EDEM deck 截图 Motion -600°/s vs 数据记录 300°/s,差一倍 | deck 保存后 GUI 又改过?以数据为准跑 | 等 Rui 确认 | 待确认 |
 | I-3 | MEDIUM | 螺旋输送(EDEM) | 云端 VTP 帧静默丢失(20 帧只得 2 帧) | 云环境无 pyvista,dump 异常被 `except:pass` 吞掉——违反"无静默截断"原则 | 已修复:viz 纯 numpy VTP 兜底写出 + 帧失败显式打印;可视化补跑进行中 | 已修复 |
+| I-4 | HIGH | Factory 合并对抗 review | 料工厂供料充足却少投 1/36 颗,report 无 warning 静默丢失(端到端复现);幅度按需求线性放大(~400/10000) | runner.py 缺料判据 `residual/demanded>0.05` 相对门吞掉 <5% 缺料——**同 I-3 同类,违反"无静默截断"** | A 合并把关 | 已修复:merge 16da34a 去相对门,`_is_shortfall()` 任意≥1 可投单位即告警,mass 模式取最轻颗粒(min);test_factory 钉死(变异测试) |

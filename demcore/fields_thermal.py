@@ -15,7 +15,7 @@ Independent implementation from public literature:
     Vargas & McCarthy, AIChE J. 47 (2001).  Self-consistent when
     a << R: the constriction resistance then dominates the intra-particle
     resistance, so particles are internally near-isothermal.
-  # provenance: see register #16
+  # provenance: see register #19
 
 Standalone module: reads DemSim state (positions, radii, flags, hash
 grid, material table) and owns its own temperature/heat-rate arrays.

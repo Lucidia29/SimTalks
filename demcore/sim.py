@@ -37,10 +37,17 @@ MODEL_HERTZ = 1
 FIX_TRANSLATION = 1
 FIX_ROTATION = 2
 INACTIVE = 4          # parked outside the domain; no contacts, no integration
+REMOVED = 8           # deleted through an open face; always paired with
+                      # INACTIVE. Distinguishes "exited the domain" from
+                      # "parked awaiting injection" (factory recycling,
+                      # diagnostics). Cleared when a factory recycles the slot.
 
 EMPTY_SLOT = -1
 WALL_ID_BASE = -2     # box walls are partners -2..-7 (face index 0..5)
 MESH_PARTNER = -100   # mesh boundary i uses history partner id (-100 - i)
+
+OPEN_ALL = (True,) * 6    # domain = computational bounds, exit deletes
+WALLS_ALL = (False,) * 6  # all six faces are solid walls (V&V boxes etc.)
 
 
 @wp.func
@@ -747,7 +754,7 @@ def integrate(
                 if hi_open != 0 and p[ax] > box_hi[ax] + 2.0 * max_radius:
                     gone = True
         if gone:
-            flags[i] = fl | INACTIVE
+            flags[i] = fl | INACTIVE | REMOVED
             # park on a sparse line outside the +x/+y/+z corner
             s = 3.0 * max_radius
             x[i] = wp.vec3(box_hi[0] + 10.0 * max_radius + float(i) * s,
@@ -841,7 +848,7 @@ class DemSim:
                  mesh_vertices=None, mesh_faces=None, mesh_material=None,
                  meshes=None,
                  periodic=(False, False, False),
-                 open_faces=(False, False, False, False, False, False),
+                 open_faces=None,
                  bond_kn=0.0, bond_ks=None, bond_sigma_c=1e30,
                  bond_tau_c=1e30, bond_lambda=1.0, kb_slots=8,
                  global_damping=0.0,
@@ -968,13 +975,36 @@ class DemSim:
 
         self.time = 0.0      # accumulated physical time
         self.nsteps = 0      # steps taken
+        self._plugins = []   # FieldPlugin instances (core/plugins.py)
+        self._field_names = []
 
-        # outflow faces: order x-lo, x-hi, y-lo, y-hi, z-lo, z-hi
+        # outflow faces, order x-lo, x-hi, y-lo, y-hi, z-lo, z-hi.
+        # DEFAULT = all open (industry semantics: the domain is computational
+        # bounds, leaving it deletes the particle; EDEM-style). Containment
+        # must be explicit: walls via open_faces=WALLS_ALL or mesh geometry.
+        if open_faces is None:
+            open_faces = OPEN_ALL
         self.open_mask = 0
         for fi, op in enumerate(open_faces):
             if op:
                 self.open_mask |= (1 << fi)
         self._removed = wp.zeros(1, dtype=wp.int32, device=dev)
+
+    # -- plugins -----------------------------------------------------------
+    def attach_plugin(self, plugin):
+        """Attach a FieldPlugin. Calls plugin.register_fields(self)."""
+        from .core.plugins import FieldPlugin, add_field
+        if not isinstance(plugin, FieldPlugin):
+            raise TypeError(f"expected FieldPlugin, got {type(plugin).__name__}")
+        plugin._add_field = lambda name, **kw: add_field(self, name, **kw)
+        plugin.register_fields(self)
+        self._plugins.append(plugin)
+        return self
+
+    def add_field(self, name, dtype=float, dim=1, default=0.0):
+        """Allocate a per-particle field array (convenience wrapper)."""
+        from .core.plugins import add_field
+        return add_field(self, name, dtype=dtype, dim=dim, default=default)
 
     # -- state I/O ---------------------------------------------------------
     def set_state(self, x, v, w=None, flags=None):
@@ -1007,10 +1037,15 @@ class DemSim:
         sides' bond slot tables; returns the number of bonds created.
 
         Periodic domains use a minimum-image O(n^2) scan (fine for the
-        bonded-assembly sizes of this sprint; cell-list wrap is backlog)."""
+        bonded-assembly sizes of this sprint; cell-list wrap is backlog).
+
+        Parked (INACTIVE) particles are never auto-bonded: injector pools
+        park multiple sources outside the domain where positions may
+        coincide. Explicit `pairs` are honored as given."""
         x = self.x.numpy().astype(np.float64)
         r = self.radius.numpy().astype(np.float64)
         ids = self.b_ids.numpy()
+        act = (self.flags.numpy() & INACTIVE) == 0
         per = [bool(self.periodic[0]), bool(self.periodic[1]),
                bool(self.periodic[2])]
         if pairs is None:
@@ -1021,6 +1056,8 @@ class DemSim:
                 span = hi - lo
                 n_p = len(x)
                 for i in range(n_p):
+                    if not act[i]:
+                        continue
                     d = x[i + 1:] - x[i]
                     for ax in range(3):
                         if per[ax]:
@@ -1028,13 +1065,15 @@ class DemSim:
                     dist = np.linalg.norm(d, axis=1)
                     cut = (r[i] + r[i + 1:]) * (1.0 + gap_factor)
                     for j in np.where(dist < cut)[0]:
-                        pairs.append((i, i + 1 + int(j)))
+                        if act[i + 1 + int(j)]:
+                            pairs.append((i, i + 1 + int(j)))
             else:
                 cell = 2.0 * (1.0 + gap_factor) * float(r.max())
                 idx = np.floor(x / cell).astype(np.int64)
                 buckets = {}
                 for i, c in enumerate(map(tuple, idx)):
-                    buckets.setdefault(c, []).append(i)
+                    if act[i]:
+                        buckets.setdefault(c, []).append(i)
                 for c, members in buckets.items():
                     neigh = []
                     for dx in (-1, 0, 1):
@@ -1297,6 +1336,8 @@ class DemSim:
                               self.bond_lambda, self.periodic,
                               self.box_lo, self.box_hi, float(dt)],
                       device=self.device)
+        for p in self._plugins:
+            p.post_force(self, dt)
         wp.launch(integrate, dim=self.n,
                   inputs=[self.x, self.v, self.w, self.f, self.tq,
                           self.inv_mass, self.inv_inertia, self.flags,
@@ -1322,6 +1363,8 @@ class DemSim:
                               self.c_x, self.c_q, self.c_v, self.c_w,
                               self.x, self.v, self.w],
                       device=self.device)
+        for p in self._plugins:
+            p.post_integrate(self, dt)
         if self.n_mesh:
             self._advance_meshes(dt)
         self.time += float(dt)
@@ -1423,6 +1466,8 @@ class DemSim:
             b_mb=self.b_mb.numpy(),
             periodic=np.array([self.periodic[0], self.periodic[1],
                                self.periodic[2]], dtype=np.int32),
+            open_mask=np.int32(self.open_mask),
+            removed=np.int32(self.removed_count()),
             **{f"tab_{k}": self._tab[k].numpy() for k in _TAB_KEYS},
         )
 
@@ -1451,11 +1496,20 @@ class DemSim:
                 "faces": d["mesh_indices"].reshape(-1, 3),
                 "velocity": tuple(mm[0:3]), "omega": tuple(mm[3:6]),
                 "pivot": tuple(mm[6:9]), "material": int(d["mesh_mat"])})
+        if "open_mask" in d:
+            om = int(d["open_mask"])
+            open_faces = tuple(bool((om >> i) & 1) for i in range(6))
+        else:
+            open_faces = (False,) * 6   # pre-outflow checkpoints had walls
         sim = cls(n=int(d["n"]), radius=d["radius"], mass=d["mass"],
                   box_lo=tuple(d["box_lo"]), box_hi=tuple(d["box_hi"]),
                   model=model_name, gravity=tuple(d["gravity"]),
-                  periodic=per, meshes=mesh_specs,
+                  periodic=per, meshes=mesh_specs, open_faces=open_faces,
                   device=device, k_slots=int(d["k_slots"]), kb_slots=kb)
+        if "removed" in d:
+            sim._removed = wp.array(np.array([int(d["removed"])],
+                                             dtype=np.int32),
+                                    dtype=wp.int32, device=sim.device)
         dev = sim.device
         sim.wall_mat = int(d["wall_mat"])
         sim.time = float(d["time"])

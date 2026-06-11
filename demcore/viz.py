@@ -21,24 +21,29 @@ except ImportError:          # rendering unavailable; VTP writing still works
     pv = None
 
 
-def _write_vtp_numpy(path, x, speed=None):
+def _write_vtp_numpy(path, x, speed=None, radius=None):
     """Dependency-free ASCII VTP point-cloud writer (ParaView-compatible).
     Fallback so headless/cloud runs NEVER silently lose frames.
     Writes one Vert cell per point — bare points without cells do not render
     in ParaView's standard representations."""
     x = np.asarray(x, dtype=np.float32)
     n = len(x)
+    scalars = [(name, vals) for name, vals in
+               (("|v|", speed), ("radius", radius)) if vals is not None]
     with open(path, "w", encoding="ascii") as f:
         f.write('<?xml version="1.0"?>\n'
                 '<VTKFile type="PolyData" version="0.1" '
                 'byte_order="LittleEndian">\n<PolyData>\n'
                 f'<Piece NumberOfPoints="{n}" NumberOfVerts="{n}" '
                 'NumberOfLines="0" NumberOfStrips="0" NumberOfPolys="0">\n')
-        if speed is not None:
-            f.write('<PointData Scalars="|v|">\n'
-                    '<DataArray type="Float32" Name="|v|" format="ascii">\n')
-            f.write(" ".join(f"{s:.5g}" for s in speed))
-            f.write("\n</DataArray>\n</PointData>\n")
+        if scalars:
+            f.write(f'<PointData Scalars="{scalars[0][0]}">\n')
+            for name, vals in scalars:
+                f.write(f'<DataArray type="Float32" Name="{name}" '
+                        'format="ascii">\n')
+                f.write(" ".join(f"{s:.5g}" for s in vals))
+                f.write("\n</DataArray>\n")
+            f.write("</PointData>\n")
         f.write('<Points>\n<DataArray type="Float32" '
                 'NumberOfComponents="3" format="ascii">\n')
         for p in x:
@@ -53,15 +58,24 @@ def _write_vtp_numpy(path, x, speed=None):
 
 
 def dump_frame(path, x, radius, v=None):
+    """radius: scalar (monodisperse render scale) or per-particle array —
+    arrays are written as a 'radius' point scalar so ParaView can glyph
+    polydisperse particles at true size."""
     speed = (np.linalg.norm(np.asarray(v), axis=1).astype(np.float32)
              if v is not None else None)
+    r_arr = np.asarray(radius, dtype=np.float32).reshape(-1)
+    per_particle = r_arr.size == len(x) and len(x) > 0
+    r_max = float(r_arr.max()) if r_arr.size else 0.0
     if pv is None:
-        _write_vtp_numpy(path, x, speed)
+        _write_vtp_numpy(path, x, speed,
+                         radius=r_arr if per_particle else None)
         return
     cloud = pv.PolyData(np.asarray(x, dtype=np.float32))
     if speed is not None:
         cloud["|v|"] = speed
-    cloud.field_data["radius"] = [radius]
+    if per_particle:
+        cloud["radius"] = r_arr
+    cloud.field_data["radius"] = [r_max]
     cloud.save(path)
 
 

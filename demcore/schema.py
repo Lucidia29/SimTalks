@@ -12,9 +12,11 @@ Design goals (agent-native):
 Execution lives in demcore.runner (Scene -> DemSim -> frames + report).
 """
 
-from typing import List, Literal, Optional, Tuple, Union
+from typing import Annotated, List, Literal, Optional, Tuple, Union
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .psd import truncation_bounds
 
 Vec3 = Tuple[float, float, float]
 
@@ -50,8 +52,10 @@ class Domain(BaseModel):
     hi: Vec3 = Field(..., description="m")
     periodic: Tuple[bool, bool, bool] = (False, False, False)
     open_faces: Tuple[bool, bool, bool, bool, bool, bool] = Field(
-        (False,) * 6,
-        description="outflow faces, order: x-lo, x-hi, y-lo, y-hi, z-lo, z-hi")
+        (True,) * 6,
+        description="outflow faces (DEFAULT all open: leaving the domain "
+                    "deletes the particle, EDEM-style). Set false per face "
+                    "for solid walls; order: x-lo, x-hi, y-lo, y-hi, z-lo, z-hi")
     wall_material: str = Field(..., description="material name for box walls")
 
     @model_validator(mode="after")
@@ -76,55 +80,208 @@ class MeshBoundary(BaseModel):
     pivot: Vec3 = (0.0, 0.0, 0.0)
 
 
+class FixedSize(BaseModel):
+    """Monodisperse: every particle has the same radius."""
+    type: Literal["fixed"] = "fixed"
+    radius: float = Field(..., gt=0, description="m")
+
+
+class UniformSize(BaseModel):
+    """Uniform number-based size distribution on [r_min, r_max]."""
+    type: Literal["uniform"] = "uniform"
+    r_min: float = Field(..., gt=0, description="m")
+    r_max: float = Field(..., gt=0, description="m")
+
+    @model_validator(mode="after")
+    def _check_bounds(self):
+        if self.r_max <= self.r_min:
+            raise ValueError("uniform size: r_max must exceed r_min")
+        return self
+
+
+class NormalSize(BaseModel):
+    """Normal (Gaussian) number-based size distribution, truncated to
+    [r_min, r_max] by rejection sampling (defaults mean +- 3*std)."""
+    type: Literal["normal"] = "normal"
+    mean: float = Field(..., gt=0, description="m")
+    std: float = Field(..., gt=0, description="m")
+    r_min: Optional[float] = Field(None, gt=0,
+                                   description="m; default mean - 3*std")
+    r_max: Optional[float] = Field(None, gt=0,
+                                   description="m; default mean + 3*std")
+
+    @model_validator(mode="after")
+    def _check_bounds(self):
+        lo, hi = truncation_bounds(self)
+        if lo <= 0:
+            raise ValueError("normal size: mean - 3*std <= 0 — radii could be"
+                             " non-physical; give an explicit r_min > 0")
+        if hi <= lo:
+            raise ValueError("normal size: r_max must exceed r_min")
+        return self
+
+
+class LognormalSize(BaseModel):
+    """Lognormal number-based size distribution: ln r ~ N(ln median,
+    ln sigma_g), truncated to [r_min, r_max] (defaults median/sigma_g^3 ..
+    median*sigma_g^3). The usual powder PSD."""
+    type: Literal["lognormal"] = "lognormal"
+    median: float = Field(..., gt=0, description="m; number-median radius")
+    sigma_g: float = Field(..., gt=1,
+                           description="geometric standard deviation (>1)")
+    r_min: Optional[float] = Field(None, gt=0,
+                                   description="m; default median/sigma_g^3")
+    r_max: Optional[float] = Field(None, gt=0,
+                                   description="m; default median*sigma_g^3")
+
+    @model_validator(mode="after")
+    def _check_bounds(self):
+        lo, hi = truncation_bounds(self)
+        if hi <= lo:
+            raise ValueError("lognormal size: r_max must exceed r_min")
+        return self
+
+
+SizeDistribution = Annotated[
+    Union[FixedSize, UniformSize, NormalSize, LognormalSize],
+    Field(discriminator="type")]
+
+
 class ExplicitParticles(BaseModel):
     """Explicit positions (small scenes / tests)."""
+    # exactly-one-of radius/radii, machine-visible in the exported JSON
+    # Schema (the model_validator below stays authoritative)
+    model_config = ConfigDict(json_schema_extra={"oneOf": [
+        {"properties": {"radius": {"type": "number"}}, "required": ["radius"]},
+        {"properties": {"radii": {"type": "array"}}, "required": ["radii"]},
+    ]})
     kind: Literal["explicit"] = "explicit"
     material: str
-    radius: float = Field(..., gt=0, description="m")
+    radius: Optional[float] = Field(None, gt=0,
+                                    description="m; same radius for all")
+    radii: Optional[List[float]] = Field(
+        None, description="m; per-particle radii (alternative to radius)")
     positions: List[Vec3]
     velocities: Optional[List[Vec3]] = None
 
     @model_validator(mode="after")
-    def _check_velocity_count(self):
+    def _check_arrays(self):
+        if (self.radius is None) == (self.radii is None):
+            raise ValueError("explicit particles need exactly one of "
+                             "radius / radii")
+        if self.radii is not None:
+            if len(self.radii) != len(self.positions):
+                raise ValueError("explicit radii length must equal positions length")
+            if any(r <= 0 for r in self.radii):
+                raise ValueError("explicit radii must all be positive")
         if self.velocities is not None and len(self.velocities) != len(self.positions):
             raise ValueError("explicit velocities length must equal positions length")
         return self
 
 
 class PackedBed(BaseModel):
-    """Volume packing by radius growth to jamming (see generate.pack_box)."""
+    """Volume packing by radius growth (see generate.pack_box / pack_poly).
+
+    Without `size`: monodisperse, the radius is an OUTPUT of jamming at
+    target_phi (default 0.64, applied by the runner). With `size`: radii are
+    sampled from the distribution and honored exactly (scale growth to s=1);
+    phi then follows from count and sampled radii, so target_phi must not be
+    set — packing fails loudly if the demanded solid fraction is not
+    reachable."""
+    # target_phi/size mutual exclusion, machine-visible in the JSON Schema
+    model_config = ConfigDict(json_schema_extra={"not": {"allOf": [
+        {"properties": {"target_phi": {"type": "number"}},
+         "required": ["target_phi"]},
+        {"properties": {"size": {"type": "object"}}, "required": ["size"]},
+    ]}})
     kind: Literal["packed_bed"] = "packed_bed"
     material: str
     count: int = Field(..., gt=0)
     region_lo: Vec3
     region_hi: Vec3
-    target_phi: float = Field(0.64, gt=0.3, lt=0.74)
+    target_phi: Optional[float] = Field(None, gt=0.3, lt=0.74,
+                                        description="monodisperse only; "
+                                                    "default 0.64")
+    size: Optional[SizeDistribution] = None
     seed: int = 0
 
     @model_validator(mode="after")
     def _check_region(self):
         if not all(h > l for l, h in zip(self.region_lo, self.region_hi)):
             raise ValueError("packed_bed region_hi must exceed region_lo on every axis")
+        # value-based, not model_fields_set: model_dump() round-trips must
+        # stay valid (dump emits every field, including defaults)
+        if self.size is not None and self.target_phi is not None:
+            raise ValueError("packed_bed: target_phi cannot be combined with "
+                             "size (phi follows from count and sampled radii)")
         return self
 
 
 class PourInjector(BaseModel):
-    """Disk-source injector (generate.DiskInjector); overlap-free birth."""
+    """Disk-source factory (generate.DiskInjector); overlap-free birth.
+    Particle sizes: either a single `radius` or a `size` distribution
+    (sampled per particle at build time, reproducible via seed).
+    Generation: exactly one of `rate` (particles/s) or `mass_rate` (kg/s);
+    the factory is open on [start_time, end_time]. With `recycle`, this
+    source's own particles deleted through open domain faces are re-emitted
+    — `count` then bounds CONCURRENT particles from this source, not total
+    throughput (steady-state conveying)."""
+    # exactly-one-of constraints, machine-visible in the JSON Schema
+    model_config = ConfigDict(json_schema_extra={"allOf": [
+        {"oneOf": [
+            {"properties": {"radius": {"type": "number"}},
+             "required": ["radius"]},
+            {"properties": {"size": {"type": "object"}},
+             "required": ["size"]},
+        ]},
+        {"oneOf": [
+            {"properties": {"rate": {"type": "number"}},
+             "required": ["rate"]},
+            {"properties": {"mass_rate": {"type": "number"}},
+             "required": ["mass_rate"]},
+        ]},
+    ]})
     kind: Literal["injector"] = "injector"
     material: str
-    radius: float = Field(..., gt=0, description="particle radius m")
-    count: int = Field(..., gt=0, description="total particles to inject")
+    radius: Optional[float] = Field(None, gt=0,
+                                    description="particle radius m "
+                                                "(alternative to size)")
+    size: Optional[SizeDistribution] = None
+    count: int = Field(..., gt=0,
+                       description="pool size: total particles to inject, "
+                                   "or max concurrent when recycle=true")
     center: Vec3
     disk_radius: float = Field(..., gt=0, description="m")
     direction: Vec3 = (0.0, -1.0, 0.0)
     speed: float = Field(1.0, gt=0, description="m/s")
-    rate: float = Field(..., gt=0, description="particles/s")
+    rate: Optional[float] = Field(None, gt=0,
+                                  description="particles/s "
+                                              "(alternative to mass_rate)")
+    mass_rate: Optional[float] = Field(None, gt=0,
+                                       description="kg/s (alternative to "
+                                                   "rate)")
+    start_time: float = Field(0.0, ge=0, description="s; factory opens")
+    end_time: Optional[float] = Field(None, gt=0,
+                                      description="s; factory closes "
+                                                  "(default: never)")
+    recycle: bool = Field(False,
+                          description="re-emit own particles deleted "
+                                      "through open faces")
     seed: int = 0
 
     @model_validator(mode="after")
-    def _check_disk_capacity(self):
-        if self.disk_radius < 2.5 * self.radius:
-            raise ValueError("injector disk_radius must be at least 2.5 * radius")
+    def _check_injector(self):
+        if (self.radius is None) == (self.size is None):
+            raise ValueError("injector needs exactly one of radius / size")
+        if (self.rate is None) == (self.mass_rate is None):
+            raise ValueError("injector needs exactly one of rate / mass_rate")
+        if self.end_time is not None and self.end_time <= self.start_time:
+            raise ValueError("injector end_time must exceed start_time")
+        r_hi = (self.radius if self.radius is not None
+                else truncation_bounds(self.size)[1])
+        if self.disk_radius < 2.5 * r_hi:
+            raise ValueError("injector disk_radius must be at least 2.5 * "
+                             "the largest particle radius")
         return self
 
 
@@ -194,6 +351,21 @@ class Scene(BaseModel):
                 inside_hi = all(v <= hi for v, hi in zip(p.region_hi, self.domain.hi))
                 if not (inside_lo and inside_hi):
                     raise ValueError("packed_bed region must lie within domain")
+            elif p.kind == "injector":
+                # conservative ball bound: every spawn point lies within
+                # disk_radius of center, plus one particle radius. A disk
+                # outside an open face would spawn-then-instantly-delete
+                r_hi = (p.radius if p.radius is not None
+                        else truncation_bounds(p.size)[1])
+                reach = p.disk_radius + r_hi
+                inside = all(c - reach >= lo and c + reach <= hi
+                             for c, lo, hi in zip(p.center, self.domain.lo,
+                                                  self.domain.hi))
+                if not inside:
+                    raise ValueError(
+                        "injector disk (center +- disk_radius + max particle "
+                        "radius) must lie inside the domain — spawning at or "
+                        "beyond an open face deletes particles at birth")
         return self
 
 

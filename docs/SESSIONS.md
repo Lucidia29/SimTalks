@@ -51,9 +51,13 @@ per-particle/per-cell 场注册表 + step() 的 post-force 钩子(注册额外 k
 
 **进行中**
 - [A] 螺旋案例可视化补跑(云上,~42min);FieldPlugin 设计
+- [B] P1 两硬核全绿(冲刺二 B 流目标达成):①粒径分布(psd.py 四分布+pack_poly+全接线,
+  已被 A 合入 e1a6cd4);②Factory 持续生成(feat/particle be1b6fb:mass_rate/[start,end]
+  调度窗/own-source 出域回收 REMOVED 位,解锁 F 流稳态输送案例),待 A 合并。
+  门禁 142/142;两轮对抗 multi-agent review 17 项确认全修;下一步 P2 液桥力
 - [F→Rui] 等下一个工程案例;EDEM/ZWDEM 同卡对标数字由 Rui 在本地机器出
 
-**待启动**:B/C/D/E 各流第一阶段(开工提示词见 tasks/SESSION_*.md)
+**待启动**:C/D/E 各流第一阶段(开工提示词见 tasks/SESSION_*.md)
 
 ## 冲刺二(6/11–6/22,Fable 5 窗口期)——硬核前置原则
 

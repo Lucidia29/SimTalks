@@ -4,7 +4,7 @@
     {"name": "beads", "density": 2500, "kn": 1e4, "cn": 0.43,
      "ct": 0.43, "friction": 0.4, "rolling_friction": 0.1}
   ],
-  "domain": {"lo": [0, 0, 0], "hi": [0.12, 0.3, 0.12], "wall_material": "beads"},
+  "domain": {"lo": [0, 0, 0], "hi": [0.12, 0.3, 0.12], "wall_material": "beads", "open_faces": [false, false, false, false, false, false]},
   "particles": [
     {"kind": "packed_bed", "material": "beads", "count": 2000,
      "region_lo": [0.01, 0.05, 0.01], "region_hi": [0.11, 0.15, 0.11],

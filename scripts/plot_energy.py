@@ -59,7 +59,7 @@ def build_sim(args):
     dt = args.dt if args.dt is not None else args.dt_scale * math.sqrt(mass / args.kn)
 
     x, box = make_initial_lattice(args.n, args.radius, args.seed)
-    sim = DemSim(
+    sim = DemSim(open_faces=(False,) * 6, 
         n=args.n,
         radius=args.radius,
         mass=mass,

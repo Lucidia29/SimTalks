@@ -3,7 +3,7 @@
   "materials": [
     {"name": "rock", "density": 2500, "kn": 1e4, "cn": 0.5, "friction": 0.5}
   ],
-  "domain": {"lo": [0, 0, 0], "hi": [0.6, 0.6, 0.6], "wall_material": "rock"},
+  "domain": {"lo": [0, 0, 0], "hi": [0.6, 0.6, 0.6], "wall_material": "rock", "open_faces": [false, false, false, false, false, false]},
   "particles": [
     {"kind": "explicit", "material": "rock", "radius": 0.005,
      "positions": [[0.20, 0.30, 0.30], [0.21, 0.30, 0.30], [0.22, 0.30, 0.30],
