@@ -8,7 +8,7 @@
 
 | Layer | GREEN | RED | YELLOW | GRAY | NOT_IMPLEMENTED | Pass Rate |
 | --- | --- | --- | --- | --- | --- | --- |
-| physics | 25 | 0 | 0 | 1 | 6 | 78.1% |
+| physics | 25 | 0 | 0 | 11 | 6 | 59.5% |
 | agent | 6 | 0 | 0 | 0 | 0 | 100.0% |
 | mcp | 4 | 0 | 0 | 0 | 0 | 100.0% |
 | integration | 4 | 0 | 0 | 0 | 0 | 100.0% |
@@ -44,12 +44,22 @@
 | T0-8 | T0 | Momentum and angular momentum conservation | Conservation laws (internal forces only) | GREEN | Linear momentum drift < 1e-5; angular momentum drift < 2e-3 of scale |
 | T0-9 | T0 | Bonded cantilever deflection (BPM) | Potyondy & Cundall 2004; Euler-Bernoulli beam theory | GREEN | Discrete-exact error < 2%; continuum EB error < 15% (N=10 discretization) |
 | T1-1 | T1 | Repose angle (glass beads) | Zhou, Xu, Yu & Zulli, Powder Tech. 125 (2002) | GREEN (validated externally (see notes)) | Angle within +/-3 deg of experimental; R2 >= 0.986 |
+| T1-10 | T1 | Rolling clump on inclined plane (analytical angular velocity) | Salomon et al., Data in Brief 53 (2024); Zenodo 10.5281/zenodo.10411062 | GRAY (not tested) | Angular velocity error < 5% vs analytical solution |
+| T1-11 | T1 | Inclined plate bulk sliding angle | EDEM Inclined Plate Calibration Kit (Altair); Coetzee, Powder Tech. 310 (2017) | GRAY (not tested) | Bulk sliding angle within +/-3 deg of calibrated value; residual heap shape qualitatively correct |
+| T1-12 | T1 | Particle segregation in rotating drum (size ratio) | Cantelaube & Bideau, Europhys. Lett. 30 (1995); Dury & Ristow, J. Phys. I France 7 (1997) | GRAY (not tested) | Radial segregation index > 0.7 at steady state; small particles concentrated in core region |
 | T1-2 | T1 | Beverloo hopper discharge | Beverloo et al., Chem. Eng. Sci. 15 (1961); Nedderman (1992) | GREEN (validated externally (see notes)) | C = 0.58-0.65; rate within +/-10%; level-independence < 3% |
 | T1-3 | T1 | Rotating drum flow regimes | Mellmann, Powder Tech. 118 (2001); GDR MiDi, EPJE 14 (2004) | NOT_IMPLEMENTED | Flow regime classification correct; rolling dynamic repose angle +/-3 deg |
 | T1-4 | T1 | Random close packing (monodisperse) | Scott & Kilgour, J. Phys. D 2 (1969); RCP ~ 0.634 | GREEN | phi in [0.62, 0.66] |
 | T1-5 | T1 | Granular column collapse | Lube et al., J. Fluid Mech. 508 (2004); Lajeunesse et al., PoF 17 (2005) | GRAY (not tested) | Scaling exponent and coefficient within literature band |
 | T1-6 | T1 | Silo wall pressure (Janssen) | Janssen, Z. Ver. Dtsch. Ing. 39 (1895) | NOT_IMPLEMENTED | Saturation pressure +/-10% |
 | T1-8 | T1 | Single-sphere sedimentation (drag law) | Stokes analytical; Schiller & Naumann correlation | NOT_IMPLEMENTED | Terminal velocity error < 2% |
+| T1-9 | T1 | FCC packing triaxial compression (analytical stress ratio) | Salomon et al., Data in Brief 53 (2024); Zenodo 10.5281/zenodo.10411062 | GRAY (not tested) | sigma_zz/sigma_xx within 10% of analytical (=6 for FCC); coordination number Z = 12 |
+| T2-1 | T2 | Weak scaling throughput (particle-per-second vs N) | Self-consistency (performance scaling law) | GRAY (not tested) | pps within 20% of recorded baseline at each N; no regression > 20% |
+| T2-2 | T2 | Contact detection scaling vs density | Self-consistency (algorithmic complexity) | GRAY (not tested) | Contact search < 40% of total step time at packing fraction 0.5; scales sub-quadratically with N |
+| T3-CHUTE | T3 | Transfer chute (belt-to-belt) | EDEM/Rocky transfer chute tutorial; Roberts, Bulk Solids Handling 23 (2003) | GRAY (not tested) | Stream lands within target zone; no spillage; steady-state mass flow rate converged within 5% |
+| T3-DRUM | T3 | Rotating drum flow regime classification (industrial scale) | Mellmann, Powder Tech. 118 (2001); EDEM Rotating Drum Calibration Kit | GRAY (not tested) | Correct regime classification at 3+ rotation speeds; dynamic angle of repose within +/-3 deg |
+| T3-HOPPER-FLOW | T3 | Hopper flow pattern classification (funnel vs mass flow) | Jenike, Gravity Flow of Bulk Solids (1961); LIGGGHTS-PFM hopper examples | GRAY (not tested) | Correct flow regime classification; no arching for design conditions; velocity profile shape matches regime |
+| T3-SCREEN | T3 | Vibrating screen separation efficiency | Rocky DEM Vibrating Screen tutorial (Ansys 2025 R2); Cleary et al., Minerals Eng. 22 (2009) | GRAY (not tested) | Screening efficiency within +/-10% of reference; underflow d50 < mesh aperture; overflow contains < 5% undersize |
 | T3-SCREW | T3 | Screw conveyor (industrial benchmark) | EDEM benchmark case (public geometry + parameters) | GREEN (validated externally (see notes)) | Finite; steady-state throughput converged; 303M pps baseline |
 
 ### agent
