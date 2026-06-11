@@ -12,6 +12,8 @@ Design goals (agent-native):
 Execution lives in demcore.runner (Scene -> DemSim -> frames + report).
 """
 
+import math
+
 from typing import Annotated, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -298,6 +300,14 @@ class Bonds(BaseModel):
     gap_factor: float = Field(0.05, ge=0, description="bond if gap < f*(ri+rj)")
 
 
+class LiquidBridge(BaseModel):
+    """Global pendular liquid bridge wetting every particle-particle pair."""
+    surface_tension: float = Field(..., gt=0, description="液体表面张力 N/m")
+    volume: float = Field(..., gt=0, description="每个液桥体积 m^3")
+    contact_angle: float = Field(
+        0.0, ge=0, lt=math.pi / 2, description="接触角 rad")
+
+
 class Output(BaseModel):
     directory: str = "out"
     frame_interval: float = Field(0.0, ge=0, description="s; 0 = no frames")
@@ -323,6 +333,7 @@ class Scene(BaseModel):
     mesh_boundaries: List[MeshBoundary] = []
     particles: List[ParticleSource]
     bonds: Optional[Bonds] = None
+    liquid_bridge: Optional[LiquidBridge] = None
     solver: Solver
     output: Output = Output()
 

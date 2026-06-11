@@ -150,6 +150,8 @@ def build(scene: Scene):
                 "is BACKLOG)")
 
     bonds = scene.bonds
+    liquid_bridge = (scene.liquid_bridge.model_dump()
+                     if scene.liquid_bridge else None)
     sim = DemSim(
         n=n, radius=r, mass=m,
         box_lo=scene.domain.lo, box_hi=scene.domain.hi,
@@ -166,6 +168,7 @@ def build(scene: Scene):
         bond_tau_c=bonds.tau_c if bonds else 1e30,
         bond_lambda=bonds.radius_factor if bonds else 1.0,
         global_damping=scene.solver.global_damping,
+        liquid_bridge=liquid_bridge,
         gravity=scene.solver.gravity,
         device=scene.solver.device,
     )
