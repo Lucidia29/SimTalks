@@ -36,7 +36,7 @@
 | B | P1 粒径分布完成(1622a39,门禁 126/126,对抗 review 7 项已修,待 A 合并);下一步 P1 Factory 持续生成 | feat/particle | 06-10 |
 | C | 未启动(tasks/SESSION_C_thermal_cfd.md) | - | 06-11 |
 | D | 未启动(tasks/SESSION_D_fem_dem.md) | - | 06-11 |
-| E | 未启动(tasks/SESSION_E_differentiable.md) | - | 06-11 |
+| E | PoC-1 绿(tape/FD/解析三方一致;LSD 事件跳变致梯度符号反的病理已量化,平滑斜坡修复已验证;天敌清单+B/C/D 守则草案见 demcore-E:docs/diff_feasibility.md);下一步 PoC-2 μ_r 标定环 | feat/diff(tag diff-base-20260610) | 06-10 |
 | F | 螺旋案例完成(303M pps,41min/10s,稳态 1.82kg/s);等下一案例(tasks/SESSION_F_cases.md) | main | 06-11 |
 
 ## 共享约定(全流强制)
