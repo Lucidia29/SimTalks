@@ -232,12 +232,14 @@
 
     {"id": "T1-10", "layer": "physics", "tier": "T1",
      "title": "Rolling clump on inclined plane (analytical angular velocity)",
-     "description": "Multi-sphere clump rolling down incline under gravity; verify angular velocity evolution against closed-form torque-balance solution.",
+     "description": "Two-sphere dumbbell (AR=1.5) on 45-deg incline with tilted gravity. Verifies rolling and sliding regime angular velocities against closed-form torque-balance solution, plus regime transition invariance.",
      "reference": "Salomon et al., Data in Brief 53 (2024); Zenodo 10.5281/zenodo.10411062",
-     "pass_criteria": "Angular velocity error < 5% vs analytical solution",
-     "tests": [],
-     "status": "planned",
-     "notes": "Uses clump + mesh incline; analytical solution from torque balance. demcore has both features."},
+     "pass_criteria": "Angular velocity error < 5% vs analytical solution; regime transition spread < 2%",
+     "tests": [
+       "tests/test_t1_rolling_clump.py::TestRollingClump"
+     ],
+     "status": "green",
+     "notes": "Self-consistent verification: uses demcore mass/inertia (no overlap correction) with matching analytical formulas. Three tests: rolling (phi=60), sliding (phi=10), transition invariance (phi=30/60/80)."},
 
     {"id": "T1-11", "layer": "physics", "tier": "T1",
      "title": "Inclined plate bulk sliding angle",

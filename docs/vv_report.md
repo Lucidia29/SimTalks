@@ -8,7 +8,7 @@
 
 | Layer | GREEN | RED | YELLOW | GRAY | NOT_IMPLEMENTED | Pass Rate |
 | --- | --- | --- | --- | --- | --- | --- |
-| physics | 25 | 0 | 0 | 11 | 6 | 59.5% |
+| physics | 26 | 0 | 0 | 10 | 6 | 61.9% |
 | agent | 6 | 0 | 0 | 0 | 0 | 100.0% |
 | mcp | 4 | 0 | 0 | 0 | 0 | 100.0% |
 | integration | 4 | 0 | 0 | 0 | 0 | 100.0% |
@@ -44,7 +44,7 @@
 | T0-8 | T0 | Momentum and angular momentum conservation | Conservation laws (internal forces only) | GREEN | Linear momentum drift < 1e-5; angular momentum drift < 2e-3 of scale |
 | T0-9 | T0 | Bonded cantilever deflection (BPM) | Potyondy & Cundall 2004; Euler-Bernoulli beam theory | GREEN | Discrete-exact error < 2%; continuum EB error < 15% (N=10 discretization) |
 | T1-1 | T1 | Repose angle (glass beads) | Zhou, Xu, Yu & Zulli, Powder Tech. 125 (2002) | GREEN (validated externally (see notes)) | Angle within +/-3 deg of experimental; R2 >= 0.986 |
-| T1-10 | T1 | Rolling clump on inclined plane (analytical angular velocity) | Salomon et al., Data in Brief 53 (2024); Zenodo 10.5281/zenodo.10411062 | GRAY (not tested) | Angular velocity error < 5% vs analytical solution |
+| T1-10 | T1 | Rolling clump on inclined plane (analytical angular velocity) | Salomon et al., Data in Brief 53 (2024); Zenodo 10.5281/zenodo.10411062 | GREEN | Angular velocity error < 5% vs analytical solution; regime transition spread < 2% |
 | T1-11 | T1 | Inclined plate bulk sliding angle | EDEM Inclined Plate Calibration Kit (Altair); Coetzee, Powder Tech. 310 (2017) | GRAY (not tested) | Bulk sliding angle within +/-3 deg of calibrated value; residual heap shape qualitatively correct |
 | T1-12 | T1 | Particle segregation in rotating drum (size ratio) | Cantelaube & Bideau, Europhys. Lett. 30 (1995); Dury & Ristow, J. Phys. I France 7 (1997) | GRAY (not tested) | Radial segregation index > 0.7 at steady state; small particles concentrated in core region |
 | T1-2 | T1 | Beverloo hopper discharge | Beverloo et al., Chem. Eng. Sci. 15 (1961); Nedderman (1992) | GREEN (validated externally (see notes)) | C = 0.58-0.65; rate within +/-10%; level-independence < 3% |
