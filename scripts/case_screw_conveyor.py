@@ -130,7 +130,12 @@ def main():
                     help="EDEM used fixed 4e-6 s")
     ap.add_argument("--mesh-every", type=int, default=5,
                     help="screw BVH refit cadence (steps)")
-    ap.add_argument("--frame-interval", type=float, default=0.5)
+    ap.add_argument("--frame-interval", type=float, default=0.5,
+                    help="VTP dump interval (sim s)")
+    ap.add_argument("--metrics-interval", type=float, default=0.05,
+                    help="progress/metrics interval (sim s)")
+    ap.add_argument("--grid-domain", action="store_true", default=True,
+                    help="size hash grid to domain/cell (profile win)")
     ap.add_argument("--smoke", type=int, default=0,
                     help="run only N steps (sanity mode)")
     args = ap.parse_args()
@@ -148,10 +153,20 @@ def main():
           f"n={len(case['position'])}")
     sim, mass = build(case, device=args.device)
     sim.mesh_advance_every = max(1, args.mesh_every)
+    if args.grid_domain:
+        import warp as wp
+        cell = 2.0 * float(sim.max_radius)
+        lo = np.array(case["domain_lo"]); hi = np.array(case["domain_hi"])
+        dims = [int(min(256, max(8, math.ceil((hi[a] - lo[a]) / cell))))
+                for a in range(3)]
+        sim.grid = wp.HashGrid(dims[0], dims[1], dims[2], device=sim.device)
+        print("hash grid dims:", dims)
     dt = args.dt
     steps = args.smoke if args.smoke else int(round(args.duration / dt))
     frame_every = (int(round(args.frame_interval / dt))
                    if args.frame_interval > 0 else 0)
+    metrics_every = (int(round(args.metrics_interval / dt))
+                     if args.metrics_interval > 0 else 0)
 
     # conveying metric: axial progress along the screw axis
     axis = -case["meshes"][1]["omega"]
@@ -165,16 +180,18 @@ def main():
     metrics = []
     t0 = wall.perf_counter()
     t_last = t0
+    last_metric_step = 0
     for s_i in range(steps):
         sim.step(dt)
-        if frame_every and (s_i + 1) % frame_every == 0:
+        if metrics_every and (s_i + 1) % metrics_every == 0:
             xs, vs = sim.get_state()
             fin = bool(np.isfinite(xs).all())
             conveyed = int((xs @ axis.astype(np.float32) > s_mid).sum())
             speed = np.linalg.norm(vs, axis=1)
             now = wall.perf_counter()
-            rate = frame_every * sim.n / (now - t_last)
+            rate = (s_i + 1 - last_metric_step) * sim.n / (now - t_last)
             t_last = now
+            last_metric_step = s_i + 1
             metrics.append({"t": round(sim.time, 4), "conveyed": conveyed,
                             "max_v": float(speed.max()),
                             "mean_v": float(speed.mean()),
@@ -185,8 +202,10 @@ def main():
             if not fin:
                 print("NON-FINITE STATE — aborting")
                 break
+        if frame_every and (s_i + 1) % frame_every == 0:
             try:
                 from demcore.viz import dump_frame
+                xs, vs = sim.get_state()
                 dump_frame(os.path.join(
                     OUT, f"screw_{(s_i+1)//frame_every:04d}.vtp"),
                     xs, case["particle_radius"], vs)
