@@ -25,3 +25,9 @@
 - rerun.io / Web 遥测流可视化
 - MCP server 流式状态推送
 - 文档站 & 教程
+
+## 基础设施 / 工具链（非物理特性）
+- **长期：寻 CUDA dev 环境**（D 流提，2026-06-11）。本机无 CUDA，GPU 回归每次只能
+  等 A 跑云实例（AutoDL），D 流 GPU bug 闭环慢（如 025f63f 那次跨设备 segfault：CPU
+  本地不复现，只有云上才暴露，来回一轮 30-60 分钟 + 排队）。本地有 GPU 能即时验耦合/
+  kernel 的设备路径，把"写→验"从小时级压到分钟级。参 memory: GPU segfault≈设备不匹配。
