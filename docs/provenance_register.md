@@ -39,6 +39,10 @@
 | 14 | 全局粘性阻尼（准静态松弛） | demcore/sim.py `integrate` | PUBLIC | DEM 通行做法；仅用于静力松弛，动力学验证算例不启用 | 06-10 |
 | 16 | 粒径分布采样（均匀/截断正态/对数正态；解析窗口质量预核验 + 拒绝采样截断，数量基） | demcore/psd.py | PUBLIC | 标准统计学；对数正态 PSD 为粉体教科书做法（Allen, Particle Size Measurement）；拒绝采样而非 clip，避免边界质量堆积（需求语义来自 feature_inventory 经验点13，L1 知识级） | 06-10 |
 | 17 | 多分散指定半径填充（比例尺度生长 s·r_i → s=1，jamming 时响亮失败） | demcore/generate.py `pack_poly` | PUBLIC | Lubachevsky & Stillinger 1990 生长法天然支持任意尺寸混合；He, Ekere & Cai 1999；与 #10 同族，绝对半径语义为本实现独立设计 | 06-10 |
+| 18 | 最大坐标系多刚体动力学：约束方程（spherical/dot-1/dot-2 基元组装 revolute/prismatic）、加速度级 Lagrange 乘子、角度驱动约束 | demcore/mbd/ | PUBLIC | Nikravesh《Computer-Aided Analysis of Mechanical Systems》1988（ch.6-7 基元约束及其 γ 二阶导）；Haug《Computer Aided Kinematics and Dynamics of Mechanical Systems Vol.1》1989（驱动约束）；公式按教科书独立重推导 | 06-11 |
+| 19 | Baumgarte 约束稳定化（加速度级 2αΦ̇+β²Φ 反馈） | demcore/mbd/kernels.py `mbd_assemble` | PUBLIC | Baumgarte, Comput. Methods Appl. Mech. Eng. 1 (1972) | 06-11 |
+| 20 | Schur 补约束求解（M 块对角 → S=JM⁻¹Jᵀ 稠密 LU 部分主元 + 对角正则处理一致冗余约束） | demcore/mbd/kernels.py `mbd_schur/mbd_solve` | PUBLIC | 标准数值线性代数（Golub & Van Loan）；MBD 中为通行做法（Nikravesh 1988） | 06-11 |
+| 21 | MBD 解析参考解（大摆角椭圆积分周期 AGM 求 K、曲柄滑块闭式运动学、复摆双摆广义坐标方程+RK4） | scripts/mbd_ref.py | PUBLIC | 经典力学教科书（Goldstein; Meirovitch）；AGM 求 K 见 Abramowitz & Stegun §17.6 | 06-11 |
 
 - **PBC v1 限制**（T0-15）：仅位置回卷；**跨周期面的接触对不生效**（hash-grid 不跨界搜索，
   需 ghost 颗粒机制，已入 BACKLOG）。当前适用：稀疏流/单颗粒回卷场景；不适用：跨界密集接触。
