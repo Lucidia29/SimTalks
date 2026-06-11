@@ -1,5 +1,7 @@
 # 平台架构(多物理 · 耦合 · AgentFactory 基座)
 
+![平台架构](architecture.svg)
+
 > 状态:2026-06-11 与 Rui 确认的目标架构。当前代码是其 particles 子集的扁平形态;
 > 迁移计划见文末。北极星见 docs/SESSIONS.md(AgentFactory 愿景)。
 
