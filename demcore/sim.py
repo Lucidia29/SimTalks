@@ -575,6 +575,27 @@ def bond_forces(
 
 
 @wp.kernel
+def advance_mesh_points(
+    base: wp.array(dtype=wp.vec3),
+    out: wp.array(dtype=wp.vec3),
+    axis: wp.vec3,
+    pivot0: wp.vec3,
+    theta: float,
+    disp: wp.vec3,
+):
+    """Closed-form rigid motion from BASE vertices (no incremental drift):
+    p(t) = pivot0 + v*t + R(theta, axis) (p0 - pivot0), with disp = v*t.
+    Runs on device — no host round-trip per advance."""
+    i = wp.tid()
+    rel = base[i] - pivot0
+    c = wp.cos(theta)
+    s = wp.sin(theta)
+    rot = (rel * c + wp.cross(axis, rel) * s
+           + axis * wp.dot(axis, rel) * (1.0 - c))
+    out[i] = pivot0 + disp + rot
+
+
+@wp.kernel
 def integrate(
     x: wp.array(dtype=wp.vec3),
     v: wp.array(dtype=wp.vec3),
@@ -774,7 +795,9 @@ class DemSim:
                 np.array(ms.get("pivot", (0.0, 0.0, 0.0)), dtype=np.float64)])
         self.n_mesh = len(self.meshes)
         self.mesh_advance_every = 1   # refit cadence for moving meshes
-        self._mesh_pending = 0
+        self._mesh_pending = 0.0
+        self._mesh_base = [None] * self.n_mesh   # base points (lazy snapshot)
+        self._mesh_t = [0.0] * self.n_mesh       # motion clock, float64
         self._sync_mesh_arrays()
 
         self.box_lo = wp.vec3(*box_lo)
@@ -954,44 +977,60 @@ class DemSim:
                         omega=(0.0, 0.0, 0.0), pivot=(0.0, 0.0, 0.0),
                         index=0):
         """Prescribe rigid-body motion of mesh boundary `index` (translation
-        velocity + rotation omega about pivot). Applied during step()."""
+        velocity + rotation omega about pivot). Applied during step().
+        Restarts that mesh's motion clock from its CURRENT vertex positions."""
         self._mesh_motion[index] = [
             np.array(velocity, dtype=np.float64),
             np.array(omega, dtype=np.float64),
             np.array(pivot, dtype=np.float64)]
+        self._mesh_base[index] = None   # re-snapshot base on next advance
+        self._mesh_t[index] = 0.0
         self._sync_mesh_arrays()
 
     def _advance_meshes(self, dt):
         """Move mesh points by their rigid motions and refit BVHs.
-        Honors mesh_advance_every (accumulates dt between refits)."""
+
+        Device-side closed form from BASE vertices with a float64 host clock:
+        zero per-step host transfer and zero incremental drift. Honors
+        mesh_advance_every (accumulates dt between refits)."""
         self._mesh_pending += dt
         self.nsteps_mesh = getattr(self, "nsteps_mesh", 0) + 1
         if self.nsteps_mesh % self.mesh_advance_every != 0:
             return
         h = self._mesh_pending
         self._mesh_pending = 0.0
-        moved = False
+        moved_pivot = False
         for i, msh in enumerate(self.meshes):
-            vel, om, piv = self._mesh_motion[i]
+            vel, om, piv0 = self._mesh_motion[i]
             if not (vel.any() or om.any()):
                 continue
-            p = msh.points.numpy()
-            if om.any():
-                theta = np.linalg.norm(om) * h
-                axis = om / np.linalg.norm(om)
-                rel = p - piv
-                c, s = math.cos(theta), math.sin(theta)
-                p = piv + (rel * c + np.cross(axis, rel) * s
-                           + np.outer(rel @ axis, axis) * (1 - c))
-            p = p + vel * h
-            msh.points = wp.array(p.astype(np.float32), dtype=wp.vec3,
-                                  device=self.device)
+            if self._mesh_base[i] is None:
+                # snapshot base vertices + start the motion clock
+                self._mesh_base[i] = wp.clone(msh.points)
+                self._mesh_t[i] = 0.0
+            self._mesh_t[i] += h
+            t_tot = self._mesh_t[i]
+            om_n = np.linalg.norm(om)
+            axis = (om / om_n) if om_n > 0 else np.array([0.0, 0.0, 1.0])
+            wp.launch(advance_mesh_points, dim=len(msh.points),
+                      inputs=[self._mesh_base[i], msh.points,
+                              wp.vec3(*axis), wp.vec3(*piv0),
+                              float(om_n * t_tot), wp.vec3(*(vel * t_tot))],
+                      device=self.device)
             msh.refit()
             if vel.any():
-                self._mesh_motion[i][2] = piv + vel * h
-                moved = True
-        if moved:
-            self._sync_mesh_arrays()
+                moved_pivot = True
+        if moved_pivot:
+            # the instantaneous pivot for surface-velocity evaluation moves
+            # with translation; motion list keeps pivot0 (closed form needs it)
+            pivs = self._mesh_pivots.numpy()
+            for i in range(self.n_mesh):
+                vel = self._mesh_motion[i][0]
+                if vel.any() and self._mesh_base[i] is not None:
+                    pivs[i] = (self._mesh_motion[i][2]
+                               + vel * self._mesh_t[i]).astype(np.float32)
+            self._mesh_pivots = wp.array(pivs, dtype=wp.vec3,
+                                         device=self.device)
 
     # -- stepping ----------------------------------------------------------
     def step(self, dt):
