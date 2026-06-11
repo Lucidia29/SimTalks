@@ -34,12 +34,19 @@ Scope v1 (documented limits):
     hydrodynamic force is then the sum over members -- a coarse but
     conservative composite-sphere approximation).
 
-Differentiability (E-stream rules G-1/G-3/G-4/G-6): one kernel, each
-particle writes only its own f[i] (no read-modify-write hazards across
-threads), no host round-trips inside step, and the only data branch is the
-INACTIVE flag guard (static over a settling run; same pattern as every
-sim.py kernel).  phi is smooth in the relative velocity: the |u|^0.687
-factor enters as |u|^0.687 * u, which is C^1 at u = 0.
+Differentiability (E-stream rules G-1/G-3/G-4/G-6, reviewed 06-11): one
+kernel, each particle writes only its own f[i] (no read-modify-write
+hazards across threads), no host round-trips inside step, and the only
+data branch is the INACTIVE flag guard (static over a settling run; same
+pattern as every sim.py kernel).  Two review fixes baked in:
+  - G-2: every calibratable scalar (SN coefficients, mu_f, rho_f, v_fluid)
+    lives in a single wp.array parameter block, so wp.Tape has gradient
+    leaves to attach to (PoC-3 drag-closure calibration);
+  - G-4: phi(|u|) is C^1 in u, but reverse-mode differentiates term by
+    term and d|u|^0.687/d|u| -> inf at |u| = 0 (adjoint inf*0 = NaN, the
+    E-13 pathology).  The speed entering pow() is floored at SPEED_FLOOR;
+    wp.max kills the gradient below the floor, so settling end states
+    (u_rel -> 0) stay NaN-free under tape.
 
 Usage:
 
@@ -55,6 +62,19 @@ import warp as wp
 from ..core.plugins import FieldPlugin
 from ..sim import INACTIVE
 
+# G-4: floor on the speed entering pow(); far below any physical Stokes/SN
+# velocity scale, only there to cut the inf adjoint of |u|^0.687 at u = 0.
+SPEED_FLOOR = 1.0e-9
+
+# parameter-block layout (G-2: calibratable leaves live in one wp.array)
+_P_SN_A = 0      # Schiller-Naumann coefficient (0.15)
+_P_SN_B = 1      # Schiller-Naumann exponent (0.687)
+_P_MU = 2        # fluid dynamic viscosity
+_P_RHO = 3       # fluid density
+_P_VFX = 4       # uniform fluid velocity x
+_P_VFY = 5       # ... y
+_P_VFZ = 6       # ... z
+
 
 @wp.kernel
 def _uniform_drag(
@@ -63,9 +83,7 @@ def _uniform_drag(
     flags: wp.array(dtype=wp.int32),
     f: wp.array(dtype=wp.vec3),
     re_p: wp.array(dtype=float),
-    v_fluid: wp.vec3,
-    rho_f: float,
-    mu_f: float,
+    params: wp.array(dtype=float),
     gravity: wp.vec3,
     use_sn: int,
     use_buoyancy: int,
@@ -74,6 +92,10 @@ def _uniform_drag(
     if (flags[i] & INACTIVE) != 0:
         re_p[i] = 0.0
         return
+    mu_f = params[2]
+    rho_f = params[3]
+    v_fluid = wp.vec3(params[4], params[5], params[6])
+
     r = radius[i]
     d = 2.0 * r
     urel = v_fluid - v[i]
@@ -83,7 +105,9 @@ def _uniform_drag(
 
     phi = 1.0
     if use_sn != 0:
-        phi = 1.0 + 0.15 * wp.pow(re, 0.687)
+        speed_safe = wp.max(speed, SPEED_FLOOR)
+        re_safe = rho_f * d * speed_safe / mu_f
+        phi = 1.0 + params[0] * wp.pow(re_safe, params[1])
 
     pi = 3.14159265358979
     fd = (3.0 * pi * mu_f * d * phi) * urel
@@ -131,13 +155,18 @@ class UniformFlowDrag(FieldPlugin):
         # per-particle Reynolds number, refreshed every step (diagnostic +
         # later the criterion for drag-law validity warnings)
         sim.add_field("fluid_re_p", dtype=float, default=0.0)
+        # G-2: calibratable parameter block (the gradient leaves for the
+        # E-stream drag-closure calibration loop); layout in _P_* above
+        self.params = wp.array(
+            [0.15, 0.687, self.mu_f, self.rho_f,
+             self.v_fluid[0], self.v_fluid[1], self.v_fluid[2]],
+            dtype=float, device=sim.device)
 
     def post_force(self, sim, dt):
         wp.launch(
             _uniform_drag, dim=sim.n,
             inputs=[sim.v, sim.radius, sim.flags, sim.f, sim.fluid_re_p,
-                    wp.vec3(*self.v_fluid), self.rho_f, self.mu_f,
-                    sim.gravity,
+                    self.params, sim.gravity,
                     1 if self.law == "schiller-naumann" else 0,
                     1 if self.buoyancy else 0],
             device=sim.device)
