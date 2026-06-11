@@ -80,7 +80,7 @@ def mbd_assemble(
     j_fa: wp.array(dtype=wp.mat33d),    # joint triad, frame of a (cols: x, y, axis)
     j_fb: wp.array(dtype=wp.mat33d),
     j_rc: wp.array2d(dtype=wp.float64),  # per-row constants (initial phi values)
-    j_drv: wp.array(dtype=wp.vec3d),    # driver: (theta_offset, omega, unused)
+    j_drv: wp.array(dtype=wp.vec3d),    # driver: (theta_offset, omega, accel)
     j_theta_last: wp.array(dtype=wp.float64),  # driver unwrap state
     j_alarm: wp.array(dtype=wp.int32),  # driver unwrap aliasing watchdog
     j_row0: wp.array(dtype=wp.int32),
@@ -153,7 +153,7 @@ def mbd_assemble(
                 jwb[r] = wp.cross(e, db)
                 phi_k = phi_v[k] - j_rc[j, k]
                 phi_out[r] = phi_k
-                rhs[r] = (gam_v[k] - wp.float64(0.0) * alpha * phid_v[k]
+                rhs[r] = (gam_v[k] - wp.float64(2.0) * alpha * phid_v[k]
                           - beta * beta * phi_k)
         if typ == J_REVOLUTE:
             # 2 dot-1 rows: axis_a . x_b = c3, axis_a . y_b = c4
@@ -248,8 +248,15 @@ def mbd_assemble(
             j_alarm[j] = 1
         th = th_prev + dth
         j_theta_last[j] = th
-        f_t = j_drv[j][0] + j_drv[j][1] * t_now
-        fd_t = j_drv[j][1]
+        # commanded angle f(t) = theta0 + omega t + 1/2 accel t^2 (j_drv = the
+        # three coefficients). The inertial branch (accel != 0) is what makes
+        # the driver multiplier carry a non-trivial motor torque I_axis * accel
+        # at constant gravity — the gravity-balance branch alone (accel = 0)
+        # never exercises f''. gamma picks up +f'' = +accel (A review HIGH #2).
+        tt = t_now
+        f_t = j_drv[j][0] + j_drv[j][1] * tt + wp.float64(0.5) * j_drv[j][2] * tt * tt
+        fd_t = j_drv[j][1] + j_drv[j][2] * tt
+        fdd_t = j_drv[j][2]
         r = r0
         row_a[r] = ia
         row_b[r] = ib
@@ -259,7 +266,7 @@ def mbd_assemble(
         jwb[r] = -zbv
         phi = th - f_t
         phid = wp.dot(wa - wb, zbv) - fd_t
-        gam = -wp.dot(wa - wb, wp.cross(wb, zbv))
+        gam = -wp.dot(wa - wb, wp.cross(wb, zbv)) + fdd_t
         phi_out[r] = phi
         rhs[r] = gam - wp.float64(2.0) * alpha * phid - beta * beta * phi
 

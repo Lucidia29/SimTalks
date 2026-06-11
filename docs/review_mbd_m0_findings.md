@@ -32,3 +32,28 @@
 | 4 | add_body 校验：fixed 体初始 v/w 非零直接 raise（规定运动走 driver 路径）。回归测试入 test_api_contracts |
 
 "已核对无误项"清单与我方推导一致，γ 公式经其 1000 随机样本 numpy 对照独立确认。
+
+---
+
+# MBD M0 独立 review (A 流, 2026-06-11, feat/mbd @ d5c3fca) — GO, 0 blocker
+
+5 维对抗 review + 逐项对抗验证：18 findings，13 确认，**0 阻塞**。核心物理可靠
+（γ 公式经 codex_D02 1000 样本 1e-11 + A 一阶独立复核双重确认）。主线：**V&V 测试
+比验收数字弱**——公式对，但黑盒回归测试抓不住未来 γ 回归（同 Factory 那条"声称变异
+测试实则没钉死"教训）。处置如下（HIGH 合并前补，已全部补完并门禁绿）：
+
+| # | 严重度 | 问题 | 处置（D 流，06-11 测试硬化） |
+|---|---|---|---|
+| 1 | HIGH | γ 项未被钉死：Baumgarte 掩盖 γ 误差，仅 constraint_violation(~2.8x 余量)能间接抓 | **T0-Mγ**（tests/test_mbd_gamma.py）：白盒、无 Baumgarte 的有限差分残差直钉 spherical/revolute/prismatic 每个 γ 公式（Φ̈ = (dJ/dt)u = −γ 纯运动学恒等式）。变异验证：翻 prismatic dot-2 Coriolis 符号 → 该测试挂（rows 0.59/0.33）、T0-M3 仍过，正中 A 担心 |
+| 2 | HIGH | 驱动乘子 T0-M2 仅测重力平衡支；惯性/角加速度 γ 未测 | 驱动器扩展恒角加速度 f(t)=θ0+ωt+½at²（γ 加 +f''）；**T0-M2b**（Baumgarte 关，零重力，绕主轴）λ=I_axis·a 纯惯性力矩，相对 ~1e-4。变异验证：翻 f'' 符号 → 乘子 −0.4 vs +0.4 该测试挂 |
+| 3 | MEDIUM | prismatic dot-2 γ 未验证：Coriolis 符号翻转能过 T0-M3 | 并入 T0-Mγ（见 #1，已变异验证钉死该项） |
+| 4 | MEDIUM | Baumgarte 增益无 NaN 看门狗：factor≳0.83 静默 NaN | step() 加显式守卫 α·dt > 0.5 响亮 raise（仿驱动 Nyquist），文档写明 ξ=1 临界阻尼耦合。回归 test_baumgarte_gain_guard；驱动 accel 解绕守卫 test_driver_accel_nyquist_guard |
+| 5 | MEDIUM | 可微姿态被高估：Warp autodiff 穿 in-place LU(mbd_solve) 出错梯度 | 改文档措辞：设计 §7 + 验收边界明确 **MBD 路径当前不可直接 autodiff**，需 adjoint-at-convergence（隐函数定理，像 C 的 GMG）；给 E 流明确输入。无代码改动 |
+
+**LOW/INFO（入 backlog 不阻塞）**：角度驱动 off-manifold 近似（finalize 强制 driver↔同轴
+revolute 配对或 kernel 注释，已在 §3/验收边界注明）；Schur 无条件数守卫；能量两点采样
+无法分辨 bounded 振荡 vs secular 漂移（改时间序列包络判据）；spherical 出平面进动已有
+显式断言（test_spherical_pendulum_energy）；doc 增益扫描 ∝1/factor 已在 §6 写明（非 1/factor²）。
+
+门禁：160 passed + 1 skip（mcp 可选依赖），baseline 157 + 4 新硬化测试。
+合并前置仅剩：云上 GPU 回归一次（kernel 同源，本机无 CUDA）。

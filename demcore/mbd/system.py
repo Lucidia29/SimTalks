@@ -16,6 +16,10 @@ from . import kernels as K
 
 _FLOAT64 = wp.float64
 
+# Per-step Baumgarte gain ceiling (alpha*dt). The explicit feedback goes
+# unstable near 0.83; guard below that with margin (A review MEDIUM #4).
+_BAUMGARTE_GAIN_MAX = 0.5
+
 
 def _quat_to_mat_np(q):
     """Rotation matrix from quaternion (x, y, z, w), scalar-last (Warp order)."""
@@ -119,12 +123,16 @@ class MbdSystem:
         return self._add_joint(K.J_PRISMATIC, body_a, body_b, point, axis)
 
     def add_angle_driver(self, body_a, body_b, point, axis, omega,
-                         theta0=0.0):
+                         theta0=0.0, accel=0.0):
         """Drive the relative angle about `axis` between a and b:
-        theta(t) = theta0 + omega * t, measured from the assembly
-        configuration. Pair it with a revolute on the same axis."""
+        theta(t) = theta0 + omega * t + 1/2 * accel * t^2, measured from the
+        assembly configuration. accel != 0 makes the motor track a constant
+        angular acceleration, so the multiplier carries the inertial torque
+        I_axis * accel (not just the gravity-balance term). Pair it with a
+        revolute on the same axis."""
         j = self._add_joint(K.J_DRIVER_ANGLE, body_a, body_b, point, axis)
-        self._joints[j]["drv"] = np.array([float(theta0), float(omega), 0.0])
+        self._joints[j]["drv"] = np.array(
+            [float(theta0), float(omega), float(accel)])
         return j
 
     # -- finalize -----------------------------------------------------------
@@ -239,10 +247,14 @@ class MbdSystem:
         self.j_theta_last = wp.zeros(nj, dtype=_FLOAT64, device=dev)
         self.j_alarm = wp.zeros(max(nj, 1), dtype=wp.int32, device=dev)
         self.j_row0 = arr(j_row0, wp.int32)
-        # fastest driver command rate, for the per-step Nyquist guard
-        self._drv_rate_max = max(
-            (abs(jt["drv"][1]) for jt in self._joints
-             if jt["type"] == K.J_DRIVER_ANGLE), default=0.0)
+        # driver command coefficients, for the per-step Nyquist guard. With a
+        # non-zero accel the instantaneous rate omega + accel*t grows, so the
+        # guard re-evaluates |rate| at the current time each step (host params
+        # only; no device readback).
+        drv = [(jt["drv"][1], jt["drv"][2]) for jt in self._joints
+               if jt["type"] == K.J_DRIVER_ANGLE]
+        self._drv_omega = np.array([d[0] for d in drv]) if drv else np.zeros(0)
+        self._drv_accel = np.array([d[1] for d in drv]) if drv else np.zeros(0)
 
         mr = max(m, 1)
         self.row_a = wp.zeros(mr, dtype=wp.int32, device=dev)
@@ -261,18 +273,46 @@ class MbdSystem:
         return self
 
     # -- stepping -----------------------------------------------------------
+    def _launch_assemble(self, alpha, beta):
+        """Launch the constraint-row assembly at the current device state with
+        the given Baumgarte gains. Shared by step() and the alpha=beta=0
+        diagnostics (constraint_violation, gamma residual) so the long input
+        list lives in one place."""
+        wp.launch(K.mbd_assemble, dim=self.nj, device=self.device, inputs=[
+            self.b_x, self.b_q, self.b_v, self.b_w,
+            self.j_type, self.j_a, self.j_b, self.j_pa, self.j_pb,
+            self.j_fa, self.j_fb, self.j_rc, self.j_drv,
+            self.j_theta_last, self.j_alarm, self.j_row0,
+            _FLOAT64(self.time), _FLOAT64(alpha), _FLOAT64(beta),
+            self.row_a, self.row_b, self.jva, self.jwa, self.jvb,
+            self.jwb, self.rhs, self.phi])
+
     def step(self, dt, alpha=None, beta=None):
         """One semi-implicit Euler step. Baumgarte gains default to
         baumgarte_factor / dt (alpha = beta)."""
         if not self._finalized:
             raise RuntimeError("finalize() before step()")
-        if self._drv_rate_max * dt > 1.5:
-            raise ValueError(
-                f"driver rate {self._drv_rate_max:g} rad/s at dt={dt:g} "
-                "exceeds the unwrap Nyquist guard (|omega|*dt < 1.5); "
-                "reduce dt or the driver speed")
+        if self._drv_omega.size:
+            rate = float(np.max(np.abs(
+                self._drv_omega + self._drv_accel * self.time)))
+            if rate * dt > 1.5:
+                raise ValueError(
+                    f"driver rate {rate:g} rad/s at dt={dt:g} (t={self.time:g}) "
+                    "exceeds the unwrap Nyquist guard (|rate|*dt < 1.5); "
+                    "reduce dt or the driver speed/accel")
         a = self.baumgarte_factor / dt if alpha is None else alpha
         b = a if beta is None else beta
+        # Baumgarte stabilization is integrated explicitly; with alpha = beta
+        # (critical damping, xi = 1) the per-step gain alpha*dt drives the
+        # constraint feedback unstable as it approaches ~0.83 and silently
+        # NaNs. Trip a loud guard well below that, mirroring the driver Nyquist
+        # guard (A review MEDIUM #4). Default factor 0.2 and the documented
+        # sweep ceiling 0.5 both pass.
+        if max(a, b) * dt > _BAUMGARTE_GAIN_MAX + 1e-9:
+            raise ValueError(
+                f"Baumgarte gain alpha*dt={max(a, b) * dt:g} exceeds the "
+                f"stability guard {_BAUMGARTE_GAIN_MAX} (explicit feedback "
+                "NaNs near 0.83); lower baumgarte_factor or alpha/beta")
         dev = self.device
         wp.launch(K.mbd_bias, dim=self.nb, device=dev, inputs=[
             self.b_q, self.b_w, self.b_inv_m, self.b_inertia,
@@ -280,14 +320,7 @@ class MbdSystem:
             wp.vec3d(*self.gravity),
             self.b_inv_iw, self.b_fv, self.b_fw])
         if self.m > 0:
-            wp.launch(K.mbd_assemble, dim=self.nj, device=dev, inputs=[
-                self.b_x, self.b_q, self.b_v, self.b_w,
-                self.j_type, self.j_a, self.j_b, self.j_pa, self.j_pb,
-                self.j_fa, self.j_fb, self.j_rc, self.j_drv,
-                self.j_theta_last, self.j_alarm, self.j_row0,
-                _FLOAT64(self.time), _FLOAT64(a), _FLOAT64(b),
-                self.row_a, self.row_b, self.jva, self.jwa, self.jvb,
-                self.jwb, self.rhs, self.phi])
+            self._launch_assemble(a, b)
             wp.launch(K.mbd_schur, dim=self.m * self.m, device=dev, inputs=[
                 self.row_a, self.row_b, self.jva, self.jwa, self.jvb,
                 self.jwb, self.b_inv_m, self.b_inv_iw, self.m, self.s_mat])
@@ -320,15 +353,7 @@ class MbdSystem:
         watchdog has fired at any point (loud failure, no silent aliasing)."""
         if self.m == 0:
             return 0.0
-        z = _FLOAT64(0.0)
-        wp.launch(K.mbd_assemble, dim=self.nj, device=self.device, inputs=[
-            self.b_x, self.b_q, self.b_v, self.b_w,
-            self.j_type, self.j_a, self.j_b, self.j_pa, self.j_pb,
-            self.j_fa, self.j_fb, self.j_rc, self.j_drv,
-            self.j_theta_last, self.j_alarm, self.j_row0,
-            _FLOAT64(self.time), z, z,
-            self.row_a, self.row_b, self.jva, self.jwa, self.jvb,
-            self.jwb, self.rhs, self.phi])
+        self._launch_assemble(0.0, 0.0)
         if self.nj > 0 and self.j_alarm.numpy()[:self.nj].any():
             raise RuntimeError(
                 "driver unwrap watchdog fired: a step saw relative rotation "

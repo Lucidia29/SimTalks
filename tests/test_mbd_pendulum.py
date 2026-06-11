@@ -116,3 +116,43 @@ def test_t0_m2_driver_torque_multiplier():
     rms = np.sqrt(np.mean((sim_tau - ana_tau) ** 2)) / scale
     assert rms < 1e-2                                  # observed ~2e-4
     assert s.constraint_violation() < 1e-6
+
+
+def test_t0_m2b_driver_inertial_torque():
+    """T0-M2 only tests the gravity-balance branch (constant omega, zero
+    angular acceleration, so the motor never supplies inertial torque) — A
+    review HIGH #2. Here gravity is off and the driver tracks a constant
+    angular acceleration about a principal axis: the multiplier must equal the
+    pure inertial torque I_axis * accel, with no gravity or gyroscopic term to
+    hide behind. Distinct principal moments make it a wrong-component witness.
+
+    Run Baumgarte-OFF (alpha = beta = 0): with stabilization on, the position
+    feedback drags the body onto the commanded trajectory and the multiplier
+    converges to I_zz*accel even when the f'' = accel term in gamma is wrong —
+    the same masking A flagged. Consistent ICs (theta = theta_dot = 0 at t = 0)
+    make the unstabilized run start clean, so the multiplier reflects gamma
+    alone. The body is fully constrained (revolute 5 + driver 1 = 6), so the
+    driver multiplier is exactly the axial torque needed: I_zz * accel."""
+    izz, accel = 0.2, 2.0
+    inertia = np.diag([0.3, 0.5, izz])          # drive z; izz != ixx, iyy
+    s = MbdSystem(gravity=(0.0, 0.0, 0.0))
+    b = s.add_body(mass=1.0, inertia=inertia, x=(0.0, 0.0, 0.0))
+    s.add_revolute(b, MbdSystem.GROUND, point=(0.0, 0.0, 0.0),
+                   axis=(0.0, 0.0, 1.0))
+    jd = s.add_angle_driver(b, MbdSystem.GROUND, point=(0.0, 0.0, 0.0),
+                            axis=(0.0, 0.0, 1.0), omega=0.0, accel=accel)
+    s.finalize()
+
+    dt = 1e-4
+    tau = []
+    for i in range(int(0.2 / dt)):
+        s.step(dt, alpha=0.0, beta=0.0)         # no stabilization: pin gamma
+        if i % 50 == 0 and i > 10:
+            tau.append(s.joint_multipliers(jd)[0])
+    tau = np.asarray(tau)
+    tau_ana = izz * accel                        # tau_z = I_zz * theta_ddot
+    assert np.max(np.abs(tau - tau_ana)) / abs(tau_ana) < 1e-2   # observed ~1e-4
+    # Baumgarte-off, so the angle drifts only by integrator truncation when
+    # gamma is right (~2e-5 here); a wrong f'' sends theta the wrong way and
+    # the violation grows to O(accel*T^2) ~ 1e-1 — this bound separates them.
+    assert s.constraint_violation() < 1e-4

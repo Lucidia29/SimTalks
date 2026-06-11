@@ -122,3 +122,44 @@ def test_driver_nyquist_guard():
     with pytest.raises(ValueError):
         s.step(0.1)            # 100 * 0.1 = 10 rad/step >> guard
     s.step(1e-3)               # 0.1 rad/step is fine
+
+
+def test_driver_accel_nyquist_guard():
+    """With angular acceleration the instantaneous rate omega + accel*t grows;
+    the Nyquist guard re-checks it each step, not just the base omega."""
+    s = MbdSystem(gravity=(0.0, 0.0, 0.0))
+    b = s.add_body(mass=1.0, inertia=np.eye(3), x=(0, 0, 0))
+    s.add_revolute(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    s.add_angle_driver(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1),
+                       omega=0.0, accel=5.0e4)
+    s.finalize()
+    dt = 1e-3
+    s.step(dt)                 # rate ~0 at t=0, fine
+    with pytest.raises(ValueError):
+        for _ in range(100):   # rate climbs to 5e4*t; trips once rate*dt > 1.5
+            s.step(dt)
+
+
+def test_baumgarte_gain_guard():
+    """Baumgarte feedback is integrated explicitly; alpha*dt above ~0.83 NaNs.
+    A loud guard trips well below that (mirrors the driver Nyquist guard), so a
+    too-stiff gain fails fast instead of silently producing NaN state."""
+    def pend():
+        s = MbdSystem(gravity=(0.0, -9.81, 0.0))
+        b = s.add_body(mass=1.0, inertia=np.diag([0.01, 0.01, 0.34]),
+                       x=(0.5, 0.0, 0.0))
+        s.add_revolute(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+        return s.finalize()
+
+    # default factor 0.2 and the documented sweep ceiling 0.5 both pass
+    pend().step(1e-4)
+    pend().step(1e-4, alpha=0.5 / 1e-4, beta=0.5 / 1e-4)
+    # too-stiff factor and explicit gains both raise
+    s = MbdSystem(gravity=(0.0, -9.81, 0.0), baumgarte_factor=0.9)
+    b = s.add_body(mass=1.0, inertia=np.diag([0.01, 0.01, 0.34]), x=(0.5, 0, 0))
+    s.add_revolute(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    s.finalize()
+    with pytest.raises(ValueError):
+        s.step(1e-4)
+    with pytest.raises(ValueError):
+        pend().step(1e-4, alpha=0.7 / 1e-4, beta=0.7 / 1e-4)
