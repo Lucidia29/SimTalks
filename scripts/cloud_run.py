@@ -30,7 +30,13 @@ def log(msg):
 def wait_status(uuid, want, timeout=300):
     t0 = time.time()
     while time.time() - t0 < timeout:
-        for it in _rows(list_instances()):
+        try:
+            rows = _rows(list_instances())
+        except Exception as exc:
+            log(f"poll error ({exc.__class__.__name__}: {exc}) — retrying")
+            time.sleep(10)
+            continue
+        for it in rows:
             if it.get("uuid") == uuid and it.get("status") == want:
                 return True
         time.sleep(10)
