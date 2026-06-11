@@ -176,15 +176,23 @@ def build(scene: Scene):
     injectors = []
     if injector_specs:
         base = n_explicit
-        for s, r_s in zip(injector_specs, injector_radii):
+        for k_src, (s, r_s) in enumerate(zip(injector_specs, injector_radii)):
             idx = range(base, base + s.count)
-            park_inactive(sim, idx)
+            # stagger parking lines per source: park_inactive restarts its
+            # x-offset enumeration every call, so a shared anchor would park
+            # the k-th particles of two sources at coincident coordinates
+            anchor = (np.array([sim.box_hi[0], sim.box_hi[1], sim.box_hi[2]])
+                      + 10.0 * sim.max_radius)
+            anchor[1] += 3.0 * sim.max_radius * k_src
+            park_inactive(sim, idx, anchor=anchor)
             # lattice pitch from the largest radius in this source keeps
             # birth overlap-free for every sampled pair
             inj = DiskInjector(sim, center=s.center, radius=s.disk_radius,
                                direction=s.direction, speed=s.speed,
-                               rate=s.rate, particle_radius=float(r_s.max()),
-                               seed=s.seed)
+                               rate=s.rate, mass_rate=s.mass_rate,
+                               particle_radius=float(r_s.max()),
+                               seed=s.seed, start_time=s.start_time,
+                               end_time=s.end_time, recycle=s.recycle)
             inj.pool = [int(i) for i in idx]
             injectors.append(inj)
             base += s.count
@@ -282,19 +290,50 @@ def run(scene: Scene, progress=None, return_sim=False):
                 "max_speed": float(speed.max()),
                 "finite": bool(np.isfinite(xs).all() and np.isfinite(vs_).all()),
             },
+            "removed": sim.removed_count(),
             "frames": frames,
             "energy_history": e_hist,
             "output_dir": out_dir if has_output_dir else None,
         }
-        # agent-readable warnings (no silent caps)
+        if injectors:
+            report["injectors"] = [
+                {"center": list(inj.center), "injected": inj.injected,
+                 "injected_mass": inj.injected_mass,
+                 "recycled": inj.recycled, "parked": len(inj.pool)}
+                for inj in injectors]
+        # agent-readable warnings (no silent caps). Shortfall is judged by
+        # the residual quota — the exact unmet demand accumulated while the
+        # factory was open — not by pool state (a recycle factory's parked
+        # pool is by design, but its rate shortfall is still a shortfall)
         warnings = list(getattr(sim, "_build_warnings", []))
         for inj in injectors:
-            if inj.pool:
+            center = tuple(round(c, 3) for c in inj.center)
+            t_close = (min(inj.end_time, sim.time)
+                       if inj.end_time is not None else sim.time)
+            open_t = t_close - inj.start_time
+            if open_t <= 0:
                 warnings.append(
-                    f"injector at {tuple(round(c, 3) for c in inj.center)}: "
-                    f"injected {inj.injected}, {len(inj.pool)} still parked — "
-                    f"rate saturated by disk capacity ({inj.capacity}/batch) "
-                    f"or duration too short")
+                    f"injector at {center}: factory never opened "
+                    f"(start_time {inj.start_time:g} s >= run end "
+                    f"{sim.time:.4g} s); injected 0")
+                continue
+            if inj.mass_rate is not None:
+                demanded, unit = inj.mass_rate * open_t, "kg"
+                # quota legitimately idles below one particle mass
+                atom = float(max((inj._mass_np[i] for i in inj._owned),
+                                 default=0.0))
+            else:
+                demanded, unit = inj.rate * open_t, "particles"
+                atom = 1.0
+            residual = inj.unmet_demand()
+            if demanded > 0 and residual > atom and residual / demanded > 0.05:
+                warnings.append(
+                    f"injector at {center}: unmet demand {residual:.4g} "
+                    f"{unit} of {demanded:.4g} requested while open — "
+                    f"throughput limited by disk capacity "
+                    f"({inj.capacity}/batch), pool depth"
+                    + (", or exit/recycle rate" if inj.recycle else "")
+                    + f"; injected {inj.injected}, {len(inj.pool)} parked")
         if warnings:
             report["warnings"] = warnings
         if has_output_dir:

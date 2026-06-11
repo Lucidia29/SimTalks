@@ -167,7 +167,8 @@ def _scene(particles, **solver_over):
         "materials": [{"name": "glass", "density": 2500.0, "kn": 1e4,
                        "cn": 0.4, "friction": 0.3}],
         "domain": {"lo": [0, 0, 0], "hi": [0.3, 0.6, 0.3],
-                   "wall_material": "glass"},
+                   "wall_material": "glass",
+                   "open_faces": [False] * 6},   # closed box: settle tests
         "particles": particles,
         "solver": solver,
         "output": {"directory": "out/psd_test", "frame_interval": 0.0},
@@ -237,7 +238,9 @@ def test_json_schema_encodes_exclusivity():
     from demcore.schema import json_schema
     defs = json_schema()["$defs"]
     assert "oneOf" in defs["ExplicitParticles"]
-    assert "oneOf" in defs["PourInjector"]
+    # injector has TWO exactly-one-of constraints (radius/size, rate/mass_rate)
+    inj_constraints = defs["PourInjector"]["allOf"]
+    assert sum("oneOf" in c for c in inj_constraints) == 2
     assert "not" in defs["PackedBed"]
 
 

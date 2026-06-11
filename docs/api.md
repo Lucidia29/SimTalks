@@ -185,8 +185,9 @@ H5Reader(path)
 |---|---|
 | `packing_fraction(x, radius, lo, hi, margin=None)` | 计算内部盒区 solid fraction。 |
 | `pack_box(n, box_lo, box_hi, target_radius=None, target_phi=0.64, seed=0, device=None, max_macro=120, relax_steps=200, grow_rate=1.03, max_overlap=0.02, verbose=False)` | 半径生长填充，返回 `(positions, radius_final)`。 |
+| `pack_poly(radii, box_lo, box_hi, seed=0, device=None, max_macro=200, relax_steps=200, grow_rate=1.03, max_overlap=0.02, verbose=False)` | 多分散指定半径填充（比例生长至 s=1）；jamming/不适配时响亮报错，返回 `positions`。 |
 | `park_inactive(sim, indices, anchor=None)` | 将颗粒停泊到域外并置为 `INACTIVE`。 |
-| `DiskInjector(sim, center, radius, direction=(0,-1,0), speed=1.0, rate=100.0, particle_radius=None, spacing_factor=1.1, seed=0)` | 圆盘源注入器；调用 `update(t, dt)` 激活停泊颗粒。 |
+| `DiskInjector(sim, center, radius, direction=(0,-1,0), speed=1.0, rate=None, mass_rate=None, particle_radius=None, spacing_factor=1.1, seed=0, start_time=0.0, end_time=None, recycle=False)` | 圆盘源工厂；`rate`(个/s) 与 `mass_rate`(kg/s) 二选一；`[start_time, end_time]` 内开启；`recycle=True` 回收本源经开放面删除的颗粒（稳态输送）。调用 `update(t, dt)` 激活停泊颗粒。 |
 
 ## demcore.meshio 与 demcore.viz
 

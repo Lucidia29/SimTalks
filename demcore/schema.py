@@ -218,13 +218,28 @@ class PackedBed(BaseModel):
 
 
 class PourInjector(BaseModel):
-    """Disk-source injector (generate.DiskInjector); overlap-free birth.
+    """Disk-source factory (generate.DiskInjector); overlap-free birth.
     Particle sizes: either a single `radius` or a `size` distribution
-    (sampled per particle at build time, reproducible via seed)."""
-    # exactly-one-of radius/size, machine-visible in the JSON Schema
-    model_config = ConfigDict(json_schema_extra={"oneOf": [
-        {"properties": {"radius": {"type": "number"}}, "required": ["radius"]},
-        {"properties": {"size": {"type": "object"}}, "required": ["size"]},
+    (sampled per particle at build time, reproducible via seed).
+    Generation: exactly one of `rate` (particles/s) or `mass_rate` (kg/s);
+    the factory is open on [start_time, end_time]. With `recycle`, this
+    source's own particles deleted through open domain faces are re-emitted
+    — `count` then bounds CONCURRENT particles from this source, not total
+    throughput (steady-state conveying)."""
+    # exactly-one-of constraints, machine-visible in the JSON Schema
+    model_config = ConfigDict(json_schema_extra={"allOf": [
+        {"oneOf": [
+            {"properties": {"radius": {"type": "number"}},
+             "required": ["radius"]},
+            {"properties": {"size": {"type": "object"}},
+             "required": ["size"]},
+        ]},
+        {"oneOf": [
+            {"properties": {"rate": {"type": "number"}},
+             "required": ["rate"]},
+            {"properties": {"mass_rate": {"type": "number"}},
+             "required": ["mass_rate"]},
+        ]},
     ]})
     kind: Literal["injector"] = "injector"
     material: str
@@ -232,18 +247,36 @@ class PourInjector(BaseModel):
                                     description="particle radius m "
                                                 "(alternative to size)")
     size: Optional[SizeDistribution] = None
-    count: int = Field(..., gt=0, description="total particles to inject")
+    count: int = Field(..., gt=0,
+                       description="pool size: total particles to inject, "
+                                   "or max concurrent when recycle=true")
     center: Vec3
     disk_radius: float = Field(..., gt=0, description="m")
     direction: Vec3 = (0.0, -1.0, 0.0)
     speed: float = Field(1.0, gt=0, description="m/s")
-    rate: float = Field(..., gt=0, description="particles/s")
+    rate: Optional[float] = Field(None, gt=0,
+                                  description="particles/s "
+                                              "(alternative to mass_rate)")
+    mass_rate: Optional[float] = Field(None, gt=0,
+                                       description="kg/s (alternative to "
+                                                   "rate)")
+    start_time: float = Field(0.0, ge=0, description="s; factory opens")
+    end_time: Optional[float] = Field(None, gt=0,
+                                      description="s; factory closes "
+                                                  "(default: never)")
+    recycle: bool = Field(False,
+                          description="re-emit own particles deleted "
+                                      "through open faces")
     seed: int = 0
 
     @model_validator(mode="after")
-    def _check_disk_capacity(self):
+    def _check_injector(self):
         if (self.radius is None) == (self.size is None):
             raise ValueError("injector needs exactly one of radius / size")
+        if (self.rate is None) == (self.mass_rate is None):
+            raise ValueError("injector needs exactly one of rate / mass_rate")
+        if self.end_time is not None and self.end_time <= self.start_time:
+            raise ValueError("injector end_time must exceed start_time")
         r_hi = (self.radius if self.radius is not None
                 else truncation_bounds(self.size)[1])
         if self.disk_radius < 2.5 * r_hi:
@@ -318,6 +351,21 @@ class Scene(BaseModel):
                 inside_hi = all(v <= hi for v, hi in zip(p.region_hi, self.domain.hi))
                 if not (inside_lo and inside_hi):
                     raise ValueError("packed_bed region must lie within domain")
+            elif p.kind == "injector":
+                # conservative ball bound: every spawn point lies within
+                # disk_radius of center, plus one particle radius. A disk
+                # outside an open face would spawn-then-instantly-delete
+                r_hi = (p.radius if p.radius is not None
+                        else truncation_bounds(p.size)[1])
+                reach = p.disk_radius + r_hi
+                inside = all(c - reach >= lo and c + reach <= hi
+                             for c, lo, hi in zip(p.center, self.domain.lo,
+                                                  self.domain.hi))
+                if not inside:
+                    raise ValueError(
+                        "injector disk (center +- disk_radius + max particle "
+                        "radius) must lie inside the domain — spawning at or "
+                        "beyond an open face deletes particles at birth")
         return self
 
 
