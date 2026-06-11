@@ -23,14 +23,16 @@ except ImportError:          # rendering unavailable; VTP writing still works
 
 def _write_vtp_numpy(path, x, speed=None):
     """Dependency-free ASCII VTP point-cloud writer (ParaView-compatible).
-    Fallback so headless/cloud runs NEVER silently lose frames."""
+    Fallback so headless/cloud runs NEVER silently lose frames.
+    Writes one Vert cell per point — bare points without cells do not render
+    in ParaView's standard representations."""
     x = np.asarray(x, dtype=np.float32)
     n = len(x)
     with open(path, "w", encoding="ascii") as f:
         f.write('<?xml version="1.0"?>\n'
                 '<VTKFile type="PolyData" version="0.1" '
                 'byte_order="LittleEndian">\n<PolyData>\n'
-                f'<Piece NumberOfPoints="{n}" NumberOfVerts="0" '
+                f'<Piece NumberOfPoints="{n}" NumberOfVerts="{n}" '
                 'NumberOfLines="0" NumberOfStrips="0" NumberOfPolys="0">\n')
         if speed is not None:
             f.write('<PointData Scalars="|v|">\n'
@@ -41,7 +43,13 @@ def _write_vtp_numpy(path, x, speed=None):
                 'NumberOfComponents="3" format="ascii">\n')
         for p in x:
             f.write(f"{p[0]:.7g} {p[1]:.7g} {p[2]:.7g}\n")
-        f.write("</DataArray>\n</Points>\n</Piece>\n</PolyData>\n</VTKFile>\n")
+        f.write("</DataArray>\n</Points>\n<Verts>\n"
+                '<DataArray type="Int32" Name="connectivity" format="ascii">\n')
+        f.write(" ".join(str(i) for i in range(n)))
+        f.write('\n</DataArray>\n<DataArray type="Int32" Name="offsets" '
+                'format="ascii">\n')
+        f.write(" ".join(str(i + 1) for i in range(n)))
+        f.write("\n</DataArray>\n</Verts>\n</Piece>\n</PolyData>\n</VTKFile>\n")
 
 
 def dump_frame(path, x, radius, v=None):
