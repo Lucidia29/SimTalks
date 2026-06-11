@@ -17,7 +17,7 @@ MASS = 0.01
 
 
 def test_t0_15_wrap_preserves_velocity_and_energy():
-    sim = DemSim(n=1, radius=R, mass=MASS,
+    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(1.0, 1.0, 1.0),
                  model="linear", kn=1e5, periodic=(True, False, True),
                  gravity=(0.0, 0.0, 0.0))
@@ -46,7 +46,7 @@ def test_t0_15_no_wall_on_periodic_axis():
     overlapping where the x-wall would be feels no force; the y floor (non
     periodic) still works."""
     cn = 2.0 * 0.5 * math.sqrt(1e5 * MASS)
-    sim = DemSim(n=1, radius=R, mass=MASS,
+    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(0.2, 0.2, 0.2),
                  model="linear", kn=1e5, cn=cn,
                  periodic=(True, False, True), gravity=(0.0, -9.81, 0.0))

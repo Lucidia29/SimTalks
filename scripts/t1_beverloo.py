@@ -50,7 +50,7 @@ def run_case(d_orifice, n=8000, device=None, seed=5):
     V = V + np.array([cx, y_orifice, cx], dtype=np.float32)
     top_y = float(V[:, 1].max())
 
-    sim = DemSim(n=n, radius=R, mass=MASS,
+    sim = DemSim(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
                  box_lo=(0.0, y_orifice - 0.8 * R, 0.0),   # plugged floor
                  box_hi=(0.7, top_y + 0.3, 0.7),
                  model="linear", kn=KN, cn=CN, ct=CN, mu=0.4, mu_r=0.1,

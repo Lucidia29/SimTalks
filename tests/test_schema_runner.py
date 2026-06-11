@@ -25,7 +25,7 @@ def _base_scene(**over):
         "materials": [{"name": "glass", "density": RHO, "kn": 1e4,
                        "cn": 1.0, "friction": 0.4, "rolling_friction": 0.1}],
         "domain": {"lo": (0, 0, 0), "hi": (0.3, 0.5, 0.3),
-                   "wall_material": "glass"},
+                   "wall_material": "glass", "open_faces": [False] * 6},
         "particles": [{"kind": "explicit", "material": "glass", "radius": R,
                        "positions": [(0.15, 0.05, 0.15)]}],
         "solver": {"duration": 0.05, "gravity": (0, -9.81, 0)},

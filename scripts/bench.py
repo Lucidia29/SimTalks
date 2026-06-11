@@ -44,7 +44,7 @@ def main():
     x += rng.uniform(-0.2 * R, 0.2 * R, size=x.shape)
     box_hi = (side + 2) * spacing
 
-    sim = DemSim(
+    sim = DemSim(open_faces=(False,) * 6, 
         n=args.n, radius=R, mass=mass,
         box_lo=(0.0, 0.0, 0.0), box_hi=(box_hi, box_hi * 2.0, box_hi),
         model="linear", kn=kn, cn=cn, mu=0.5, ct=cn,

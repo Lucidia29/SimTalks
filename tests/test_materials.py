@@ -51,10 +51,10 @@ def test_single_material_matches_scalar_path():
     x = [[0.5, R, 0.5], [0.5 + 1.8 * R, R, 0.5]]
     v = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
 
-    a = DemSim(kn=kn, cn=cn, ct=cn, mu=mu, mu_r=0.1, **common)
+    a = DemSim(open_faces=(False,) * 6, kn=kn, cn=cn, ct=cn, mu=mu, mu_r=0.1, **common)
     a.set_state(x=x, v=v)
 
-    b = DemSim(materials=[{"kn": kn, "cn": cn, "kt": 2.0 / 7.0 * kn,
+    b = DemSim(open_faces=(False,) * 6, materials=[{"kn": kn, "cn": cn, "kt": 2.0 / 7.0 * kn,
                            "ct": cn, "mu": mu, "mu_r": 0.1}],
                mat=[0, 0], **common)
     b.set_state(x=x, v=v)
@@ -80,7 +80,7 @@ def test_two_materials_differ_in_restitution():
     cn_lo = 2.0 * 0.02 * math.sqrt(kn * MASS)
     mats = [{"kn": kn, "cn": cn_hi, "mu": 0.0},
             {"kn": kn, "cn": cn_lo, "mu": 0.0}]
-    sim = DemSim(n=2, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
+    sim = DemSim(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                  model="linear", materials=mats, mat=[0, 1],
                  wall_material=0, gravity=(0.0, -g, 0.0))
     h0 = 0.05

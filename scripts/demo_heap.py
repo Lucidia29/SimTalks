@@ -37,7 +37,7 @@ n = len(x)
 
 kn = 5e3
 cn = 2.0 * 0.3 * math.sqrt(kn * MASS / 2.0)
-sim = DemSim(n=n, radius=R, mass=MASS,
+sim = DemSim(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
              box_lo=(0.0, 0.0, 0.0), box_hi=(0.6, 0.6, 0.6),
              model="linear", kn=kn, cn=cn, ct=cn, mu=0.5, mu_r=0.15,
              gravity=(0.0, -9.81, 0.0))

@@ -23,7 +23,7 @@ MASS = 4.0 / 3.0 * math.pi * R**3 * RHO
 def _dumbbell_sim(gravity=(0.0, 0.0, 0.0), n_extra=0, kn=1e5, cn=0.0,
                   mu=0.0):
     n = 2 + n_extra
-    sim = DemSim(n=n, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
+    sim = DemSim(open_faces=(False,) * 6, n=n, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                  model="linear", kn=kn, cn=cn, ct=cn, mu=mu, gravity=gravity)
     return sim
 

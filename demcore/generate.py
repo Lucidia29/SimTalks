@@ -92,6 +92,7 @@ def pack_box(n, box_lo, box_hi, target_radius=None, target_phi=0.64,
     for macro in range(max_macro):
         sim = DemSim(n=n, radius=r, mass=mass, box_lo=tuple(lo),
                      box_hi=tuple(hi), model="linear", kn=kn, cn=cn,
+                     open_faces=(False,) * 6,   # packer needs a closed box
                      gravity=(0.0, 0.0, 0.0), device=device, k_slots=32)
         sim.set_state(x=x, v=np.zeros((n, 3)))
         for _ in range(relax_steps):

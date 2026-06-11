@@ -46,16 +46,26 @@ class ContactModel(BaseModel):
 
 class Domain(BaseModel):
     """Axis-aligned simulation box. Periodic axes have no walls (v1 wrap-only:
-    no cross-boundary contact)."""
+    no cross-boundary contact). Open faces delete exiting particles
+    (EDEM-style outflow; removals are counted in the run report)."""
     lo: Vec3 = Field(..., description="m")
     hi: Vec3 = Field(..., description="m")
     periodic: Tuple[bool, bool, bool] = (False, False, False)
+    open_faces: Tuple[bool, bool, bool, bool, bool, bool] = Field(
+        (True,) * 6,
+        description="outflow faces (DEFAULT all open: leaving the domain "
+                    "deletes the particle, EDEM-style). Set false per face "
+                    "for solid walls; order: x-lo, x-hi, y-lo, y-hi, z-lo, z-hi")
     wall_material: str = Field(..., description="material name for box walls")
 
     @model_validator(mode="after")
     def _check_box(self):
         if not all(h > l for l, h in zip(self.lo, self.hi)):
             raise ValueError("domain hi must exceed lo on every axis")
+        for ax in range(3):
+            if self.periodic[ax] and (self.open_faces[2 * ax]
+                                      or self.open_faces[2 * ax + 1]):
+                raise ValueError("an axis cannot be both periodic and open")
         return self
 
 

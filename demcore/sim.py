@@ -42,6 +42,9 @@ EMPTY_SLOT = -1
 WALL_ID_BASE = -2     # box walls are partners -2..-7 (face index 0..5)
 MESH_PARTNER = -100   # mesh boundary i uses history partner id (-100 - i)
 
+OPEN_ALL = (True,) * 6    # domain = computational bounds, exit deletes
+WALLS_ALL = (False,) * 6  # all six faces are solid walls (V&V boxes etc.)
+
 
 @wp.func
 def wall_overlap(face: int, p: wp.vec3, r: float,
@@ -237,6 +240,7 @@ def compute_forces(
     mesh_omegas: wp.array(dtype=wp.vec3),
     mesh_pivots: wp.array(dtype=wp.vec3),
     periodic: wp.vec3i,
+    open_mask: int,
     dt: float,
     box_lo: wp.vec3, box_hi: wp.vec3,
 ):
@@ -284,9 +288,10 @@ def compute_forces(
                 ti += wp.spatial_top(ft)
                 fi += wp.spatial_bottom(ft)
 
-    # box walls (m_eff = mi, r_eff = ri for sphere-plane); none on periodic axes
+    # box walls (m_eff = mi, r_eff = ri for sphere-plane); none on periodic
+    # axes; open (outflow) faces have no walls either
     for face in range(6):
-        if periodic[face >> 1] != 0:
+        if periodic[face >> 1] != 0 or ((open_mask >> face) & 1) != 0:
             continue
         ov = wall_overlap(face, pi, ri, box_lo, box_hi)
         if ov[3] > 0.0:
@@ -406,6 +411,7 @@ def compute_energy(
     mesh_ids: wp.array(dtype=wp.uint64),
     mesh_mats: wp.array(dtype=wp.int32),
     periodic: wp.vec3i,
+    open_mask: int,
     gravity: wp.vec3,
     box_lo: wp.vec3, box_hi: wp.vec3,
     e_kin: wp.array(dtype=float),
@@ -448,7 +454,7 @@ def compute_energy(
                     es_t[mati, mb], gs_t[mati, mb],
                     mus_t[mati, mb], mur_t[mati, mb])
     for face in range(6):
-        if periodic[face >> 1] != 0:
+        if periodic[face >> 1] != 0 or ((open_mask >> face) & 1) != 0:
             continue
         ov = wall_overlap(face, pi, ri, box_lo, box_hi)
         if ov[3] > 0.0:
@@ -701,6 +707,9 @@ def integrate(
     clump_id: wp.array(dtype=wp.int32),
     gravity: wp.vec3,
     periodic: wp.vec3i,
+    open_mask: int,
+    max_radius: float,
+    removed: wp.array(dtype=wp.int32),
     box_lo: wp.vec3,
     box_hi: wp.vec3,
     global_damping: float,
@@ -729,6 +738,28 @@ def integrate(
                     p[ax] = p[ax] + L
                 elif p[ax] >= box_hi[ax]:
                     p[ax] = p[ax] - L
+        # open (outflow) faces: fully outside -> remove from the solve
+        # (EDEM-style domain exit). Counted, never silent.
+        gone = False
+        for ax in range(3):
+            if periodic[ax] == 0:
+                lo_open = (open_mask >> (2 * ax)) & 1
+                hi_open = (open_mask >> (2 * ax + 1)) & 1
+                if lo_open != 0 and p[ax] < box_lo[ax] - 2.0 * max_radius:
+                    gone = True
+                if hi_open != 0 and p[ax] > box_hi[ax] + 2.0 * max_radius:
+                    gone = True
+        if gone:
+            flags[i] = fl | INACTIVE
+            # park on a sparse line outside the +x/+y/+z corner
+            s = 3.0 * max_radius
+            x[i] = wp.vec3(box_hi[0] + 10.0 * max_radius + float(i) * s,
+                           box_hi[1] + 10.0 * max_radius,
+                           box_hi[2] + 10.0 * max_radius)
+            v[i] = wp.vec3(0.0, 0.0, 0.0)
+            w[i] = wp.vec3(0.0, 0.0, 0.0)
+            wp.atomic_add(removed, 0, 1)
+            return
         x[i] = p
     else:
         v[i] = wp.vec3(0.0, 0.0, 0.0)
@@ -813,6 +844,7 @@ class DemSim:
                  mesh_vertices=None, mesh_faces=None, mesh_material=None,
                  meshes=None,
                  periodic=(False, False, False),
+                 open_faces=None,
                  bond_kn=0.0, bond_ks=None, bond_sigma_c=1e30,
                  bond_tau_c=1e30, bond_lambda=1.0, kb_slots=8,
                  global_damping=0.0,
@@ -940,6 +972,18 @@ class DemSim:
         self.time = 0.0      # accumulated physical time
         self.nsteps = 0      # steps taken
 
+        # outflow faces, order x-lo, x-hi, y-lo, y-hi, z-lo, z-hi.
+        # DEFAULT = all open (industry semantics: the domain is computational
+        # bounds, leaving it deletes the particle; EDEM-style). Containment
+        # must be explicit: walls via open_faces=WALLS_ALL or mesh geometry.
+        if open_faces is None:
+            open_faces = OPEN_ALL
+        self.open_mask = 0
+        for fi, op in enumerate(open_faces):
+            if op:
+                self.open_mask |= (1 << fi)
+        self._removed = wp.zeros(1, dtype=wp.int32, device=dev)
+
     # -- state I/O ---------------------------------------------------------
     def set_state(self, x, v, w=None, flags=None):
         dev = self.device
@@ -959,6 +1003,10 @@ class DemSim:
 
     def get_rotation(self):
         return self.w.numpy()
+
+    def removed_count(self):
+        """Particles deleted through open (outflow) faces so far."""
+        return int(self._removed.numpy()[0])
 
     # -- bonds ---------------------------------------------------------------
     def bond_particles(self, gap_factor=0.05, pairs=None):
@@ -1243,7 +1291,7 @@ class DemSim:
                           self.n_mesh, self._mesh_ids, self._mesh_mats,
                           self._mesh_vels, self._mesh_omegas,
                           self._mesh_pivots,
-                          self.periodic,
+                          self.periodic, self.open_mask,
                           float(dt), self.box_lo, self.box_hi],
                   device=self.device)
         if self.has_bonds:
@@ -1262,6 +1310,7 @@ class DemSim:
                           self.inv_mass, self.inv_inertia, self.flags,
                           self.clump_id,
                           self.gravity, self.periodic,
+                          self.open_mask, self.max_radius, self._removed,
                           self.box_lo, self.box_hi,
                           self.global_damping, float(dt)],
                   device=self.device)
@@ -1307,7 +1356,7 @@ class DemSim:
                           t["kn"], t["kt"], t["es"], t["gs"],
                           t["mus"], t["mur"], self.wall_mat,
                           self.n_mesh, self._mesh_ids, self._mesh_mats,
-                          self.periodic,
+                          self.periodic, self.open_mask,
                           self.gravity, self.box_lo, self.box_hi,
                           self._e_kin, self._e_pot, self._e_grav],
                   device=self.device)
@@ -1382,6 +1431,8 @@ class DemSim:
             b_mb=self.b_mb.numpy(),
             periodic=np.array([self.periodic[0], self.periodic[1],
                                self.periodic[2]], dtype=np.int32),
+            open_mask=np.int32(self.open_mask),
+            removed=np.int32(self.removed_count()),
             **{f"tab_{k}": self._tab[k].numpy() for k in _TAB_KEYS},
         )
 
@@ -1410,11 +1461,20 @@ class DemSim:
                 "faces": d["mesh_indices"].reshape(-1, 3),
                 "velocity": tuple(mm[0:3]), "omega": tuple(mm[3:6]),
                 "pivot": tuple(mm[6:9]), "material": int(d["mesh_mat"])})
+        if "open_mask" in d:
+            om = int(d["open_mask"])
+            open_faces = tuple(bool((om >> i) & 1) for i in range(6))
+        else:
+            open_faces = (False,) * 6   # pre-outflow checkpoints had walls
         sim = cls(n=int(d["n"]), radius=d["radius"], mass=d["mass"],
                   box_lo=tuple(d["box_lo"]), box_hi=tuple(d["box_hi"]),
                   model=model_name, gravity=tuple(d["gravity"]),
-                  periodic=per, meshes=mesh_specs,
+                  periodic=per, meshes=mesh_specs, open_faces=open_faces,
                   device=device, k_slots=int(d["k_slots"]), kb_slots=kb)
+        if "removed" in d:
+            sim._removed = wp.array(np.array([int(d["removed"])],
+                                             dtype=np.int32),
+                                    dtype=wp.int32, device=sim.device)
         dev = sim.device
         sim.wall_mat = int(d["wall_mat"])
         sim.time = float(d["time"])

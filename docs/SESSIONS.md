@@ -51,9 +51,11 @@ per-particle/per-cell 场注册表 + step() 的 post-force 钩子(注册额外 k
 
 **进行中**
 - [A] 螺旋案例可视化补跑(云上,~42min);FieldPlugin 设计
+- [B] P1 粒径分布完成(feat/particle 1622a39,门禁 126/126;psd.py 四分布+pack_poly+
+  schema/runner 全接线+对抗 review 7 项修复;sim.py 零改动),待 A 合并;Factory 进行中
 - [F→Rui] 等下一个工程案例;EDEM/ZWDEM 同卡对标数字由 Rui 在本地机器出
 
-**待启动**:B/C/D/E 各流第一阶段(开工提示词见 tasks/SESSION_*.md)
+**待启动**:C/D/E 各流第一阶段(开工提示词见 tasks/SESSION_*.md)
 
 ## 冲刺二(6/11–6/22,Fable 5 窗口期)——硬核前置原则
 
