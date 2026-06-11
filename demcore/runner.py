@@ -243,6 +243,17 @@ def run(scene: Scene, progress=None, return_sim=False):
             "energy_history": e_hist,
             "output_dir": out_dir if has_output_dir else None,
         }
+        # agent-readable warnings (no silent caps)
+        warnings = []
+        for inj in injectors:
+            if inj.pool:
+                warnings.append(
+                    f"injector at {tuple(round(c, 3) for c in inj.center)}: "
+                    f"injected {inj.injected}, {len(inj.pool)} still parked — "
+                    f"rate saturated by disk capacity ({inj.capacity}/batch) "
+                    f"or duration too short")
+        if warnings:
+            report["warnings"] = warnings
         if has_output_dir:
             with open(os.path.join(out_dir, "report.json"), "w",
                       encoding="utf-8") as f:

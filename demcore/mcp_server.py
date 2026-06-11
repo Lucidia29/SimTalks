@@ -99,9 +99,10 @@ def query_state(what: str = "summary") -> dict:
 
 
 @mcp.tool()
-def render_snapshot(png_path: str = "") -> dict:
+def render_snapshot(png_path: str = "", view: str = "side") -> dict:
     """Render the last run's final particle state to a PNG (visual check:
-    look for escaped particles, explosions, unphysical piles)."""
+    look for escaped particles, explosions, unphysical piles).
+    view: 'side' (xy plane, best for heaps/columns), 'top' (xz), 'iso'."""
     sim = _LAST["sim"]
     if sim is None:
         return {"error": "no run yet — call run_scene first"}
@@ -120,8 +121,9 @@ def render_snapshot(png_path: str = "") -> dict:
         return {"error": "no active particles to render"}
     vtp = png_abs[:-4] + ".vtp"
     dump_frame(vtp, xs[mask], float(sim.max_radius), vs[mask])
-    snapshot(vtp, png_abs)
-    return {"png": png_abs, "n_rendered": int(mask.sum())}
+    cpos = {"side": "xy", "top": "xz", "iso": None}.get(view, "xy")
+    snapshot(vtp, png_abs, cpos=cpos)
+    return {"png": png_abs, "n_rendered": int(mask.sum()), "view": view}
 
 
 @mcp.tool()
