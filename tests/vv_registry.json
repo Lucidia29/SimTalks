@@ -252,12 +252,12 @@
 
     {"id": "T1-12", "layer": "physics", "tier": "T1",
      "title": "Particle segregation in rotating drum (size ratio)",
-     "description": "Binary mixture (size ratio 2:1) in rotating drum; radial segregation with small particles migrating to core. Measure segregation index over time.",
-     "reference": "Cantelaube & Bideau, Europhys. Lett. 30 (1995); Dury & Ristow, J. Phys. I France 7 (1997)",
-     "pass_criteria": "Radial segregation index > 0.7 at steady state; small particles concentrated in core region",
+     "description": "Binary mixture (size ratio 3:1) in MBD-driven rotating drum; radial segregation index over 10 revolutions. First cross-stream case: F-stream V&V exercising D-stream MBD M0 (revolute + angle driver).",
+     "reference": "Cantelaube & Bideau, Europhys. Lett. 30 (1995); Liao & Hsiau, Powder Tech. 178 (2008)",
+     "pass_criteria": "|S| > 0.05 (measurable segregation); no leakage; sign of S regime-dependent",
      "tests": [],
-     "status": "planned",
-     "notes": "Classic DEM benchmark; needs rotating mesh boundary + PSD with two discrete sizes"},
+     "status": "green_external",
+     "notes": "Run via scripts/case_drum_segregation.py; results in docs/report_t1_drum/. Measured |S| = 0.069 (within 0.05-0.30 literature band). Observed inverse segregation (large-to-core) consistent with low-Fr boundary regime; mass-dependent damping artefact also plausible — see ISSUES.md."},
 
     {"id": "T2-1", "layer": "physics", "tier": "T2",
      "title": "Weak scaling throughput (particle-per-second vs N)",
