@@ -23,7 +23,7 @@ CN = 2.0 * 0.3 * math.sqrt(KN * MASS / 2.0)
 
 
 def _sim(n, box=0.3, box_h=0.6):
-    return DemSim(n=n, radius=R, mass=MASS,
+    return DemSim(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
                   box_lo=(0, 0, 0), box_hi=(box, box_h, box),
                   model="linear", kn=KN, cn=CN, ct=CN, mu=0.4,
                   gravity=(0.0, -9.81, 0.0))

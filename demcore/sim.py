@@ -42,6 +42,9 @@ EMPTY_SLOT = -1
 WALL_ID_BASE = -2     # box walls are partners -2..-7 (face index 0..5)
 MESH_PARTNER = -100   # mesh boundary i uses history partner id (-100 - i)
 
+OPEN_ALL = (True,) * 6    # domain = computational bounds, exit deletes
+WALLS_ALL = (False,) * 6  # all six faces are solid walls (V&V boxes etc.)
+
 
 @wp.func
 def wall_overlap(face: int, p: wp.vec3, r: float,
@@ -841,7 +844,7 @@ class DemSim:
                  mesh_vertices=None, mesh_faces=None, mesh_material=None,
                  meshes=None,
                  periodic=(False, False, False),
-                 open_faces=(False, False, False, False, False, False),
+                 open_faces=None,
                  bond_kn=0.0, bond_ks=None, bond_sigma_c=1e30,
                  bond_tau_c=1e30, bond_lambda=1.0, kb_slots=8,
                  global_damping=0.0,
@@ -969,7 +972,12 @@ class DemSim:
         self.time = 0.0      # accumulated physical time
         self.nsteps = 0      # steps taken
 
-        # outflow faces: order x-lo, x-hi, y-lo, y-hi, z-lo, z-hi
+        # outflow faces, order x-lo, x-hi, y-lo, y-hi, z-lo, z-hi.
+        # DEFAULT = all open (industry semantics: the domain is computational
+        # bounds, leaving it deletes the particle; EDEM-style). Containment
+        # must be explicit: walls via open_faces=WALLS_ALL or mesh geometry.
+        if open_faces is None:
+            open_faces = OPEN_ALL
         self.open_mask = 0
         for fi, op in enumerate(open_faces):
             if op:
@@ -1423,6 +1431,8 @@ class DemSim:
             b_mb=self.b_mb.numpy(),
             periodic=np.array([self.periodic[0], self.periodic[1],
                                self.periodic[2]], dtype=np.int32),
+            open_mask=np.int32(self.open_mask),
+            removed=np.int32(self.removed_count()),
             **{f"tab_{k}": self._tab[k].numpy() for k in _TAB_KEYS},
         )
 
@@ -1451,11 +1461,20 @@ class DemSim:
                 "faces": d["mesh_indices"].reshape(-1, 3),
                 "velocity": tuple(mm[0:3]), "omega": tuple(mm[3:6]),
                 "pivot": tuple(mm[6:9]), "material": int(d["mesh_mat"])})
+        if "open_mask" in d:
+            om = int(d["open_mask"])
+            open_faces = tuple(bool((om >> i) & 1) for i in range(6))
+        else:
+            open_faces = (False,) * 6   # pre-outflow checkpoints had walls
         sim = cls(n=int(d["n"]), radius=d["radius"], mass=d["mass"],
                   box_lo=tuple(d["box_lo"]), box_hi=tuple(d["box_hi"]),
                   model=model_name, gravity=tuple(d["gravity"]),
-                  periodic=per, meshes=mesh_specs,
+                  periodic=per, meshes=mesh_specs, open_faces=open_faces,
                   device=device, k_slots=int(d["k_slots"]), kb_slots=kb)
+        if "removed" in d:
+            sim._removed = wp.array(np.array([int(d["removed"])],
+                                             dtype=np.int32),
+                                    dtype=wp.int32, device=sim.device)
         dev = sim.device
         sim.wall_mat = int(d["wall_mat"])
         sim.time = float(d["time"])

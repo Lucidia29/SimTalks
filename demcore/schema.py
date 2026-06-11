@@ -50,8 +50,10 @@ class Domain(BaseModel):
     hi: Vec3 = Field(..., description="m")
     periodic: Tuple[bool, bool, bool] = (False, False, False)
     open_faces: Tuple[bool, bool, bool, bool, bool, bool] = Field(
-        (False,) * 6,
-        description="outflow faces, order: x-lo, x-hi, y-lo, y-hi, z-lo, z-hi")
+        (True,) * 6,
+        description="outflow faces (DEFAULT all open: leaving the domain "
+                    "deletes the particle, EDEM-style). Set false per face "
+                    "for solid walls; order: x-lo, x-hi, y-lo, y-hi, z-lo, z-hi")
     wall_material: str = Field(..., description="material name for box walls")
 
     @model_validator(mode="after")
