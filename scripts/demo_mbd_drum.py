@@ -69,7 +69,7 @@ def build_sim_and_mbd():
         device="cpu")
     sim.set_state(x=x0, v=v0)
 
-    mbd = MbdSystem(gravity=(0.0, -9.81, 0.0))
+    mbd = MbdSystem(gravity=(0.0, -9.81, 0.0), device=sim.device)  # match sim
     drum = mbd.add_body(mass=1.0, inertia=np.diag([0.01]*3), x=(0,0,0))
     mbd.add_revolute(drum, MbdSystem.GROUND, point=(0,0,0), axis=(0,0,1))
     mbd.add_angle_driver(drum, MbdSystem.GROUND, point=(0,0,0),
