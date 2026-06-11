@@ -2,6 +2,7 @@
 
 ## review_d6 遗留（SPRINT 级，冲刺内择机修；完整记录 docs/review_d6_findings.json）
 - 接触槽位溢出单侧降级违反牛顿第三定律（极端配位数时）→ 溢出时双侧降级或计数告警
+  （部分缓解 06-10：runner 按 PSD 尺寸比自动扩容 k_slots≤64，超界入 RunReport 告警；kernel 级溢出计数器仍待做）
 - 网格边界单历史槽在最近点跳变（凹角）时切向弹簧错误延续 → 按 face id 分槽
 - fp32 增量 bond 应力在准静态加载下被吸收（增量 < ulp）→ fp64 选项的实证依据之一
 - bond 剪切/弯曲矢量只做平面投影未随 n 共旋（大转动慢漂移）→ 共旋修正
@@ -13,6 +14,7 @@
 - frame_interval < dt 时静默无输出 → 校验告警；duration < dt/2 时 0 步"成功" → 报错
 - run_vv_gate 假定源码树布局（安装包场景失效）→ 用 importlib 定位
 
+- 粒径分布质量/体积加权基（psd.py 当前仅数量基；质量基需按 r^3 加权采样，feature_inventory §2.3）
 - 完整 Mindlin-Deresiewicz 部分滑移切向模型（或 Tsuji 积分型）——修正 HM no-slip 在近法向入射对 e_t 的高估（见 provenance_register 已知限制）
 - 多面体颗粒接触（GJK/EPA 路线）
 - CFD-DEM（笛卡尔网格 + 显式投影 + 几何多重网格，见 docs/sprint_plan.md 战略章节）

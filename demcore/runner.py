@@ -11,9 +11,10 @@ import numpy as np
 
 from .schema import Scene
 from .sim import DemSim, INACTIVE, stable_timestep
-from .generate import pack_box, park_inactive, DiskInjector
+from .generate import pack_box, pack_poly, park_inactive, DiskInjector
 from .h5io import H5Writer
 from .meshio import load_stl
+from .psd import sample_radii
 
 
 def _beta_from_restitution(e):
@@ -57,19 +58,30 @@ def build(scene: Scene):
             xs.append(pos)
             vs.append(np.asarray(src.velocities, dtype=np.float64)
                       if src.velocities is not None else np.zeros((n_s, 3)))
-            rs.append(np.full(n_s, src.radius))
-            mat_i = mat_index[src.material]
+            r_s = (np.asarray(src.radii, dtype=np.float64)
+                   if src.radii is not None else np.full(n_s, src.radius))
+            rs.append(r_s)
             rho = densities[src.material]
-            ms.append(np.full(n_s, 4 / 3 * math.pi * src.radius**3 * rho))
-            mats.append(np.full(n_s, mat_i, dtype=np.int32))
+            ms.append(4 / 3 * math.pi * r_s**3 * rho)
+            mats.append(np.full(n_s, mat_index[src.material], dtype=np.int32))
         elif src.kind == "packed_bed":
-            pos, r_pack = pack_box(src.count, src.region_lo, src.region_hi,
-                                   target_phi=src.target_phi, seed=src.seed)
+            if src.size is not None:
+                # independent child streams: radii sampling vs packer placement
+                ss = np.random.SeedSequence(src.seed).spawn(2)
+                r_s = sample_radii(src.size, src.count,
+                                   rng=np.random.default_rng(ss[0]))
+                pos = pack_poly(r_s, src.region_lo, src.region_hi, seed=ss[1])
+            else:
+                phi = src.target_phi if src.target_phi is not None else 0.64
+                pos, r_pack = pack_box(src.count, src.region_lo,
+                                       src.region_hi,
+                                       target_phi=phi, seed=src.seed)
+                r_s = np.full(len(pos), r_pack)
             xs.append(np.asarray(pos, dtype=np.float64))
             vs.append(np.zeros((len(pos), 3)))
-            rs.append(np.full(len(pos), r_pack))
+            rs.append(r_s)
             rho = densities[src.material]
-            ms.append(np.full(len(pos), 4 / 3 * math.pi * r_pack**3 * rho))
+            ms.append(4 / 3 * math.pi * r_s**3 * rho)
             mats.append(np.full(len(pos), mat_index[src.material], dtype=np.int32))
         elif src.kind == "injector":
             injector_specs.append(src)
@@ -87,14 +99,24 @@ def build(scene: Scene):
     r = np.concatenate(rs) if rs else np.zeros(0)
     m = np.concatenate(ms) if ms else np.zeros(0)
     mt = np.concatenate(mats) if mats else np.zeros(0, dtype=np.int32)
-    # parked injector particles appended at the end
+    # parked injector particles appended at the end; per-spec radii sampled
+    # here so masses/inertia are final before DemSim construction
+    injector_radii = []
     for s in injector_specs:
         rho = densities[s.material]
+        if s.size is not None:
+            # spawned child stream: keeps radii independent of the
+            # DiskInjector placement stream (which consumes raw s.seed)
+            child = np.random.SeedSequence(s.seed).spawn(1)[0]
+            r_s = sample_radii(s.size, s.count,
+                               rng=np.random.default_rng(child))
+        else:
+            r_s = np.full(s.count, s.radius)
+        injector_radii.append(r_s)
         x = np.vstack([x, np.zeros((s.count, 3))])
         v = np.vstack([v, np.zeros((s.count, 3))])
-        r = np.concatenate([r, np.full(s.count, s.radius)])
-        m = np.concatenate([m, np.full(s.count,
-                                       4 / 3 * math.pi * s.radius**3 * rho)])
+        r = np.concatenate([r, r_s])
+        m = np.concatenate([m, 4 / 3 * math.pi * r_s**3 * rho])
         mt = np.concatenate([mt, np.full(s.count, mat_index[s.material],
                                          dtype=np.int32)])
 
@@ -108,11 +130,31 @@ def build(scene: Scene):
                            "velocity": mb.velocity, "omega": mb.omega,
                            "pivot": mb.pivot})
 
+    # contact-history slots sized from the PSD spread: a large sphere coated
+    # by the smallest ones carries far more than the monodisperse kissing
+    # number (surface cap packing ~0.9069 -> N ~ 1.814/(1-cos t),
+    # sin t = r_min/(r_max+r_min)). Monodisperse keeps the default 16.
+    build_warnings = []
+    k_slots = 16
+    ratio = float(r.max() / r.min())
+    if ratio > 1.001:
+        sin_t = 1.0 / (1.0 + ratio)
+        n_est = 1.814 / (1.0 - math.sqrt(1.0 - sin_t * sin_t))
+        k_slots = int(min(64, max(16, math.ceil(n_est) + 4)))  # +4 walls/mesh
+        if math.ceil(n_est) + 4 > 64:
+            build_warnings.append(
+                f"size ratio r_max/r_min = {ratio:.2f}: largest particles "
+                f"can geometrically carry ~{n_est:.0f} contacts but "
+                "contact-history slots are capped at 64 — excess contacts "
+                "degrade to history-free friction (slot-overflow counter "
+                "is BACKLOG)")
+
     bonds = scene.bonds
     sim = DemSim(
         n=n, radius=r, mass=m,
         box_lo=scene.domain.lo, box_hi=scene.domain.hi,
         model=scene.contact_model.type,
+        k_slots=k_slots,
         materials=_materials_to_dicts(scene), mat=mt,
         wall_material=mat_index[scene.domain.wall_material],
         meshes=mesh_specs,
@@ -127,16 +169,20 @@ def build(scene: Scene):
         device=scene.solver.device,
     )
     sim.set_state(x=x, v=v)
+    # surfaced into the RunReport by run(); build() keeps its 2-tuple return
+    sim._build_warnings = build_warnings
 
     injectors = []
     if injector_specs:
         base = n_explicit
-        for s in injector_specs:
+        for s, r_s in zip(injector_specs, injector_radii):
             idx = range(base, base + s.count)
             park_inactive(sim, idx)
+            # lattice pitch from the largest radius in this source keeps
+            # birth overlap-free for every sampled pair
             inj = DiskInjector(sim, center=s.center, radius=s.disk_radius,
                                direction=s.direction, speed=s.speed,
-                               rate=s.rate, particle_radius=s.radius,
+                               rate=s.rate, particle_radius=float(r_s.max()),
                                seed=s.seed)
             inj.pool = [int(i) for i in idx]
             injectors.append(inj)
@@ -210,7 +256,7 @@ def run(scene: Scene, progress=None, return_sim=False):
                     xs, vs_ = sim.get_state()
                     mask = (sim.flags.numpy() & INACTIVE) == 0
                     dump_frame(os.path.join(out_dir, f"frame_{k:04d}.vtp"),
-                               xs[mask], float(sim.max_radius), vs_[mask])
+                               xs[mask], sim.radius.numpy()[mask], vs_[mask])
                 if h5_writer is not None:
                     h5_writer.write_frame(sim)
                 e = sim.energy()
@@ -240,7 +286,7 @@ def run(scene: Scene, progress=None, return_sim=False):
             "output_dir": out_dir if has_output_dir else None,
         }
         # agent-readable warnings (no silent caps)
-        warnings = []
+        warnings = list(getattr(sim, "_build_warnings", []))
         for inj in injectors:
             if inj.pool:
                 warnings.append(

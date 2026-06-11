@@ -5,6 +5,8 @@ then grow their radius while DEM-relaxing overlaps, until the target solid
 fraction or jamming. This reaches random close packing (~0.64), unlike a
 poured bed (~0.60). Reference method family: Lubachevsky & Stillinger (1990);
 He, Ekere & Cai (1999). Returns positions + radius for a fixed-n DemSim.
+pack_poly is the polydisperse variant: prescribed radii, proportional scale
+growth to s=1, loud failure on jamming (radii are never silently shrunk).
 
 DiskInjector activates pre-allocated INACTIVE particles (fixed-n design, see
 docs/result_format_spec.md) in batches on a jittered disk lattice. Overlap-free
@@ -37,9 +39,11 @@ def packing_fraction(x, radius, lo, hi, margin=None):
 
 
 def _mean_overlap_ratio(x, r, lo, hi):
-    """Mean center-overlap / (2r) over overlapping pairs, via a numpy cell list.
-    0 = no interpenetration; the jamming target keeps this very small."""
-    cell = 2.0 * r
+    """Mean center-overlap / (ri+rj) over overlapping pairs, via a numpy cell
+    list. r is a scalar or per-particle array. 0 = no interpenetration; the
+    jamming target keeps this very small."""
+    r = np.broadcast_to(np.asarray(r, dtype=float), (len(x),))
+    cell = 2.0 * float(r.max())
     idx = np.floor((x - lo) / cell).astype(np.int64)
     buckets = {}
     for i, c in enumerate(map(tuple, idx)):
@@ -55,8 +59,9 @@ def _mean_overlap_ratio(x, r, lo, hi):
             for j in neigh:
                 if j > i:
                     d = math.dist(x[i], x[j])
-                    if d < 2.0 * r:
-                        tot += (2.0 * r - d) / (2.0 * r)
+                    s = r[i] + r[j]
+                    if d < s:
+                        tot += (s - d) / s
                         cnt += 1
     return (tot / cnt) if cnt else 0.0
 
@@ -106,6 +111,87 @@ def pack_box(n, box_lo, box_hi, target_radius=None, target_phi=0.64,
         r = min(r * rate, cap)
 
     return best_x, best_r
+
+
+def pack_poly(radii, box_lo, box_hi, seed=0, device=None, max_macro=200,
+              relax_steps=200, grow_rate=1.03, max_overlap=0.02,
+              verbose=False):
+    """Pack spheres with PRESCRIBED radii (polydisperse) by scale growth.
+
+    Same radius-growth relaxation as pack_box, but all radii grow
+    proportionally (s * radii) from a dilute seed scale to s = 1, so the
+    final radii are exactly the prescribed ones (LS-style growth handles
+    arbitrary size mixtures; Lubachevsky & Stillinger 1990). Transient
+    overlap above tolerance pauses growth for extra relaxation; if the
+    overlap cannot be relaxed away the assembly is jammed and a
+    RuntimeError is raised — sizes are never silently shrunk.
+    Returns positions[n, 3] (float32).
+    """
+    radii = np.asarray(radii, dtype=float)
+    n = len(radii)
+    lo = np.asarray(box_lo, dtype=float)
+    hi = np.asarray(box_hi, dtype=float)
+    vol_box = float(np.prod(hi - lo))
+    vol_solid = float((4.0 / 3.0 * math.pi * radii ** 3).sum())
+    phi_target = vol_solid / vol_box
+    if phi_target >= 0.74:
+        raise ValueError(
+            f"prescribed radii demand phi={phi_target:.3f} >= 0.74 "
+            "(close-packing bound) — reduce count, shrink sizes or "
+            "enlarge the region")
+    edge = hi - lo
+    r_max = float(radii.max())
+    if (2.0 * r_max >= edge).any():
+        ax = int(np.argmin(edge))
+        raise ValueError(
+            f"largest sphere (diameter {2.0 * r_max:.4g}) does not fit the "
+            f"region (smallest edge {float(edge[ax]):.4g} on axis {ax}) — "
+            "the per-particle wall clip would otherwise silently push it "
+            "through the wall")
+    rng = np.random.default_rng(seed)
+    # dilute start (phi ~ 0.18 like pack_box), capped so dilute targets
+    # still get growth headroom to relax initial random overlaps
+    s = min((0.18 * vol_box / vol_solid) ** (1.0 / 3.0), 0.6)
+    x = lo + rng.random((n, 3)) * (hi - lo)
+
+    mass = 1.0
+    kn = 1e4
+    cn = 2.0 * 1.0 * math.sqrt(kn * mass / 2.0)   # critically damped
+    dt = 0.10 * math.sqrt(mass / kn)
+    stall = 0
+    for macro in range(max_macro):
+        r_now = s * radii
+        sim = DemSim(n=n, radius=r_now, mass=mass, box_lo=tuple(lo),
+                     box_hi=tuple(hi), model="linear", kn=kn, cn=cn,
+                     gravity=(0.0, 0.0, 0.0), device=device, k_slots=32)
+        sim.set_state(x=x, v=np.zeros((n, 3)))
+        for _ in range(relax_steps):
+            sim.step(dt)
+        x = np.clip(sim.get_state()[0].astype(np.float64),
+                    lo + r_now[:, None], hi - r_now[:, None])
+
+        ov = _mean_overlap_ratio(x, r_now, lo, hi)
+        phi = packing_fraction(x, r_now, lo, hi)
+        if verbose:
+            print(f"macro {macro}: s={s:.4f} phi={phi:.4f} overlap={ov:.4f}")
+        if s >= 1.0 and ov <= max_overlap:
+            return x.astype(np.float32)
+        if ov > max_overlap:
+            stall += 1
+            if stall >= 8:
+                raise RuntimeError(
+                    f"polydisperse packing jammed at scale {s:.3f} "
+                    f"(phi={phi:.3f}, overlap={ov:.3f}) before reaching the "
+                    f"prescribed radii (target phi={phi_target:.3f}) — "
+                    "reduce count, shrink sizes or enlarge the region")
+            continue          # relax more at the same scale
+        stall = 0
+        # slow the growth once contacts engage, as in pack_box
+        rate = grow_rate if ov < 0.002 else 1.0 + 0.2 * (grow_rate - 1.0)
+        s = min(s * rate, 1.0)
+    raise RuntimeError(
+        f"pack_poly did not converge within {max_macro} macro iterations "
+        f"(scale {s:.3f}, target phi={phi_target:.3f})")
 
 
 def park_inactive(sim, indices, anchor=None):
