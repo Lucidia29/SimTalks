@@ -107,7 +107,16 @@ class ParticleMbdCoupling(FieldPlugin):
         self._bindings.append((
             mesh_index, body,
             wp.array(r_local, dtype=wp.vec3d, device=sim.device)))
-        self._bind_body = None                    # rebuild index arrays
+        # push the surface motion arrays NOW: the first compute_forces of the
+        # next step runs before any post_force hook and must already see the
+        # body's initial velocity field (codex_D02 finding #3)
+        self._build_index_arrays(sim)
+        wp.launch(_surface_motion_update, dim=len(self._bindings),
+                  device=sim.device,
+                  inputs=[self.mbd.b_x, self.mbd.b_v, self.mbd.b_w,
+                          self._bind_body, self._bind_mesh,
+                          sim._mesh_vels, sim._mesh_omegas,
+                          sim._mesh_pivots])
         return self
 
     def _build_index_arrays(self, sim):

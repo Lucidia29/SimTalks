@@ -100,38 +100,32 @@ sim._advance_meshes 对零运动 mesh `continue`（sim.py:1261），不会与我
 全部 device-side，无 host 往返（E-9 守则）。refit 频率先随 mesh_advance_every
 对齐，性能再调。
 
-### 5.2 上行（接触 → MBD），需要 sim.py 写窗口（M0.3 前提）
+### 5.2 上行（接触 → MBD）——**权威设计已由 A 流裁决**
 
-**设计修正（06-11）**：第一版提案用 `wp.atomic_add` 直接累加——被否决，因为
-浮点原子加的求和顺序不确定，会把**位级确定性**（仓库核心性质，T0 确定性测试
-50 万颗粒 bitwise=YES）在 MBD 耦合路径上破坏掉。改为逐颗粒贡献 + 固定顺序归约，
-顺带把求和精度升到 fp64。
+> **本节历史提案已被取代**。权威接口 = main 分支 `docs/coupling_mesh_feedback.md`
+> （A 流 2026-06-11，3 路设计 + 对抗验证）。sim.py 写窗口由 A 流在 D 到 M0.3
+> 时落地（该文档 §6 已精确到行）。
 
-提案（sim.py 最小 diff，~15 行，零开销可关断）：
-1. compute_forces 增加输入：`mesh_bound_slot: wp.array(dtype=wp.int32)`
-   （n_mesh，绑定槽号，未绑定 = -1）、`pw_f / pw_t: wp.array2d(dtype=wp.vec3)`
-   （形状 (n, n_bound)，无绑定时传 (1,1) 哑数组）；
-2. mesh 接触分支（sim.py:313-336）改动：每 (颗粒 i, mesh) 闭点查询每步恰好
-   命中一次，故无需原子操作，直接赋值：
-   ```
-   bs = mesh_bound_slot[mesh_i]
-   if bs >= 0:
-       # 接触则写反作用，否则写零（同一线程独占 (i,bs)，无竞争）
-       pw_f[i, bs] = rf          # rf = -wp.spatial_bottom(ft)，无接触时 = 0
-       pw_t[i, bs] = wp.cross(cp, rf)   # 力矩绕世界原点
-   ```
-   注意：查询不命中也要清零（上一步残留），实现上在 mesh_i 循环里 bound mesh
-   先置零、命中再覆写。
-3. 归约（在 coupling/particle_mbd.py 里做，不占 sim.py）：每绑定槽一个固定顺序
-   fp64 求和 kernel（M0 规模单线程扫 n 即可，1e6 级颗粒后续换固定树形归约），
-   得 F_total 与 τ_origin；换算 τ_com = τ_origin − x_com × F_total 写入
-   mbd.t_ext / f_ext。颗粒自旋力矩的反作用已含在 cp×(-f) 中（切向力臂）。
+我方两版提案的演进与 A 裁决的差异，留痕备查：
+- v1 atomic_add 累加：**自我否决 + A 独立否决**（破坏位级确定性 T0-16 + 可微 E-1/E-9）；
+- v2 逐颗粒绑定槽 + 绕世界原点力矩：方向对（atomic-free 定序归约），但两处被 A 校正：
+  1. **cell 键复用既有 history 槽位 k**（`find_or_claim_slot` 已给），免新映射，
+     prune_slots 顺带清零——优于我的"绑定槽 + 先置零再覆写"；
+  2. **存接触点 cp 而非绕世界原点力矩**：|pivot| ≫ 体尺寸时 `M − pivot×F` 有
+     fp32 灾难性抵消；gather 内 `(cp − pivot)×f` 先减后叉乘，天然规避。已采纳。
+- 归约两段式镜像 clump_reduce（per-particle staging 行独占 + per-body 升序列求和），
+  与我"固定顺序归约"同思路，形态更优。
+- M0.3 时 coupling/particle_mbd.py 按该文档 §3/§7 实现 staging + reduce 与
+  Coupler ABC 迁移（现 FieldPlugin 形态被 A 确认方向正确，§7 落地后机械迁移）。
 
-确定性论证：写入按 (i, bs) 独占无竞争；归约顺序固定 → 全链路 bitwise 可复现。
-精度论证：千级接触 fp32 逐项 + fp64 归约，相对误差 ~1e-7 量级，满足 T0-M6 5%
-判据余量 5 个数量级。
+### 5.3 下行实现状态（M0.2 已落地，超前满足 §4 缺口）
 
-等 A 流批窗口；批前 M0.1/M0.2 不受阻。
+coupling_mesh_feedback.md §4 指出"mesh 速度表必须设备 kernel 更新，否则可微性
+主张不成立（host 路径仅 M0.2 可接受）"。**本流 M0.2 实现从第一版就是设备
+kernel**（`_surface_motion_update`，dim=bindings，fp64 体状态→fp32 表面运动表，
+零 host 往返），无需 M2+ 返工。皮肤顶点同理（`_skin_update` 设备 kernel +
+refit）。绑定 mesh 声明零规定运动，_advance_meshes 自然跳过（sim.py:1261）——
+等 A 落 driven-mesh mask 后切换为显式 mask。
 
 ## 6. V&V 定义（M0 验收线）
 

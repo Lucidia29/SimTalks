@@ -81,6 +81,12 @@ class MbdSystem:
                 raise ValueError("dynamic body needs positive-definite inertia "
                                  "(idealized thin rods: give the small but "
                                  "finite axial term)")
+        elif np.any(np.asarray(v, dtype=np.float64)) or \
+                np.any(np.asarray(w, dtype=np.float64)):
+            # fixed kills accelerations, not velocities — a fixed body with
+            # initial velocity would silently drift (codex_D02 finding #4)
+            raise ValueError("fixed body must have zero initial v and w "
+                             "(prescribed motion goes through drivers)")
         qn = np.asarray(q, dtype=np.float64)
         qn = qn / np.linalg.norm(qn)
         self._bodies.append(dict(
@@ -231,7 +237,12 @@ class MbdSystem:
         self.j_rc = wp.array(j_rc, dtype=_FLOAT64, device=dev)
         self.j_drv = arr(j_drv, wp.vec3d)
         self.j_theta_last = wp.zeros(nj, dtype=_FLOAT64, device=dev)
+        self.j_alarm = wp.zeros(max(nj, 1), dtype=wp.int32, device=dev)
         self.j_row0 = arr(j_row0, wp.int32)
+        # fastest driver command rate, for the per-step Nyquist guard
+        self._drv_rate_max = max(
+            (abs(jt["drv"][1]) for jt in self._joints
+             if jt["type"] == K.J_DRIVER_ANGLE), default=0.0)
 
         mr = max(m, 1)
         self.row_a = wp.zeros(mr, dtype=wp.int32, device=dev)
@@ -255,6 +266,11 @@ class MbdSystem:
         baumgarte_factor / dt (alpha = beta)."""
         if not self._finalized:
             raise RuntimeError("finalize() before step()")
+        if self._drv_rate_max * dt > 1.5:
+            raise ValueError(
+                f"driver rate {self._drv_rate_max:g} rad/s at dt={dt:g} "
+                "exceeds the unwrap Nyquist guard (|omega|*dt < 1.5); "
+                "reduce dt or the driver speed")
         a = self.baumgarte_factor / dt if alpha is None else alpha
         b = a if beta is None else beta
         dev = self.device
@@ -268,7 +284,7 @@ class MbdSystem:
                 self.b_x, self.b_q, self.b_v, self.b_w,
                 self.j_type, self.j_a, self.j_b, self.j_pa, self.j_pb,
                 self.j_fa, self.j_fb, self.j_rc, self.j_drv,
-                self.j_theta_last, self.j_row0,
+                self.j_theta_last, self.j_alarm, self.j_row0,
                 _FLOAT64(self.time), _FLOAT64(a), _FLOAT64(b),
                 self.row_a, self.row_b, self.jva, self.jwa, self.jvb,
                 self.jwb, self.rhs, self.phi])
@@ -295,9 +311,29 @@ class MbdSystem:
                     v=self.b_v.numpy(), w=self.b_w.numpy())
 
     def constraint_violation(self):
-        """max |phi| over all rows as of the LAST assembled step."""
+        """max |phi| over all rows at the CURRENT (post-step) state.
+
+        Re-assembles the rows diagnostically — step() leaves phi at the
+        pre-integration state, which understates the drift by one step
+        (codex_D02 finding #1). The unwrap update is idempotent at a fixed
+        state, so the extra assemble is safe. Raises if the driver unwrap
+        watchdog has fired at any point (loud failure, no silent aliasing)."""
         if self.m == 0:
             return 0.0
+        z = _FLOAT64(0.0)
+        wp.launch(K.mbd_assemble, dim=self.nj, device=self.device, inputs=[
+            self.b_x, self.b_q, self.b_v, self.b_w,
+            self.j_type, self.j_a, self.j_b, self.j_pa, self.j_pb,
+            self.j_fa, self.j_fb, self.j_rc, self.j_drv,
+            self.j_theta_last, self.j_alarm, self.j_row0,
+            _FLOAT64(self.time), z, z,
+            self.row_a, self.row_b, self.jva, self.jwa, self.jvb,
+            self.jwb, self.rhs, self.phi])
+        if self.nj > 0 and self.j_alarm.numpy()[:self.nj].any():
+            raise RuntimeError(
+                "driver unwrap watchdog fired: a step saw relative rotation "
+                "near/above pi — angle history is unreliable (reduce dt or "
+                "driver/body spin rate)")
         return float(np.abs(self.phi.numpy()[:self.m]).max())
 
     def joint_multipliers(self, joint_id):

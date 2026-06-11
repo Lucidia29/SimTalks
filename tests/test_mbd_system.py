@@ -69,6 +69,9 @@ def test_api_contracts():
     with pytest.raises(ValueError):
         s.add_body(mass=1.0, inertia=np.diag([1.0, 1.0, 0.0]),
                    x=(0, 0, 0))                                    # singular
+    with pytest.raises(ValueError):
+        s.add_body(mass=1.0, inertia=np.eye(3), x=(0, 0, 0),
+                   v=(1.0, 0.0, 0.0), fixed=True)   # fixed + velocity drifts
     b = s.add_body(mass=1.0, inertia=np.eye(3), x=(0, 0, 0))
     with pytest.raises(ValueError):
         s.add_revolute(MbdSystem.GROUND, b, (0, 0, 0), (0, 0, 1))  # ground on a
@@ -79,3 +82,43 @@ def test_api_contracts():
         s.add_body(mass=1.0, inertia=np.eye(3), x=(0, 0, 0))
     with pytest.raises(RuntimeError):
         s.finalize()
+
+
+def test_spherical_pendulum_energy():
+    """3D spherical pendulum (out-of-plane velocity): energy conserved and
+    the pivot distance locked — exercises the standalone spherical joint."""
+    s = MbdSystem(gravity=(0.0, -9.81, 0.0))
+    length = 1.0
+    u = np.array([np.sin(0.8), -np.cos(0.8), 0.0])
+    com = 0.5 * length * u
+    inertia = (1.0 * length ** 2 / 12.0) * (np.eye(3) - np.outer(u, u)) \
+        + 5e-5 * np.outer(u, u)
+    # out-of-plane swing; v = w x r keeps the initial state consistent with
+    # the velocity-level constraint (no Baumgarte transient at t=0)
+    w0 = np.array([0.5, 0.3, 2.0])
+    b = s.add_body(mass=1.0, inertia=inertia, x=com, v=np.cross(w0, com),
+                   w=w0)
+    s.add_spherical(b, MbdSystem.GROUND, point=(0.0, 0.0, 0.0))
+    s.finalize()
+    e0 = s.energy()["total"]
+    d0 = np.linalg.norm(s.get_state()["x"][0])
+    for _ in range(20000):
+        s.step(1e-4)
+    e1 = s.energy()["total"]
+    d1 = np.linalg.norm(s.get_state()["x"][0])
+    assert abs(e1 - e0) / abs(e0) < 1e-3
+    assert abs(d1 - d0) < 1e-6           # COM stays on the sphere
+    assert s.constraint_violation() < 1e-6
+
+
+def test_driver_nyquist_guard():
+    """Per-step driver rotation must stay well below pi (unwrap aliasing)."""
+    s = MbdSystem(gravity=(0.0, 0.0, 0.0))
+    b = s.add_body(mass=1.0, inertia=np.eye(3), x=(0, 0, 0))
+    s.add_revolute(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    s.add_angle_driver(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1),
+                       omega=100.0)
+    s.finalize()
+    with pytest.raises(ValueError):
+        s.step(0.1)            # 100 * 0.1 = 10 rad/step >> guard
+    s.step(1e-3)               # 0.1 rad/step is fine

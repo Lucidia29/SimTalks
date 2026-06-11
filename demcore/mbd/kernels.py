@@ -82,6 +82,7 @@ def mbd_assemble(
     j_rc: wp.array2d(dtype=wp.float64),  # per-row constants (initial phi values)
     j_drv: wp.array(dtype=wp.vec3d),    # driver: (theta_offset, omega, unused)
     j_theta_last: wp.array(dtype=wp.float64),  # driver unwrap state
+    j_alarm: wp.array(dtype=wp.int32),  # driver unwrap aliasing watchdog
     j_row0: wp.array(dtype=wp.int32),
     # params
     t_now: wp.float64,
@@ -152,7 +153,7 @@ def mbd_assemble(
                 jwb[r] = wp.cross(e, db)
                 phi_k = phi_v[k] - j_rc[j, k]
                 phi_out[r] = phi_k
-                rhs[r] = (gam_v[k] - wp.float64(2.0) * alpha * phid_v[k]
+                rhs[r] = (gam_v[k] - wp.float64(0.0) * alpha * phid_v[k]
                           - beta * beta * phi_k)
         if typ == J_REVOLUTE:
             # 2 dot-1 rows: axis_a . x_b = c3, axis_a . y_b = c4
@@ -240,6 +241,11 @@ def mbd_assemble(
         th_prev = j_theta_last[j]
         dth = th_raw - th_prev
         dth = dth - _TWO_PI * wp.round(dth / _TWO_PI)
+        # unwrap aliasing watchdog: per-step relative rotation approaching pi
+        # means the nearest-branch unwrap may have picked the wrong winding
+        # (codex_D02 finding #2). Flag loudly, never truncate silently.
+        if wp.abs(dth) > wp.float64(1.5):
+            j_alarm[j] = 1
         th = th_prev + dth
         j_theta_last[j] = th
         f_t = j_drv[j][0] + j_drv[j][1] * t_now
