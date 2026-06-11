@@ -98,16 +98,15 @@ def build(scene: Scene):
         mt = np.concatenate([mt, np.full(s.count, mat_index[s.material],
                                          dtype=np.int32)])
 
-    # --- mesh boundary (v1: at most one) ------------------------------------
-    mesh_v = mesh_f = None
-    mesh_mat = None
-    if scene.mesh_boundaries:
-        if len(scene.mesh_boundaries) > 1:
-            raise ValueError("v1 supports a single mesh boundary")
-        mb = scene.mesh_boundaries[0]
-        mesh_v, mesh_f = load_stl(mb.stl_path)
-        mesh_v = mesh_v + np.asarray(mb.translate, dtype=np.float32)
-        mesh_mat = mat_index[mb.material]
+    # --- mesh boundaries (any count, each with material + rigid motion) ----
+    mesh_specs = []
+    for mb in scene.mesh_boundaries:
+        mv, mf = load_stl(mb.stl_path)
+        mv = mv + np.asarray(mb.translate, dtype=np.float32)
+        mesh_specs.append({"vertices": mv, "faces": mf,
+                           "material": mat_index[mb.material],
+                           "velocity": mb.velocity, "omega": mb.omega,
+                           "pivot": mb.pivot})
 
     bonds = scene.bonds
     sim = DemSim(
@@ -116,7 +115,7 @@ def build(scene: Scene):
         model=scene.contact_model.type,
         materials=_materials_to_dicts(scene), mat=mt,
         wall_material=mat_index[scene.domain.wall_material],
-        mesh_vertices=mesh_v, mesh_faces=mesh_f, mesh_material=mesh_mat,
+        meshes=mesh_specs,
         periodic=scene.domain.periodic,
         bond_kn=bonds.kn if bonds else 0.0,
         bond_ks=(bonds.ks if bonds and bonds.ks else None),
@@ -128,9 +127,6 @@ def build(scene: Scene):
         device=scene.solver.device,
     )
     sim.set_state(x=x, v=v)
-    if scene.mesh_boundaries:
-        mb = scene.mesh_boundaries[0]
-        sim.set_mesh_motion(mb.velocity, mb.omega, mb.pivot)
 
     injectors = []
     if injector_specs:

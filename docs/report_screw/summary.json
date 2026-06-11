@@ -1,0 +1,21 @@
+{
+ "n": 300000,
+ "steps": 50,
+ "dt": 4e-06,
+ "sim_time": 0.00019999999999999998,
+ "wall_s": 28.4,
+ "particle_steps_per_s": 527573,
+ "wall_per_sim_second": 142160.3,
+ "mesh_advance_every": 5,
+ "device": "cpu",
+ "metrics": [
+  {
+   "t": 0.0002,
+   "conveyed": 811,
+   "max_v": 1.1116364002227783,
+   "mean_v": 0.049371469765901566,
+   "pps": 545415.7594525967,
+   "finite": true
+  }
+ ]
+}
