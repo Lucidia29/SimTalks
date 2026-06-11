@@ -10,8 +10,11 @@ Modules
 -------
 poisson_gmg : geometric-multigrid solver for the cell-centred, pure-Neumann
     pressure Poisson equation that arises in the fractional-step projection.
+mac2d : 2-D incompressible Navier-Stokes on a MAC staggered grid via
+    fractional-step projection (first consumer of poisson_gmg).
 """
 
 from .poisson_gmg import PoissonGMG2D
+from .mac2d import MACSolver2D
 
-__all__ = ["PoissonGMG2D"]
+__all__ = ["PoissonGMG2D", "MACSolver2D"]
