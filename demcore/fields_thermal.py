@@ -17,17 +17,26 @@ Independent implementation from public literature:
     resistance, so particles are internally near-isothermal.
   # provenance: see register #19
 
-Standalone module: reads DemSim state (positions, radii, flags, hash
-grid, material table) and owns its own temperature/heat-rate arrays.
-Does NOT modify sim.py (FieldPlugin hook from stream A pending).  Drive
-it explicitly next to the mechanical step:
+Reads DemSim state (positions, radii, flags, hash grid, material table)
+and owns its own temperature/heat-rate arrays.  Two driving modes:
 
-    sim.step(dt)
-    field.step(dt, rebuild_grid=False)   # reuse the grid sim just built
+1. attached (standard FieldPlugin interface; thermal advances with the
+   mechanical dt at the post_integrate hook, reusing the hash grid the
+   step just built):
 
-or thermal-only on a static skeleton:
+       field = ThermalField(sim, k_s=50.0, c_p=500.0)
+       sim.attach_plugin(field)
+       sim.step(dt)                     # mechanics + conduction together
 
-    field.step(dt)                       # default rebuilds the grid
+   The mechanical (Rayleigh-bounded) dt is normally orders of magnitude
+   below the conduction bound; check field.stable_dt() at setup when in
+   doubt (no per-step host check -- that would violate G-1).
+
+2. standalone on a static skeleton (thermal-only V&V, or a different
+   thermal dt):
+
+       field.step(dt)                   # default rebuilds the grid
+       field.step(dt, rebuild_grid=False)   # reuse after a manual sim.step
 
 Scope v1 (documented limits):
   - particle-particle conduction only; box walls and triangle meshes are
@@ -48,6 +57,7 @@ import math
 import numpy as np
 import warp as wp
 
+from .core.plugins import FieldPlugin
 from .sim import INACTIVE
 
 
@@ -119,14 +129,19 @@ def integrate_temperature(
     temp[i] = temp[i] + dt * qdot[i] / heat_cap[i]
 
 
-class ThermalField:
+class ThermalField(FieldPlugin):
     """Lumped per-particle temperature field driven by contact conduction.
+
+    A FieldPlugin: attach with ``sim.attach_plugin(field)`` to advance the
+    temperature inside ``sim.step`` (post_integrate, grid reused), or call
+    ``field.step(dt)`` standalone.
 
     Parameters
     ----------
     sim : DemSim
         Host simulation; positions/radii/materials/hash grid are read,
-        nothing on it is written.
+        nothing on it is written (attaching only adds the ``temperature``
+        field alias).
     k_s : float or sequence
         Solid thermal conductivity [W/(m K)], scalar or one value per
         material index of `sim`.
@@ -139,8 +154,11 @@ class ThermalField:
         H = 4 a / (1/k_eq + R_c); 0 recovers Batchelor & O'Brien.
     """
 
+    name = "thermal_conduction"
+
     def __init__(self, sim, k_s, c_p, t_init=300.0, contact_resistance=0.0):
         self.sim = sim
+        self._attached = None
         dev = sim.device
         n = sim.n
 
@@ -186,12 +204,31 @@ class ThermalField:
         self.qdot = wp.zeros(n, dtype=float, device=dev)
         self.hsum = wp.zeros(n, dtype=float, device=dev)
 
+    # -- FieldPlugin hooks ------------------------------------------------
+    def register_fields(self, sim):
+        if sim is not self.sim:
+            raise ValueError("attaching to a different sim than the one "
+                             "this ThermalField was built for")
+        self._attached = sim
+        # canonical per-particle field alias for I/O / viz layers
+        if not hasattr(sim, "temperature"):
+            sim.temperature = self.temp
+            if not hasattr(sim, "_field_names"):
+                sim._field_names = []
+            sim._field_names.append("temperature")
+
+    def post_integrate(self, sim, dt):
+        # the mechanical step built the hash grid at its start; reuse it
+        self.step(dt, rebuild_grid=False)
+
     # -- state I/O -----------------------------------------------------
     def set_temperature(self, values):
         arr = np.asarray(values, dtype=np.float32)
         if arr.ndim == 0:
             arr = np.full(self.sim.n, float(values), dtype=np.float32)
         self.temp = wp.array(arr, dtype=float, device=self.sim.device)
+        if self._attached is not None:
+            self._attached.temperature = self.temp   # keep the alias fresh
 
     def get_temperature(self):
         return self.temp.numpy()

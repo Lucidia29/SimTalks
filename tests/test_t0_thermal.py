@@ -178,3 +178,34 @@ def test_no_contact_no_flux():
     for _ in range(50):
         field.step(1.0)
     assert np.array_equal(field.get_temperature(), t0)
+
+
+def test_thermal_as_field_plugin():
+    """Attached mode: the same two-sphere decay as T0-11, but conduction is
+    advanced INSIDE sim.step through the FieldPlugin post_integrate hook
+    (frozen contact pair, grid reused from the mechanical step)."""
+    from demcore.sim import FIX_TRANSLATION, FIX_ROTATION
+
+    sim = _static_sim([[1.0, 1.0, 1.0], [1.0 + 2.0 * R - DELTA, 1.0, 1.0]])
+    sim.set_state(x=[[1.0, 1.0, 1.0], [1.0 + 2.0 * R - DELTA, 1.0, 1.0]],
+                  v=np.zeros((2, 3)),
+                  flags=[FIX_TRANSLATION | FIX_ROTATION] * 2)
+    field = ThermalField(sim, k_s=K_S, c_p=CP)
+    sim.attach_plugin(field)
+    field.set_temperature([300.0, 400.0])
+
+    # canonical field alias registered and kept fresh across set_temperature
+    assert sim.temperature is field.temp
+    assert "temperature" in sim._field_names
+
+    h_ana = 2.0 * K_S * A_CONTACT
+    tau = CAP / (2.0 * h_ana)
+    dt = tau / 2000.0
+    for _ in range(2000):                            # t = tau, mechanics on
+        sim.step(dt)
+
+    t = field.get_temperature()
+    assert abs((t[1] - t[0]) / (100.0 * math.exp(-1.0)) - 1.0) < 0.01
+    assert abs(0.5 * (t[0] + t[1]) - 350.0) < 0.01
+    # the frozen pair did not move
+    assert float(np.abs(sim.v.numpy()).max()) == 0.0
