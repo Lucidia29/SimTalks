@@ -1,0 +1,108 @@
+"""T0-M5: MBD-driven mesh boundary vs the existing kinematic motion path.
+
+Same physics, two code paths: a tumbler box spun at constant omega either by
+the prescribed-motion machinery (sim._advance_meshes closed form) or by an
+MBD body (revolute + angle driver) driving the skin via ParticleMbdCoupling.
+
+Two layers of comparison:
+  1. skin vertices after N steps — pure drive-path equivalence, no chaos;
+  2. particle end state — end-to-end, short window to bound the chaotic
+     amplification of fp32-level path differences through contacts.
+"""
+import numpy as np
+
+from demcore.sim import DemSim
+from demcore.mbd import MbdSystem
+from demcore.coupling.particle_mbd import ParticleMbdCoupling
+
+OMEGA = 10.0
+HALF = 0.1
+
+
+def _box_mesh(half=HALF):
+    v = np.array([[sx * half, sy * half, sz * half]
+                  for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)],
+                 dtype=np.float64)
+    # 12 triangles over the 6 faces of the cube (winding irrelevant —
+    # contact uses unsigned closest-point queries)
+    f = np.array([
+        [0, 1, 3], [0, 3, 2],      # x = -h
+        [4, 6, 7], [4, 7, 5],      # x = +h
+        [0, 4, 5], [0, 5, 1],      # y = -h
+        [2, 3, 7], [2, 7, 6],      # y = +h
+        [0, 2, 6], [0, 6, 4],      # z = -h
+        [1, 5, 7], [1, 7, 3],      # z = +h
+    ], dtype=np.int32)
+    return v, f
+
+
+def _particles():
+    x = np.array([[0.03, -0.05, 0.02],
+                  [-0.04, -0.05, -0.02],
+                  [0.0, -0.02, 0.0],
+                  [-0.02, 0.01, 0.03]])
+    v = np.zeros_like(x)
+    return x, v
+
+
+def _make_sim(mesh_omega):
+    verts, faces = _box_mesh()
+    x0, v0 = _particles()
+    sim = DemSim(
+        n=len(x0), radius=0.015, mass=0.01,
+        box_lo=(-1.0, -1.0, -1.0), box_hi=(1.0, 1.0, 1.0),
+        model="linear", kn=1.0e4, cn=2.0, kt=2857.0, ct=2.0, mu=0.4,
+        meshes=[{"vertices": verts, "faces": faces,
+                 "velocity": (0.0, 0.0, 0.0),
+                 "omega": (0.0, 0.0, mesh_omega),
+                 "pivot": (0.0, 0.0, 0.0)}],
+        device="cpu")
+    sim.set_state(x=x0, v=v0)
+    return sim
+
+
+def test_t0_m5_drum_equivalence():
+    dt = 1e-4
+    n_steps = 2000                       # 0.2 s, ~1/3 turn
+
+    # path A: prescribed kinematic rotation
+    sim_kin = _make_sim(mesh_omega=OMEGA)
+
+    # path B: MBD body, revolute + constant-speed driver, coupled skin
+    sim_mbd = _make_sim(mesh_omega=0.0)
+    mbd = MbdSystem(gravity=(0.0, -9.81, 0.0))
+    drum = mbd.add_body(mass=1.0, inertia=np.diag([0.01] * 3),
+                        x=(0.0, 0.0, 0.0), w=(0.0, 0.0, OMEGA))
+    mbd.add_revolute(drum, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    mbd.add_angle_driver(drum, MbdSystem.GROUND, point=(0, 0, 0),
+                         axis=(0, 0, 1), omega=OMEGA)
+    mbd.finalize()
+    cpl = ParticleMbdCoupling(mbd)
+    cpl.bind(sim_mbd, mesh_index=0, body=drum)
+    sim_mbd.attach_plugin(cpl)
+
+    for _ in range(n_steps):
+        sim_kin.step(dt)
+        sim_mbd.step(dt)
+
+    # 1) drive-path equivalence: skin vertices coincide
+    pts_kin = sim_kin.meshes[0].points.numpy()
+    pts_mbd = sim_mbd.meshes[0].points.numpy()
+    dv = np.linalg.norm(pts_kin - pts_mbd, axis=1).max()
+    assert dv < 5e-6, f"skin vertex divergence {dv:.2e}"
+
+    # MBD body really turned (driver tracked): angle ~ OMEGA * t
+    st = mbd.get_state()
+    qz, qw = st["q"][0][2], st["q"][0][3]
+    angle = 2.0 * np.arctan2(qz, qw)
+    expect = (OMEGA * n_steps * dt) % (2 * np.pi)
+    diff = abs(angle % (2 * np.pi) - expect)
+    diff = min(diff, 2 * np.pi - diff)
+    assert diff < 1e-4
+
+    # 2) end-to-end: particle states agree to fp32-path tolerance
+    xs_kin, vs_kin = sim_kin.get_state()
+    xs_mbd, vs_mbd = sim_mbd.get_state()
+    dx = np.abs(xs_kin - xs_mbd).max()
+    assert dx < 1e-5, f"particle divergence {dx:.2e}"
+    assert np.isfinite(vs_mbd).all()
