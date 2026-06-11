@@ -209,3 +209,31 @@ def test_thermal_as_field_plugin():
     assert abs(0.5 * (t[0] + t[1]) - 350.0) < 0.01
     # the frozen pair did not move
     assert float(np.abs(sim.v.numpy()).max()) == 0.0
+
+
+def test_thermal_three_stage_hooks():
+    """The plugin splits conduction across the two hook points: post_force
+    computes the heat rate (qdot) from the current field, post_integrate
+    consumes it.  Verify each hook does its own phase in isolation."""
+    sim = _static_sim([[1.0, 1.0, 1.0], [1.0 + 2.0 * R - DELTA, 1.0, 1.0]])
+    field = ThermalField(sim, k_s=K_S, c_p=CP)
+    field.register_fields(sim)                     # attach without stepping
+    field.set_temperature([300.0, 400.0])
+
+    # grid must exist for the heat-rate query; mechanical step normally
+    # builds it -- do it once by hand here since we call the hooks directly
+    sim.grid.build(points=sim.x, radius=2.0 * sim.max_radius)
+
+    # post_force computes the flux; the cold particle gains, hot loses
+    assert np.allclose(field.heat_rate(), 0.0)
+    field.post_force(sim, 1e-3)
+    q = field.heat_rate()
+    assert q[0] > 0.0 and q[1] < 0.0
+    assert abs(q[0] + q[1]) < 1e-9 * abs(q[0])     # antisymmetric pair
+
+    # temperature unchanged until post_integrate runs
+    assert np.array_equal(field.get_temperature(), np.float32([300.0, 400.0]))
+    t_before = field.get_temperature().copy()
+    field.post_integrate(sim, 1e-3)
+    t_after = field.get_temperature()
+    assert t_after[0] > t_before[0] and t_after[1] < t_before[1]

@@ -20,9 +20,14 @@ Independent implementation from public literature:
 Reads DemSim state (positions, radii, flags, hash grid, material table)
 and owns its own temperature/heat-rate arrays.  Two driving modes:
 
-1. attached (standard FieldPlugin interface; thermal advances with the
-   mechanical dt at the post_integrate hook, reusing the hash grid the
-   step just built):
+1. attached (standard FieldPlugin three-stage interface):
+       register_fields  -> allocate temperature, expose sim.temperature
+       post_force       -> heat rate from the current field (grid the step
+                           just built; positions not yet integrated)
+       post_integrate   -> integrate temperature from that heat rate
+   so conduction advances with the mechanical dt, the flux and the state
+   update sit on the two natural hook points, and the hash grid is shared
+   with the mechanical step (no rebuild):
 
        field = ThermalField(sim, k_s=50.0, c_p=500.0)
        sim.attach_plugin(field)
@@ -217,9 +222,18 @@ class ThermalField(FieldPlugin):
                 sim._field_names = []
             sim._field_names.append("temperature")
 
+    def post_force(self, sim, dt):
+        # Conduction analog of force accumulation: compute the per-particle
+        # heat rate from the current temperature field.  Runs on the hash
+        # grid the mechanical step built at its start, while positions are
+        # still the pre-integration ones -- so grid and positions are
+        # consistent (no rebuild, G-1: no host round-trip).
+        self._launch_heat_rate()
+
     def post_integrate(self, sim, dt):
-        # the mechanical step built the hash grid at its start; reuse it
-        self.step(dt, rebuild_grid=False)
+        # Advance the temperature from the heat rate computed in post_force,
+        # mirroring the mechanical integrate that just ran.
+        self._launch_integrate(dt)
 
     # -- state I/O -----------------------------------------------------
     def set_temperature(self, values):
@@ -262,18 +276,24 @@ class ThermalField(FieldPlugin):
                           self.qdot, self.hsum],
                   device=s.device)
 
-    def step(self, dt, rebuild_grid=True):
-        """One explicit conduction step.  Default rebuilds the hash grid
-        (safe for thermal-only use); pass rebuild_grid=False right after
-        sim.step(dt) to reuse the grid the mechanical step just built."""
+    def _launch_integrate(self, dt):
         s = self.sim
-        if rebuild_grid:
-            s.grid.build(points=s.x, radius=2.0 * s.max_radius)
-        self._launch_heat_rate()
         wp.launch(integrate_temperature, dim=s.n,
                   inputs=[self.qdot, self.heat_cap, self.t_fixed, s.flags,
                           float(dt), self.temp],
                   device=s.device)
+
+    def step(self, dt, rebuild_grid=True):
+        """One explicit conduction step (standalone driving).  Default
+        rebuilds the hash grid (safe for thermal-only use); pass
+        rebuild_grid=False right after sim.step(dt) to reuse the grid the
+        mechanical step just built.  Same two phases the FieldPlugin hooks
+        split across post_force (heat rate) and post_integrate (integrate)."""
+        s = self.sim
+        if rebuild_grid:
+            s.grid.build(points=s.x, radius=2.0 * s.max_radius)
+        self._launch_heat_rate()
+        self._launch_integrate(dt)
 
     def stable_dt(self, safety=0.5, rebuild_grid=True):
         """Explicit-Euler bound from the current contact graph:
