@@ -71,7 +71,7 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | 06-11 | C | A | FieldPlugin 钩子(post_force/post_integrate) | **已交付** core/plugins.py, 已提交 ad1f21c, 9/9 绿 |
 | 06-11 | C | A | feat/fields rebase 到 main 授权(拿 FieldPlugin+Factory) | **已授权(A)**:Factory 已合(16da34a),现在 rebase 时机正好;API 见 core/plugins.py docstring,用例见 demcore/sim.py attach_plugin |
 | 06-11 | D | A | 网格边界力回馈接口(MBD 体=动力学化网格边界) | **已设计** docs/coupling_mesh_feedback.md(3 路设计+对抗验证)。**atomic-add 否决**(破坏 T0-16 确定性+E-1/E-9 可微);改 atomic-free 反演 clump_reduce。**M0 不需此接口,D 可立即开**;sim.py 写窗口 A 在 D 到 M2/M3 时落地 |
-| 06-11 | E | A | 守则 G-4(力对状态连续→pathwise 可微)升格为 B/C/D 新 kernel 强制 review 项 | 待 A 决策(E 建议 PoC-2 多体验证后定) |
+| 06-11 | E | A | 守则 G-4(力对状态连续→pathwise 可微)升格为 B/C/D 新 kernel 强制 review 项 | **已升格(A)**:PoC-2 二次实证后,G-1/G-3/G-4/G-6 列为新 kernel 强制 review 项(见上"可微护城河编码守则") |
 
 ---
 
@@ -117,9 +117,9 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 |----|---------|--------|------|---------|
 | A | FieldPlugin 已提交(ad1f21c);**Factory 已合 main(16da34a,门禁 152)**;**mesh 力回馈接口已设计**(docs/coupling_mesh_feedback.md,atomic-add 否决→atomic-free)。下一步:C 热场合并(待 C rebase)/E G-4 决策/D 到 M0.3 时落 sim.py 写窗口 | 无 | main | 06-11 |
 | B | Factory 已被 A 合入 main(review 21 项确认,1 blocker 已修,余入 BACKLOG);下一步 P2 液桥力 | 无(Factory 已合) | feat/particle | 06-11 |
-| C | **阶段一接触热传导完成**(457108f:fields_thermal.py,T0-11/12 绿,门禁 110/110);备阶段二 CFD | 需 rebase feat/fields 到 main 拿 FieldPlugin(已请求 A 授权,见依赖表) | feat/fields | 06-11 |
+| C | 阶段一热传导完成(457108f,110/110);**阶段二 CFD 第一块:GMG 压力泊松核**(ec386bf:fluid/poisson_gmg.py,MMS 二阶 4.00 + h-无关 9 V-cycle 残差 1e-11,Ghia 1982 锚点 5 位吻合,113/113);下一步 MAC 交错网格流求解器→Ghia 方腔 Re=100 | 无(方腔纯 CFD 不需 rebase;单球沉降步再 rebase 拿 FieldPlugin 曳力) | feat/fields | 06-11 |
 | D | **M0.1 MBD 核 V&V 17/17 绿**(大摆角 1.2e-6/驱动乘子 2.1e-4/曲柄 1.5e-6/双摆;fp64,最大坐标+Lagrange 乘子+Baumgarte,全 gather 无原子);M0.2 下行(FieldPlugin,零 sim.py)进行 | 无(接口已设计;M0.3 上行等 A 写窗口,M0.1/0.2 不阻塞) | feat/mbd | 06-11 |
-| E | **PoC-1 三 case 全绿**(d7b49e3:tape 伴随梯度=解析=FD;LSD 病理量化);diff_feasibility.md 入档(E-1~E-11 天敌+G-1~G-5 守则);下一步 PoC-2 μ_r 标定环 | 无(冻结 tag 隔离区) | feat/diff | 06-11 |
+| E | **PoC-2 收官,sprint-2 E 硬线全绿**(0cd2915:μ_r 标定环 0.02→0.1203/目标0.12,6 仿真误差 3e-4,胜 bisection 18×;tBPTT 窗口偏差曲线=梯度正确性选择器;新增 G-6~G-8 守则,G-4 二次实证)。下一步 PoC-3(等 C 曳力)或自适应窗口 | 无(冻结 tag 隔离区) | feat/diff | 06-11 |
 | F | vv/feat/vv 就位(working tree 干净);螺旋案例已成(303M pps);等 Rui 下一案例 | 等 Rui 提供案例 | feat/vv | 06-11 |
 
 ## 共享约定(全流强制)
@@ -129,3 +129,18 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 - 性能对比四前提:同 dt/同物理/同卡型/同工况;
 - 无静默截断:任何丢弃/降级/跳过必须打印或入报告(ISSUES I-3 的教训);
 - **三个技术护城河**:可微(Warp autodiff)、多场耦合(coupling/ 一等公民)、CPU/GPU 同源 kernel。架构决策优先保护这三点。
+
+## 可微护城河编码守则(新 kernel 强制 review 项,A 流 2026-06-11 升格)
+
+> 依据:E 流 docs/diff_feasibility.md(feat/diff)。PoC-1/PoC-2 两轮实证(G-4 已二次确认:
+> Hertz 力连续 ⇒ 梯度符号正确;LSD 跳变 ⇒ 符号反转)。下列为**前向几乎零成本、却决定
+> diff 模式能否成立**的写法,任何流新增 force/state kernel **合并 review 必查**;违反须文档化豁免。
+
+- **G-1 主循环零 host readback**:loss/状态更新不得在主循环内 `.numpy()` 回读(性能+可微双要求)。
+- **G-3 读旧写新**:更新跨步状态的 kernel 倾向双缓冲,不原地 read-modify-write 同一数组(E-1/E-2)。
+- **G-4 力对状态连续**:新力模型要么保证力对状态 C0 连续(投影式写法),要么**显式标注**为不连续
+  (标定时需平滑化)。判据有实证(G-4 二次确认)。
+- **G-6 乘法等价、忌除法重构**:切向/滚阻等"由力反解位移"处用乘法等价形式,**不用 `−ft/kt` 除法重构**——
+  分离接触瞬间伴随爆炸(E-12,实测梯度 −80 vs 真值 +0.96)。
+- (diff 模式专项,建该模式时再查:G-2 可标定参数存 wp.array;G-5 dtype 参数化 fp64 选项;
+  G-7 √δ 起止 1e-3·R 地板;G-8 tBPTT 窗口选梯度正确性——窗口是正确性选择器非省内存技巧。)

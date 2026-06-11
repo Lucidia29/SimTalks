@@ -55,3 +55,11 @@
 - rerun.io / Web 遥测流可视化
 - MCP server 流式状态推送
 - 文档站 & 教程
+
+## DemSim diff 模式就绪（E 流实证守则的核心代码侧待办，非前向 bug）
+> 前向均正确;仅 autodiff 伴随路径需改。建 DemSim diff 模式时按 docs/diff_feasibility.md 守则改：
+- **E-12（G-6）**：切向弹簧/滚阻的 `−ft/kt` 除法重构（sim.py:181/198）→ 分离接触瞬间伴随爆炸
+  （E 实测梯度 −80 vs 真值 +0.96）。改乘法等价形式。**diff 模式头号代码改动**。
+- E-1/E-2（G-3）：x/v/w 与接触历史 ξ_t/θ_r 原地 RMW → diff 模式双缓冲（读行 s 写 s+1）。
+- E-4：grid/BVH 每步原地重建 → diff 窗口内冻结或快照。
+- E-13（G-7）：√δ 起止伴随尖峰 → 1e-3·R 地板。E-8/G-5：diff 模式 fp64 选项。
