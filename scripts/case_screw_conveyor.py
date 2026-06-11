@@ -56,6 +56,8 @@ def build(case, device=None, k_slots=12):
         materials=[to_mat(bulk), to_mat(equip)],
         mat=np.zeros(n, dtype=np.int32), wall_material=1,
         meshes=meshes,
+        # EDEM domain semantics: no box walls, leaving the domain = deletion
+        open_faces=(True,) * 6,
         gravity=tuple(case["gravity"]),
         device=device, k_slots=k_slots,
     )
@@ -192,13 +194,15 @@ def main():
             rate = (s_i + 1 - last_metric_step) * sim.n / (now - t_last)
             t_last = now
             last_metric_step = s_i + 1
+            removed = sim.removed_count()
             metrics.append({"t": round(sim.time, 4), "conveyed": conveyed,
+                            "removed": removed,
                             "max_v": float(speed.max()),
                             "mean_v": float(speed.mean()),
                             "pps": rate, "finite": fin})
             print(f"t={sim.time:7.3f}s conveyed={conveyed:6d} "
-                  f"max|v|={speed.max():6.2f} pps={rate:,.0f} finite={fin}",
-                  flush=True)
+                  f"removed={removed:6d} max|v|={speed.max():6.2f} "
+                  f"pps={rate:,.0f} finite={fin}", flush=True)
             if not fin:
                 print("NON-FINITE STATE — aborting")
                 break

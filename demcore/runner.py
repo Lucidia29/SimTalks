@@ -117,6 +117,7 @@ def build(scene: Scene):
         wall_material=mat_index[scene.domain.wall_material],
         meshes=mesh_specs,
         periodic=scene.domain.periodic,
+        open_faces=scene.domain.open_faces,
         bond_kn=bonds.kn if bonds else 0.0,
         bond_ks=(bonds.ks if bonds and bonds.ks else None),
         bond_sigma_c=bonds.sigma_c if bonds else 1e30,
