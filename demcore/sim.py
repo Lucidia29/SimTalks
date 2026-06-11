@@ -971,6 +971,8 @@ class DemSim:
 
         self.time = 0.0      # accumulated physical time
         self.nsteps = 0      # steps taken
+        self._plugins = []   # FieldPlugin instances (core/plugins.py)
+        self._field_names = []
 
         # outflow faces, order x-lo, x-hi, y-lo, y-hi, z-lo, z-hi.
         # DEFAULT = all open (industry semantics: the domain is computational
@@ -983,6 +985,22 @@ class DemSim:
             if op:
                 self.open_mask |= (1 << fi)
         self._removed = wp.zeros(1, dtype=wp.int32, device=dev)
+
+    # -- plugins -----------------------------------------------------------
+    def attach_plugin(self, plugin):
+        """Attach a FieldPlugin. Calls plugin.register_fields(self)."""
+        from .core.plugins import FieldPlugin, add_field
+        if not isinstance(plugin, FieldPlugin):
+            raise TypeError(f"expected FieldPlugin, got {type(plugin).__name__}")
+        plugin._add_field = lambda name, **kw: add_field(self, name, **kw)
+        plugin.register_fields(self)
+        self._plugins.append(plugin)
+        return self
+
+    def add_field(self, name, dtype=float, dim=1, default=0.0):
+        """Allocate a per-particle field array (convenience wrapper)."""
+        from .core.plugins import add_field
+        return add_field(self, name, dtype=dtype, dim=dim, default=default)
 
     # -- state I/O ---------------------------------------------------------
     def set_state(self, x, v, w=None, flags=None):
@@ -1305,6 +1323,8 @@ class DemSim:
                               self.bond_lambda, self.periodic,
                               self.box_lo, self.box_hi, float(dt)],
                       device=self.device)
+        for p in self._plugins:
+            p.post_force(self, dt)
         wp.launch(integrate, dim=self.n,
                   inputs=[self.x, self.v, self.w, self.f, self.tq,
                           self.inv_mass, self.inv_inertia, self.flags,
@@ -1330,6 +1350,8 @@ class DemSim:
                               self.c_x, self.c_q, self.c_v, self.c_w,
                               self.x, self.v, self.w],
                       device=self.device)
+        for p in self._plugins:
+            p.post_integrate(self, dt)
         if self.n_mesh:
             self._advance_meshes(dt)
         self.time += float(dt)
