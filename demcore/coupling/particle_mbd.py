@@ -1,26 +1,29 @@
 """Particle <-> MBD coupling: an MBD body drives a DEM mesh boundary skin.
 
-Downstream (M0.2, this module, zero sim.py changes):
+Downstream (M0.2):
     body pose -> skin vertices (+ BVH refit) and the boundary's surface
     velocity arrays (_mesh_vels/_mesh_omegas/_mesh_pivots), which the
     existing contact kernel already consumes as v + w x (cp - pivot).
-    Bound meshes must be declared with zero prescribed motion so the
-    kinematic path (_advance_meshes) skips them — the coupling owns them.
+    Owned meshes are excluded from _advance_meshes (the prescribed-motion
+    path) by the driven-mask register_coupler sets — the coupling owns them.
 
-Upstream (M0.3, pending the A-stream sim.py write window): contact
-    reaction wrench accumulators -> MbdSystem external forces. See
-    docs/mbd_m0_design.md §5.2.
+Upstream (M0.3): per-mesh contact reaction wrench -> MbdSystem external
+    force/torque. compute_forces stages sim.mw_force[i,k] (= reaction ON the
+    mesh = -force_on_particle) and sim.mw_point[i,k] (world contact point);
+    a two-stage atomic-free gather (mbd_stage_wrench -> mbd_reduce_wrench,
+    docs/mbd_m0_3_design.md §3) sums them into mbd.f_ext/t_ext.
 
-Hook timing (core/plugins.py): post_force fires after compute_forces and
-before integrate, so the MBD system and the particles advance the same
-step with the same step's forces; the new skin pose is what the next
-step's contact sees (leapfrog-consistent). All updates are device-side
-kernels — no host round-trips in the loop (E-stream rule E-9).
+Hook timing (core/couplers.py): Coupler.update fires after particle
+integration and the post_integrate plugin hooks, before _advance_meshes.
+Each step the mesh ends at the body's pose_{n+1}, which the next step's
+contact sees (the prior FieldPlugin/post_force placement ended the step at
+the same pose — the migration is phase-neutral). All updates are
+device-side kernels — no host round-trips in the loop (E-stream rule E-9).
 """
 import numpy as np
 import warp as wp
 
-from ..core.plugins import FieldPlugin
+from ..core.couplers import Coupler
 from ..mbd.system import _quat_to_mat_np
 
 
@@ -61,18 +64,19 @@ def _surface_motion_update(
                              wp.float32(x[b][2]))
 
 
-class ParticleMbdCoupling(FieldPlugin):
+class ParticleMbdCoupling(Coupler):
     """Binds MBD bodies to DEM mesh boundaries (skin = the body surface).
 
     Usage::
 
         mbd = MbdSystem(...); ... ; mbd.finalize()
         cpl = ParticleMbdCoupling(mbd)
-        cpl.bind(sim, mesh_index=0, body=drum)   # before attach
-        sim.attach_plugin(cpl)
+        cpl.bind(sim, mesh_index=0, body=drum)   # before register
+        sim.register_coupler(cpl)
 
     The bound mesh must be declared in the sim with zero velocity/omega
-    (any prescribed motion would double-drive it; bind() refuses)."""
+    (any prescribed motion would double-drive it; both bind() and
+    register_coupler refuse)."""
 
     name = "particle_mbd"
 
@@ -80,8 +84,10 @@ class ParticleMbdCoupling(FieldPlugin):
         if not mbd_system._finalized:
             raise ValueError("finalize() the MbdSystem before coupling")
         self.mbd = mbd_system
+        self.device = mbd_system.device   # base Coupler.register device guard
+        self.owned_meshes = ()            # filled by bind() (driven-mask source)
         self._bindings = []        # (mesh_index, body, r_local wp.array)
-        self._bind_body = None     # int32 arrays built on first post_force
+        self._bind_body = None     # int32 arrays built on first update
         self._bind_mesh = None
 
     def bind(self, sim, mesh_index, body):
@@ -117,8 +123,11 @@ class ParticleMbdCoupling(FieldPlugin):
         self._bindings.append((
             mesh_index, body,
             wp.array(r_local, dtype=wp.vec3d, device=sim.device)))
+        # owned_meshes drives the sim's driven-mask (register_coupler reads it
+        # to skip _advance_meshes and reject prescribed motion at the root)
+        self.owned_meshes = tuple(mi for mi, _, _ in self._bindings)
         # push the surface motion arrays NOW: the first compute_forces of the
-        # next step runs before any post_force hook and must already see the
+        # next step runs before any update() hook and must already see the
         # body's initial velocity field (codex_D02 finding #3)
         self._build_index_arrays(sim)
         wp.launch(_surface_motion_update, dim=len(self._bindings),
@@ -137,10 +146,10 @@ class ParticleMbdCoupling(FieldPlugin):
             np.array([mi for mi, _, _ in self._bindings], dtype=np.int32),
             dtype=wp.int32, device=sim.device)
 
-    def post_force(self, sim, dt):
+    def update(self, sim, dt):
         mbd = self.mbd
-        # upstream wrench feedback lands here at M0.3 (A-stream window):
-        # read sim._mesh_wrench_* into mbd.f_ext/t_ext, then zero them.
+        # M0.3 upstream wrench feedback lands here (before mbd.step): a
+        # two-stage gather of sim.mw_force/mw_point -> mbd.f_ext/t_ext.
         mbd.step(dt)
         if not self._bindings:
             return

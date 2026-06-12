@@ -88,7 +88,7 @@ def test_t0_m5_drum_equivalence():
     mbd.finalize()
     cpl = ParticleMbdCoupling(mbd)
     cpl.bind(sim_mbd, mesh_index=0, body=drum)
-    sim_mbd.attach_plugin(cpl)
+    sim_mbd.register_coupler(cpl)
 
     for _ in range(n_steps):
         sim_kin.step(dt)

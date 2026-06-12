@@ -77,7 +77,7 @@ def build_sim_and_mbd():
     mbd.finalize()
     cpl = ParticleMbdCoupling(mbd)
     cpl.bind(sim, mesh_index=0, body=drum)
-    sim.attach_plugin(cpl)
+    sim.register_coupler(cpl)
     return sim, mbd, drum
 
 
