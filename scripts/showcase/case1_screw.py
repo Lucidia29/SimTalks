@@ -253,6 +253,36 @@ def render_showcase(result, outdir):
     print(f"wrote showcase PNGs to {outdir}")
 
 
+def render_snapshot(x, speed, outdir, max_pts=20000):
+    """Side view (x-z) of the bed, particles coloured by speed."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    os.makedirs(outdir, exist_ok=True)
+    n = len(x)
+    if n > max_pts:                       # deterministic thinning for clarity
+        idx = np.linspace(0, n - 1, max_pts).astype(int)
+        x, speed = x[idx], speed[idx]
+    fig, ax = plt.subplots(figsize=(11, 4.6))
+    sc = ax.scatter(x[:, 0], x[:, 2], c=speed, cmap="viridis", s=3,
+                    vmin=0.0, vmax=float(np.quantile(speed, 0.98)) or 1.0)
+    ax.set_aspect("equal")
+    mx = 0.04 * ((x[:, 0].max() - x[:, 0].min()) + 1e-9)
+    mz = 0.04 * ((x[:, 2].max() - x[:, 2].min()) + 1e-9)
+    ax.set_xlim(x[:, 0].min() - mx, x[:, 0].max() + mx)
+    ax.set_ylim(x[:, 2].min() - mz, x[:, 2].max() + mz)
+    ax.set_xlabel("x [m]  (conveying direction →)")
+    ax.set_ylabel("z [m]  (up)")
+    ax.set_title("Screw conveyor -- particles rising along the screw "
+                 "(colour = speed)")
+    fig.colorbar(sc, ax=ax, label="speed [m/s]")
+    fig.tight_layout()
+    fig.savefig(os.path.join(outdir, "screw_snapshot.png"), dpi=130)
+    plt.close(fig)
+    print(f"wrote screw_snapshot.png ({len(x)} of {n} pts)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--case", default=DEFAULT_CASE)
@@ -264,12 +294,14 @@ def main():
                     help="subsample size (CPU); omit/0 for full deck")
     ap.add_argument("--mode", default="all",
                     choices=["all", "sweep", "double", "smoke",
-                             "render-only"])
+                             "render-only", "snapshot"])
     ap.add_argument("--sweep-steps", type=int, default=20000)
     ap.add_argument("--double-steps", type=int, default=2000)
     ap.add_argument("--settle", type=int, default=3000,
                     help="settle steps before each sweep measurement")
     ap.add_argument("--scales", default="0.5,1.0,1.5,2.0")
+    ap.add_argument("--snapshot-steps", type=int, default=60000,
+                    help="steps to develop the bed before the snapshot frame")
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     n = args.n if args.n and args.n > 0 else None
@@ -307,6 +339,20 @@ def main():
         print(f"smoke: n={sim.n} r=[{radii.min()*1e3:.2f},"
               f"{radii.max()*1e3:.2f}]mm finite={fin}")
         return 0 if fin else 1
+
+    if args.mode == "snapshot":
+        sim, radii, mass, ax = build(case, n=n, device=args.device,
+                                     settle_steps=3000, global_damping=2.0)
+        t0 = wall.perf_counter()
+        for _ in range(args.snapshot_steps):
+            sim.step(DT)
+        x, v = sim.get_state()
+        speed = np.linalg.norm(v, axis=1)
+        pps = sim.n * args.snapshot_steps / (wall.perf_counter() - t0)
+        print(f"snapshot: n={sim.n} steps={args.snapshot_steps} "
+              f"max|v|={speed.max():.3f} pps={pps:,.0f}")
+        render_snapshot(x, speed, OUT)
+        return 0
 
     if args.mode in ("double", "all"):
         det = double_run_determinism(case, n, args.device, args.double_steps)
