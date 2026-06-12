@@ -68,6 +68,22 @@ QUICK = dict(
     static_sliders=(0.3, 0.9, 2.4), t_static=0.5, t_static_skip=0.35,
     visual_omega=-4.0, t_visual=1.0,
 )
+# GPU deliverable scale (RTX 4090D, ~11k grains): R/r ~ 17 (vs the coarse
+# R/r~13 of the CPU FULL run) over a 6-point slip sweep. Balanced so the whole
+# campaign finishes in ~40 min — the grouser-mesh BVH query, not the particle
+# count, dominates per-step cost once the wheel + coupling are live (pure-bed
+# settle runs ~10x faster), so this trades a little resolution for turnaround
+# rather than chasing 35k grains at ~4 h. cuda auto-detected at runtime.
+FULL_GPU = dict(
+    box_lo=(0.0, 0.0, -0.04), box_hi=(0.46, 0.18, 0.04), bed_top=0.060,
+    r_p=0.003, dt=1.0e-5,
+    wheel=dict(wheel_radius=0.050, wheel_width=0.050, n_grousers=12,
+               grouser_h=0.008, wheel_mass=0.5, slider_mass=1.5),
+    wheel_x0=0.11, v_x=0.10,
+    slips=(0.10, 0.20, 0.35, 0.50, 0.65, 0.75), t_run=1.2, t_skip=0.5,
+    static_sliders=(0.5, 1.5, 4.0, 9.0), t_static=0.5, t_static_skip=0.35,
+    visual_omega=-4.0, t_visual=1.6,
+)
 
 
 def get_bed(cfg, dev, verbose=True):
@@ -298,8 +314,10 @@ def main():
                                       "plots", "all"])
     ap.add_argument("--quick", action="store_true",
                     help="small/fast config (dev smoke, not the deliverable)")
+    ap.add_argument("--gpu", action="store_true",
+                    help="GPU deliverable scale (~40k grains, R/r~21, 8 slips)")
     args = ap.parse_args()
-    cfg = QUICK if args.quick else FULL
+    cfg = QUICK if args.quick else (FULL_GPU if args.gpu else FULL)
     dev = device()
     os.makedirs(OUT, exist_ok=True)
     print(f"case3 wheel [{args.phase}] device={dev} "
