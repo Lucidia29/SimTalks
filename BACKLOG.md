@@ -53,7 +53,10 @@
 - schema 校验缺口：PackedBed 区域不验 hi>lo/域内含、ExplicitParticles velocities 长度、注入可行性预检
 - runner 多源初始位置重叠无检查 → 构建时重叠扫描告警
 - Output.formats 'h5' 已可接 h5io（codex_005 落地）→ runner 接线
-- energy() 不含 bond 弹性能（bonded 场景审计口径注明）→ 能量 kernel 加 bond PE
+- ~~energy() 不含 bond 弹性能（bonded 场景审计口径注明）→ 能量 kernel 加 bond PE~~
+  → 已修 06-11（B 流，provenance #21）：energy() 补全 pe_bond（½F²/k 精确）+ pe_capillary
+  （保守势精确）+ MD 切向 PE（no-slip 极限精确，部分滑移近似，诚实标注）。只动诊断路径，
+  前向力零改动。V&V test_energy_audit.py 8 项独立解析锚 + 守恒。
 - frame_interval < dt 时静默无输出 → 校验告警；duration < dt/2 时 0 步"成功" → 报错
 - run_vv_gate 假定源码树布局（安装包场景失效）→ 用 importlib 定位
 
@@ -64,7 +67,11 @@
   等密度球 volume≡mass。过宽 spec 拒绝接受率 starve 时响亮失败。数量基路径字节不变。
   V&V（test_psd_basis.py，dict-level，已确认数量基质量加权 KS=0.38 vs 质量基 0.002）。provenance #16。
   schema `basis` 字段接线（UniformSize/NormalSize/LognormalSize）+ 往返/示例 = codex_B03。
-- 完整 Mindlin-Deresiewicz 部分滑移切向模型（或 Tsuji 积分型）——修正 HM no-slip 在近法向入射对 e_t 的高估（见 provenance_register 已知限制）
+- ~~完整 Mindlin-Deresiewicz 部分滑移切向模型（或 Tsuji 积分型）——修正 HM no-slip 在近法向入射对 e_t 的高估~~
+  → 已实现 06-11（B 流）：`model="hertz_md"`（TR1988 增量形态，provenance #20）。近法向误差修掉
+  62-72%，θ≥9° RMS 0.017。v2 遗留：①嵌套转折点栈（多级 Masing 环）；②分布式微滑（Maw 级,
+  修余下 ~+0.08）；③MD 切向 PE 入 energy()；④schema/runner 接线 = codex_B04（含 stable_timestep
+  hertz_md 分支 runner 接线）
 - 多面体颗粒接触（GJK/EPA 路线）
 - CFD-DEM（笛卡尔网格 + 显式投影 + 几何多重网格，见 docs/sprint_plan.md 战略章节）
 - SPH / MPM 自由表面流
@@ -85,3 +92,9 @@
 - E-1/E-2（G-3）：x/v/w 与接触历史 ξ_t/θ_r 原地 RMW → diff 模式双缓冲（读行 s 写 s+1）。
 - E-4：grid/BVH 每步原地重建 → diff 窗口内冻结或快照。
 - E-13（G-7）：√δ 起止伴随尖峰 → 1e-3·R 地板。E-8/G-5：diff 模式 fp64 选项。
+
+## 基础设施 / 工具链（非物理特性）
+- **长期：寻 CUDA dev 环境**（D 流提，2026-06-11）。本机无 CUDA，GPU 回归每次只能
+  等 A 跑云实例（AutoDL），D 流 GPU bug 闭环慢（如 025f63f 那次跨设备 segfault：CPU
+  本地不复现，只有云上才暴露，来回一轮 30-60 分钟 + 排队）。本地有 GPU 能即时验耦合/
+  kernel 的设备路径，把"写→验"从小时级压到分钟级。参 memory: GPU segfault≈设备不匹配。

@@ -46,20 +46,28 @@
 | 22 | Schur 补约束求解（M 块对角 → S=JM⁻¹Jᵀ 稠密 LU 部分主元 + 对角正则处理一致冗余约束） | demcore/mbd/kernels.py `mbd_schur/mbd_solve` | PUBLIC | 标准数值线性代数（Golub & Van Loan）；MBD 中为通行做法（Nikravesh 1988） | 06-11 |
 | 23 | MBD 解析参考解（大摆角椭圆积分周期 AGM 求 K、曲柄滑块闭式运动学、复摆双摆广义坐标方程+RK4） | scripts/mbd_ref.py | PUBLIC | 经典力学教科书（Goldstein; Meirovitch）；AGM 求 K 见 Abramowitz & Stegun §17.6 | 06-11 |
 | 24 | 接触热传导：收缩热导 H=4a/(1/k_eq+R_c)（a=√(R_eff·δ)，k_eq=k_i·k_j/(k_i+k_j)）+ lumped 颗粒温度 + 显式更新（Gershgorin 稳定界） | demcore/fields_thermal.py | PUBLIC | Batchelor & O'Brien, Proc. R. Soc. A 355 (1977)；Feng, Han, Li & Owen 管网模型（JCP 227, 2008 及后续，3D 单接触管即退化为 B&O）；Vargas & McCarthy, AIChE J. 47 (2001) lumped TPD。旧代码 solver/thermal.cu 经 **L2 详读**：吸收其 3D 公式形态与界面热阻系数 R_c 参数语义（均有公开文献覆盖），Warp 实现为独立重写（per-particle 双侧遍历免原子操作，与旧 atomicAdd 结构不同） | 06-11 |
-| 25 | 几何多重网格 V-cycle 解 cell-centred 纯-Neumann 压力泊松（红黑 GS 光滑、full-weighting 限制、双线性 (9,3,3,1)/16 延拓、奇异系统零空间投影：每层 RHS 零均值 + 最粗网格平滑代替奇异直解 + 解去均值定规范） | demcore/fluid/poisson_gmg.py | PUBLIC | 纯公开多重网格理论 clean-room 实现，无旧代码借鉴：Brandt, Math. Comp. 31 (1977)；Trottenberg, Oosterlee & Schüller, *Multigrid* (2001) Ch.2-3（cell-centred 传输算子）；纯-Neumann 相容性/零空间处理为教科书做法。MMS 验证：9 V-cycle h-无关收敛至残差~1e-11，RMS 误差比 4.00（二阶），n=32→256 | 06-11 |
-| 26 | MAC 交错网格 2D 不可压 NS 分步投影（u/v 面心错列、p 胞心；FTCS 中心预测子；MAC 散度/梯度对使投影算子退化为 #25 的纯-Neumann 拉氏；壁面 no-penetration + 切向 ghost；投影暖启动） | demcore/fluid/mac2d.py | PUBLIC | 纯公开文献 clean-room：Harlow & Welch, Phys. Fluids 8 (1965) MAC；Chorin, Math. Comp. 22 (1968) 投影法；交错网格有限体积标准离散。V&V：lid-driven cavity vs Ghia 1982，Re=100 中心线内点偏差 <1.2%U，极值锚点 u_min/v_max/v_min 值与位置 ~1-3% 吻合（系统偏差为方腔角点奇异性致码间散布，非 bug） | 06-11 |
+| 25 | 几何多重网格 V-cycle 解 cell-centred 纯-Neumann 压力泊松，2D+3D（红黑 GS 光滑、full-weighting 限制、双线性 (9,3,3,1)/16 / 三线性 (27,9,3,1)/64 延拓、奇异系统零空间投影：每层 RHS 零均值 + 最粗网格平滑代替奇异直解 + 解去均值定规范） | demcore/fluid/poisson_gmg.py | PUBLIC | 纯公开多重网格理论 clean-room 实现，无旧代码借鉴：Brandt, Math. Comp. 31 (1977)；Trottenberg, Oosterlee & Schüller, *Multigrid* (2001) Ch.2-3（cell-centred 传输算子）；纯-Neumann 相容性/零空间处理为教科书做法。MMS 验证 2D（p=cosπx·cosπy）：9 V-cycle h-无关至残差~1e-11，误差比 4.00（二阶），n=32→256；3D（p=cosπx·cosπy·cosπz，7点拉氏）：10-11 V-cycle h-无关，误差比 4.01/4.00/4.00，n=16→128 | 06-11 |
+| 26 | MAC 交错网格不可压 NS 分步投影，2D+3D（u/v/w 面心错列、p 胞心；FTCS 中心预测子；MAC 散度/梯度对使投影算子退化为 #25 的纯-Neumann 拉氏；壁面 no-penetration + 切向 ghost，3D spanwise 壁可选 no-slip/free-slip；投影暖启动） | demcore/fluid/mac2d.py, mac3d.py | PUBLIC | 纯公开文献 clean-room：Harlow & Welch, Phys. Fluids 8 (1965) MAC；Chorin, Math. Comp. 22 (1968) 投影法；交错网格有限体积标准离散。V&V 2D：lid-driven cavity vs Ghia 1982，Re=100 中心线内点偏差 <1.2%U，极值锚点值与位置 ~1-3% 吻合（角点奇异性码间散布，非 bug）。V&V 3D：z-不变交叉验证——free-slip spanwise 下 2D 解是 3D 精确解，32³ Re=100 实测 w<1e-9、各平面 vs 2D <2e-4、层间散布 <1e-9（离散同一性级，强于查表对标）；no-slip 立方腔镜像对称 <1e-6 + 次级流存在 + 中平面邻近 2D（端壁效应 Re=100 仅~1.5%，方向不作门） | 06-11 |
 | 27 | 单向流体→颗粒曳力+浮力耦合（F=3πμd·u_rel·φ(Re)，φ=1 或 1+0.15Re^0.687；浮力 -ρ_f·V·g；经 FieldPlugin post_force 注入） | demcore/coupling/particle_fluid.py | PUBLIC | Stokes (1851) 蠕流曳力；Schiller & Naumann (1933)，标准化见 Clift, Grace & Weber 1978（Re≲800）；浮力=静水压梯度力（Anderson & Jackson 1967 set-II 在均匀静流体的退化）。V&V T0-13：Stokes 终端速度 vs 解析 <0.5%（Re_t≈0.1）；SN 终端速度 vs 独立二分法解力平衡 <1%（Re_t≈4.6，修正量43%）；中性浮力静止；无重力背景流弛豫 vs 指数解 | 06-11 |
 | 28 | 准1D 多孔床曳力耦合：PCM 质心法 P2G 孔隙率（slab 单元）+ Gidaspow 闭合（ε<0.8 Ergun 支 / ε≥0.8 Wen-Yu 支，F_i=β·V_p/(1-ε)·u_rel）+ 动量汇 back-reaction（原子累加）+ 稳态局部平均动量平衡 ε∇p=-S 积分压力剖面；ε 钳位带响亮计数 | demcore/coupling/porous_drag.py | PUBLIC | Ergun, Chem. Eng. Prog. 48 (1952)；Wen & Yu (1966)；Gidaspow, *Multiphase Flow and Fluidization* (1994)；Anderson & Jackson, I&EC Fund. 6 (1967) 局部平均两相动量平衡；PCM 孔隙率映射为 unresolved CFD-DEM 通行做法（Zhu et al. CES 62 (2007) 综述）。V&V T0-14：SC 晶格床（ε 解析精确）积分压降 vs Ergun 解析 <0.5%；抖动床 slab-wise Ergun 和一致 <0.5% + Jensen 凸性效应定性正确；稀疏床 Wen-Yu 支 per-particle 力 vs 独立 float64 教科书式 <0.5%。E 流注记：ε=0.8 硬分支在准静态场上，需要时可换 Lu & Gidaspow 2003 平滑缝合 | 06-11 |
+| 29 | Mindlin-Deresiewicz 部分滑移切向（`model="hertz_md"`：恒 N 三分支粘滞因子 θ_L³=1−τ/μN、θ_U³=1−(T*−τ)/(2μN)、θ_R³=1−(τ−T_rev)/(2μN)（Masing 倍二）；变 N 力增量项 ±μ(1−θ)ΔN；全粘守卫 kt·\|ds\|≤μΔN→θ=1（守卫边界与分支式解析连续，dτ 两侧均 = kt·ds）；峰/谷转折点连续追踪；带符号标量骨架 + 锁定加载方向 e₀；**反向 AD 守卫 MD_TH3_FLOOR=1e-6**：θ=th3^⅓ 的伴随 ⅓·th3^(−2/3) 在 th3→0(gross-sliding)发散，裸标量无 warp length 守卫，地板于 fp32 ulp(1.0)≈1.2e-7 之上→前向<1ulp(被 Coulomb cap 吸收)、伴随有界≈3.3e3；E 流 G-review 验，E-13/diff_feasibility 登记） | demcore/sim.py `contact_response` MD 分支 | PUBLIC | 分支理论：Mindlin & Deresiewicz 1953；Cattaneo-Mindlin 加载闭式 + Masing 倍二卸载（教科书结果，V&V 以闭式曲线为解析锚，test_t0_4_md 含分母判别测试）；DEM 增量形态：Thornton & Randall 1988（经 DEM 接触模型综述 arXiv:2509.07461 Eqs.2-4 转述）；力增量 ±μ(1−θ)ΔN 自 TR 位移式反解（滑移环 traction∝μp 论证自洽）。**θ³ 内的 μΔN 修正项省略**：O(dt) 小量（dt→0 消失，V&V dt 收敛研究确认），其符号语境无法跨源锁死——诚实取瞬时 N 形式。对标：Kharaz 2001（Chung & Ooi 2011 数字化）全角域，见已知限制 | 06-11 |
 
 - **PBC v1 限制**（T0-15）：仅位置回卷；**跨周期面的接触对不生效**（hash-grid 不跨界搜索，
   需 ghost 颗粒机制，已入 BACKLOG）。当前适用：稀疏流/单颗粒回卷场景；不适用：跨界密集接触。
 
 ## 已知模型限制（非溯源，供后续改进）
 
-- **HM no-slip 在近法向入射高估切向恢复系数**（T0-4，入射角<9°）：当前 Mindlin 切向模型为
-  增量 no-slip 弹簧，缺少完整 Mindlin-Deresiewicz 部分滑移加载历史。表现：θ≈2-4° 时 e_t≈1.0
-  而 Kharaz 实验≈0.79。gross-sliding 区（θ≥9°）吻合 RMS≈1%。文献（arXiv:2509.07461 综述）确认
-  各接触模型仅在 gross-sliding 区一致。改进项：实现完整 MD 模型或 Tsuji 积分型切向律 →
-  [[BACKLOG]] 已记。Kharaz 数据来源：Kratos benchmark4（Chung & Ooi 2011 数字化），DIGITIZED 级。
+- **HM no-slip 在近法向入射高估切向恢复系数**（T0-4，入射角<9°）→ **已修 06-11**：
+  `model="hertz_md"`（provenance #29，opt-in，默认 hertz/linear 路径不变）。
+  修后（dt/4）：θ=2.24° e_t 1.0→0.878（Kharaz 0.7965，no-slip 误差修掉 62%）；
+  θ=4.22° 1.0→0.819（0.7463，修掉 72%）；θ≥9° 全曲线 RMS 0.017（优于 no-slip gate 0.03）；
+  gross-sliding 解析、负回弹窗均保持。
+  **残余限制（hertz_md v1）**：①集总单 θ 近似分布式微滑环带（Maw 理论）→ 2-4° 仍高估
+  ~+0.08（文献注明 <20° 实验散布本身强，材料瑕疵所致）；②单层转折点记忆（无嵌套环栈，
+  TR1988 同款近似）；③方向快速旋转时分支因子退化为加载近似（锁定 e₀ 设计）；
+  ④energy() 不计 MD 切向弹性能（路径依赖，同 bond PE 口径）。
+  Kharaz 数据来源：Kratos benchmark4（Chung & Ooi 2011 数字化），DIGITIZED 级。
+
+| 30 | 势能审计补全：①bond 弹性 PE ½F²/k(轴/剪/扭/弯，线弹性精确)②液桥毛细 PE U=−∫_S^{Sc}F dS(简化 Willett 力的解析原函数，∫dS⁺/(1+2.1S⁺+10S⁺²)=(2/√D)atan((20S⁺+2.1)/√D)、D=4·10−2.1²=35.59；保守单值精确)③MD 切向 PE ½\|T\|²/kt(no-slip 极限精确，部分滑移近似) | demcore/sim.py `compute_bond_energy`/`capillary_pe`/`contact_elastic_pe`、`energy()` | PUBLIC | ½F²/k 与保守势 U=−∫F dS 为经典力学（线弹簧储能、势能定义）；液桥力溯源见 #19，其解析积分为标准 arctan 型不定积分；MD 见 #29。诚实标注：bond/液桥精确、MD 切向为部分滑移近似（energy() docstring + 代码注明）。**只动诊断路径(energy/compute_energy/新 PE kernel)，前向力计算零改动**。V&V test_energy_audit.py 8 项：每项独立解析锚（bond ke+pe=KE₀ 守恒 + ½fn²/k 公式；液桥 PE vs 力梯形积分 + F=−dU/dS + 释放 KE=−ΔU；MD no-slip 极限）。仅 particle-particle 液桥（同 #19 v1 范围） | 06-11 |
 
 （后续条目按合并顺序追加；`LEGACY-NO-PUBLIC-REF` 条目每周汇总给 Rui。）

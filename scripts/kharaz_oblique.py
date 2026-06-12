@@ -49,13 +49,13 @@ def _dt():
     return 0.02 * 2 * math.pi / omega
 
 
-def run_oblique(theta_deg, beta, device=None, dt=None):
+def run_oblique(theta_deg, beta, device=None, dt=None, model="hertz"):
     dt = dt or _dt()
     th = math.radians(theta_deg)
     vt0 = V0 * math.sin(th)
     vn0 = -V0 * math.cos(th)
     sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(0.2, 0.2, 0.2),
-                 model="hertz", materials=_materials(beta), mat=[0],
+                 model=model, materials=_materials(beta), mat=[0],
                  wall_material=1, gravity=(0.0, 0.0, 0.0), device=device)
     gap = 0.02 * R
     sim.set_state(x=[[0.1, R + gap, 0.1]], v=[[vt0, vn0, 0.0]])

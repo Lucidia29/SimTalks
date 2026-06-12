@@ -349,3 +349,295 @@ class PoissonGMG2D:
                 "converged": converged,
                 "history": history}
         return L0["p"], info
+
+
+# ==========================================================================
+# 3-D extension (sprint-3): identical algorithm on the 7-point Laplacian.
+# Cell-centred transfer operators: full-weighting restriction = average of
+# the 8 fine cells under a coarse cell; trilinear prolongation = tensor
+# product of the 1-D (3/4, 1/4) cell-centred weights -> (27,9,3,1)/64 over
+# {parent, 3 face-, 3 edge-, 1 corner-neighbour}.  The pure-Neumann null
+# space is handled exactly as in 2-D (zero-mean RHS per level, smoothed
+# coarsest grid, gauge fixed by mean removal).
+# ==========================================================================
+
+
+@wp.kernel
+def _smooth_rb_3d(p: wp.array3d(dtype=wp.float64),
+                  b: wp.array3d(dtype=wp.float64),
+                  h2: wp.float64, n: int, color: int):
+    i, j, k = wp.tid()
+    if (i + j + k) % 2 != color:
+        return
+    s = wp.float64(0.0)
+    d = wp.float64(0.0)
+    one = wp.float64(1.0)
+    if i > 0:
+        s = s + p[i - 1, j, k]
+        d = d + one
+    if i < n - 1:
+        s = s + p[i + 1, j, k]
+        d = d + one
+    if j > 0:
+        s = s + p[i, j - 1, k]
+        d = d + one
+    if j < n - 1:
+        s = s + p[i, j + 1, k]
+        d = d + one
+    if k > 0:
+        s = s + p[i, j, k - 1]
+        d = d + one
+    if k < n - 1:
+        s = s + p[i, j, k + 1]
+        d = d + one
+    p[i, j, k] = (s - b[i, j, k] * h2) / d
+
+
+@wp.kernel
+def _residual_3d(r: wp.array3d(dtype=wp.float64),
+                 p: wp.array3d(dtype=wp.float64),
+                 b: wp.array3d(dtype=wp.float64),
+                 inv_h2: wp.float64, n: int):
+    i, j, k = wp.tid()
+    s = wp.float64(0.0)
+    d = wp.float64(0.0)
+    one = wp.float64(1.0)
+    if i > 0:
+        s = s + p[i - 1, j, k]
+        d = d + one
+    if i < n - 1:
+        s = s + p[i + 1, j, k]
+        d = d + one
+    if j > 0:
+        s = s + p[i, j - 1, k]
+        d = d + one
+    if j < n - 1:
+        s = s + p[i, j + 1, k]
+        d = d + one
+    if k > 0:
+        s = s + p[i, j, k - 1]
+        d = d + one
+    if k < n - 1:
+        s = s + p[i, j, k + 1]
+        d = d + one
+    lp = (s - d * p[i, j, k]) * inv_h2
+    r[i, j, k] = b[i, j, k] - lp
+
+
+@wp.kernel
+def _restrict_3d(rc: wp.array3d(dtype=wp.float64),
+                 rf: wp.array3d(dtype=wp.float64)):
+    I, J, K = wp.tid()
+    q = wp.float64(0.125)
+    rc[I, J, K] = q * (
+        rf[2 * I, 2 * J, 2 * K] + rf[2 * I + 1, 2 * J, 2 * K]
+        + rf[2 * I, 2 * J + 1, 2 * K] + rf[2 * I + 1, 2 * J + 1, 2 * K]
+        + rf[2 * I, 2 * J, 2 * K + 1] + rf[2 * I + 1, 2 * J, 2 * K + 1]
+        + rf[2 * I, 2 * J + 1, 2 * K + 1]
+        + rf[2 * I + 1, 2 * J + 1, 2 * K + 1])
+
+
+@wp.kernel
+def _prolong_add_3d(pf: wp.array3d(dtype=wp.float64),
+                    ec: wp.array3d(dtype=wp.float64),
+                    nc: int):
+    # trilinear cell-centred prolongation: tensor product of the 1-D
+    # (3/4, 1/4) weights; neighbour indices clamped at the boundary
+    # (constant extension, consistent with Neumann).
+    i, j, k = wp.tid()
+    Ic = i // 2
+    Jc = j // 2
+    Kc = k // 2
+    sx = int(-1)
+    if i % 2 == 1:
+        sx = int(1)
+    sy = int(-1)
+    if j % 2 == 1:
+        sy = int(1)
+    sz = int(-1)
+    if k % 2 == 1:
+        sz = int(1)
+    In = Ic + sx
+    if In < 0:
+        In = 0
+    if In > nc - 1:
+        In = nc - 1
+    Jn = Jc + sy
+    if Jn < 0:
+        Jn = 0
+    if Jn > nc - 1:
+        Jn = nc - 1
+    Kn = Kc + sz
+    if Kn < 0:
+        Kn = 0
+    if Kn > nc - 1:
+        Kn = nc - 1
+    w27 = wp.float64(27.0)
+    w9 = wp.float64(9.0)
+    w3 = wp.float64(3.0)
+    w1 = wp.float64(1.0)
+    w64 = wp.float64(64.0)
+    val = (w27 * ec[Ic, Jc, Kc]
+           + w9 * (ec[In, Jc, Kc] + ec[Ic, Jn, Kc] + ec[Ic, Jc, Kn])
+           + w3 * (ec[In, Jn, Kc] + ec[In, Jc, Kn] + ec[Ic, Jn, Kn])
+           + w1 * ec[In, Jn, Kn]) / w64
+    pf[i, j, k] = pf[i, j, k] + val
+
+
+@wp.kernel
+def _acc_sum_3d(a: wp.array3d(dtype=wp.float64),
+                acc: wp.array(dtype=wp.float64)):
+    i, j, k = wp.tid()
+    wp.atomic_add(acc, 0, a[i, j, k])
+
+
+@wp.kernel
+def _acc_sq_3d(a: wp.array3d(dtype=wp.float64),
+               acc: wp.array(dtype=wp.float64)):
+    i, j, k = wp.tid()
+    wp.atomic_add(acc, 0, a[i, j, k] * a[i, j, k])
+
+
+@wp.kernel
+def _sub_scalar_3d(a: wp.array3d(dtype=wp.float64), val: wp.float64):
+    i, j, k = wp.tid()
+    a[i, j, k] = a[i, j, k] - val
+
+
+class PoissonGMG3D:
+    """V-cycle multigrid for the cell-centred pure-Neumann Poisson on a cube.
+
+    Same algorithm and API as :class:`PoissonGMG2D`, on the 7-point
+    Laplacian with 3-D cell-centred transfer operators.  ``n`` is the cell
+    count per side (power of two), ``h`` the fine-grid spacing.
+    """
+
+    def __init__(self, n, h, device="cpu", nu1=2, nu2=2, n_coarse=40):
+        if n < 2 or (n & (n - 1)) != 0:
+            raise ValueError(f"n must be a power of two >= 2, got {n}")
+        wp.init()
+        self.n = int(n)
+        self.h = float(h)
+        self.device = device
+        self.nu1 = int(nu1)
+        self.nu2 = int(nu2)
+        self.n_coarse = int(n_coarse)
+
+        sizes = []
+        s = self.n
+        while s >= 2:
+            sizes.append(s)
+            if s == 2:
+                break
+            s //= 2
+        self.sizes = sizes
+        self.nlevels = len(sizes)
+
+        self.levels = []
+        for lvl, sz in enumerate(sizes):
+            h_l = self.h * float(1 << lvl)
+            self.levels.append({
+                "n": sz,
+                "h2": h_l * h_l,
+                "inv_h2": 1.0 / (h_l * h_l),
+                "p": wp.zeros((sz, sz, sz), dtype=wp.float64, device=device),
+                "b": wp.zeros((sz, sz, sz), dtype=wp.float64, device=device),
+                "r": wp.zeros((sz, sz, sz), dtype=wp.float64, device=device),
+            })
+        self._acc = wp.zeros(1, dtype=wp.float64, device=device)
+
+    # -- reductions -------------------------------------------------------
+    def _mean(self, arr, n):
+        self._acc.zero_()
+        wp.launch(_acc_sum_3d, dim=(n, n, n), inputs=[arr, self._acc],
+                  device=self.device)
+        return float(self._acc.numpy()[0]) / float(n ** 3)
+
+    def _zero_mean(self, arr, n):
+        m = self._mean(arr, n)
+        wp.launch(_sub_scalar_3d, dim=(n, n, n),
+                  inputs=[arr, wp.float64(m)], device=self.device)
+
+    def _l2(self, arr, n):
+        self._acc.zero_()
+        wp.launch(_acc_sq_3d, dim=(n, n, n), inputs=[arr, self._acc],
+                  device=self.device)
+        return math.sqrt(float(self._acc.numpy()[0]))
+
+    # -- per-level ops ----------------------------------------------------
+    def _smooth(self, lvl, sweeps):
+        L = self.levels[lvl]
+        n = L["n"]
+        for _ in range(sweeps):
+            wp.launch(_smooth_rb_3d, dim=(n, n, n),
+                      inputs=[L["p"], L["b"], wp.float64(L["h2"]), n, 0],
+                      device=self.device)
+            wp.launch(_smooth_rb_3d, dim=(n, n, n),
+                      inputs=[L["p"], L["b"], wp.float64(L["h2"]), n, 1],
+                      device=self.device)
+
+    def _compute_residual(self, lvl):
+        L = self.levels[lvl]
+        n = L["n"]
+        wp.launch(_residual_3d, dim=(n, n, n),
+                  inputs=[L["r"], L["p"], L["b"],
+                          wp.float64(L["inv_h2"]), n],
+                  device=self.device)
+
+    def _vcycle(self, lvl):
+        L = self.levels[lvl]
+        if lvl == self.nlevels - 1:
+            self._smooth(lvl, self.n_coarse)
+            self._zero_mean(L["p"], L["n"])
+            return
+        self._smooth(lvl, self.nu1)
+        self._compute_residual(lvl)
+        Lc = self.levels[lvl + 1]
+        nc = Lc["n"]
+        wp.launch(_restrict_3d, dim=(nc, nc, nc), inputs=[Lc["b"], L["r"]],
+                  device=self.device)
+        self._zero_mean(Lc["b"], nc)
+        Lc["p"].zero_()
+        self._vcycle(lvl + 1)
+        wp.launch(_prolong_add_3d, dim=(L["n"], L["n"], L["n"]),
+                  inputs=[L["p"], Lc["p"], nc], device=self.device)
+        self._smooth(lvl, self.nu2)
+
+    # -- public solve -----------------------------------------------------
+    def solve(self, b, p0=None, tol=1e-10, max_cycles=50,
+              enforce_compat=True):
+        """Solve ``lap(p) = b`` (pure Neumann) on the cube; same contract
+        as :meth:`PoissonGMG2D.solve` (returns the solver's own buffer)."""
+        L0 = self.levels[0]
+        n = self.n
+        wp.copy(L0["b"], b)
+        if enforce_compat:
+            self._zero_mean(L0["b"], n)
+        if p0 is not None:
+            wp.copy(L0["p"], p0)
+        else:
+            L0["p"].zero_()
+
+        b_norm = self._l2(L0["b"], n)
+        if b_norm == 0.0:
+            L0["p"].zero_()
+            return L0["p"], {"cycles": 0, "rel_residual": 0.0,
+                             "converged": True, "history": []}
+
+        history = []
+        converged = False
+        for _ in range(max_cycles):
+            self._vcycle(0)
+            self._compute_residual(0)
+            rel = self._l2(L0["r"], n) / b_norm
+            history.append(rel)
+            if rel < tol:
+                converged = True
+                break
+
+        self._zero_mean(L0["p"], n)
+        info = {"cycles": len(history),
+                "rel_residual": history[-1] if history else 0.0,
+                "converged": converged,
+                "history": history}
+        return L0["p"], info
