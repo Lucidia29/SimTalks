@@ -58,7 +58,12 @@
 - run_vv_gate 假定源码树布局（安装包场景失效）→ 用 importlib 定位
 
 - 液桥力 v1 → v2 遗留（简化 Willett，provenance #19）：①成桥-断裂滞回（当前无状态 pendular：每对 S_c 内近邻即视为已成桥；应改为接触时成桥、S_c 处断裂、断后液体再分配，需 per-pair wet 状态入槽位）；②颗粒-壁/网格毛细（当前仅 particle-particle）；③energy() 加毛细势能 PE=∫F dS（与 bond PE 同口径）；④per-material-pair 液桥参数（当前单一全局液体）；⑤经典 Willett（lnF* 多项式，含 θ/V 全耦合）作为高精度选项
-- 粒径分布质量/体积加权基（psd.py 当前仅数量基；质量基需按 r^3 加权采样，feature_inventory §2.3）
+- ~~粒径分布质量/体积加权基（psd.py 当前仅数量基；质量基需按 r^3 加权采样，feature_inventory §2.3）~~
+  → 已修复 06-11（B 流）：psd.sample_radii 读分布 spec 的 `basis`(number/mass/volume)；
+  mass/volume 基从 g(r)/r³ 采样（接受概率 (lo/r)³），使输出的 r³ 加权分布 = spec；
+  等密度球 volume≡mass。过宽 spec 拒绝接受率 starve 时响亮失败。数量基路径字节不变。
+  V&V（test_psd_basis.py，dict-level，已确认数量基质量加权 KS=0.38 vs 质量基 0.002）。provenance #16。
+  schema `basis` 字段接线（UniformSize/NormalSize/LognormalSize）+ 往返/示例 = codex_B03。
 - 完整 Mindlin-Deresiewicz 部分滑移切向模型（或 Tsuji 积分型）——修正 HM no-slip 在近法向入射对 e_t 的高估（见 provenance_register 已知限制）
 - 多面体颗粒接触（GJK/EPA 路线）
 - CFD-DEM（笛卡尔网格 + 显式投影 + 几何多重网格，见 docs/sprint_plan.md 战略章节）

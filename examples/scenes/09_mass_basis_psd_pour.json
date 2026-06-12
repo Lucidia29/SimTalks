@@ -1,0 +1,20 @@
+{
+  "description": "Mass-basis lognormal PSD pour: the r^3-weighted radius distribution follows the specified PSD",
+  "materials": [
+    {"name": "sand", "density": 2500, "kn": 1e4, "cn": 0.4,
+     "ct": 0.4, "friction": 0.4, "rolling_friction": 0.05}
+  ],
+  "domain": {"lo": [0, 0, 0], "hi": [0.3, 0.6, 0.3],
+             "wall_material": "sand",
+             "open_faces": [false, false, false, false, false, false]},
+  "particles": [
+    {"kind": "injector", "material": "sand",
+     "size": {"type": "lognormal", "median": 0.004,
+              "sigma_g": 1.2, "basis": "mass"},
+     "count": 160, "center": [0.15, 0.5, 0.15], "disk_radius": 0.05,
+     "speed": 0.5, "rate": 800, "seed": 9}
+  ],
+  "solver": {"duration": 0.25},
+  "output": {"directory": "out/09_mass_basis_psd_pour",
+             "frame_interval": 0.0, "formats": []}
+}
