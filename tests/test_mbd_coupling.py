@@ -163,13 +163,13 @@ def test_t0_m6_static_load_feedback():
     tau = m * g * d                              # analytic axial torque
     # fed-back contact torque about the hinge axis z = -m g d
     t_ext = mbd.t_ext.numpy()[plate]
-    assert abs(t_ext[2] + tau) / tau < 0.05, f"fed-back torque {t_ext[2]:.3e}"
+    assert abs(t_ext[2] + tau) / tau < 1e-3, f"fed-back torque {t_ext[2]:.3e}"
     # reaction force on the body ~ particle weight, downward
     f_ext = mbd.f_ext.numpy()[plate]
-    assert abs(f_ext[1] + m * g) / (m * g) < 0.05, f"reaction Fy {f_ext[1]:.3e}"
+    assert abs(f_ext[1] + m * g) / (m * g) < 1e-3, f"reaction Fy {f_ext[1]:.3e}"
     # motor holding torque = +m g d
     lam = mbd.joint_multipliers(jd)[0]
-    assert abs(abs(lam) - tau) / tau < 0.05, f"driver torque {lam:.3e}"
+    assert abs(abs(lam) - tau) / tau < 1e-3, f"driver torque {lam:.3e}"
     # energy budget: settled (KE -> 0) and finite, no blow-up
     xs, vs = sim.get_state()
     assert np.isfinite(vs).all()
