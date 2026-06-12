@@ -76,6 +76,10 @@ def main():
     ap.add_argument("--timeout", type=int, default=1800,
                     help="seconds before aborting the remote command (default "
                          "1800); a hung gate must not burn the instance for hours")
+    ap.add_argument("--upload", action="append", default=[],
+                    help="local:remote file to scp after deploy, before the "
+                         "command (e.g. case-data npz too big for git). "
+                         "Repeatable.")
     args = ap.parse_args()
 
     uuid = args.uuid
@@ -104,6 +108,14 @@ def main():
                        cwd=REPO, check=True)
         subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes", tgz,
                         f"root@{host}:/root/"], check=True)
+
+        for spec in args.upload:
+            local, _, rpath = spec.partition(":")
+            if not rpath:
+                rpath = "/root/" + os.path.basename(local)
+            log(f"upload {local} -> {rpath}")
+            subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes",
+                            local, f"root@{host}:{rpath}"], check=True)
 
         remote = ("cd /root && tar xzf demcore.tgz && cd demcore && "
                   "sed -i 's/\\r$//' gates/gate_gpu.sh && "
