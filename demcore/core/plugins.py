@@ -37,6 +37,23 @@ class FieldPlugin:
         Typical use: inject additional per-particle forces or source
         terms computed from the plugin's own fields (e.g. thermal flux
         -> temperature rate).
+
+        Legal write modes (autodiff-safe under multi-plugin chains):
+
+        - **own-index RMW** on ``sim.f[i] += fd_i`` / ``sim.tq[i] += tq_i``
+          where thread ``i`` only touches its own particle. Warp tape
+          handles this cleanly: ``d(loss)/d(f_old) += d(loss)/d(f_new)``.
+        - Writes to your own plugin-owned fields (allocated via
+          ``add_field``) — any pattern is fine since no other plugin
+          contends.
+
+        Forbidden under reverse-mode (E-1/E-2):
+
+        - **Cross-index writes** to ``sim.f[j]`` from thread ``i`` —
+          requires atomics or scatter-reduce; the adjoint accumulates
+          across threads with undefined ordering.
+        - **read-modify-write of state that downstream physics reads
+          back** within the same step — use double-buffering (G-3).
         """
 
     def post_integrate(self, sim, dt: float):

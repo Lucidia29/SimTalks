@@ -19,7 +19,8 @@
 ```
 
 调度方式（Claude 执行；模型设定 Rui 2026-06-10 确认：gpt-5.5 + xhigh）：
+`--cd` 指向本流 worktree 根的绝对路径（路径表见 tasks/CODEX_DOCTRINE.md；B 流 = `C:\_Projects\SimTalks\particle`）。
 ```
-cmd /c "codex exec --cd <workdir> --skip-git-repo-check -s workspace-write -m gpt-5.5 -c model_reasoning_effort=\"xhigh\" \"阅读并严格执行 <brief 路径> 中的任务简报\" < NUL"
+cmd /c "codex exec --cd C:\_Projects\SimTalks\particle --skip-git-repo-check -s workspace-write -m gpt-5.5 -c model_reasoning_effort=\"xhigh\" \"阅读并严格执行 tasks\codex_Bnn_xxx.md 中的任务简报\" < NUL"
 ```
 注意：必须经 cmd 的 `< NUL` 关闭 stdin，否则 codex 在后台等待输入挂起。

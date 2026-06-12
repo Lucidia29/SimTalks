@@ -1,0 +1,16 @@
+{
+  "description": "Two wet particle pairs settle in a closed box with the global liquid-bridge model enabled.",
+  "materials": [
+    {"name": "wet_sand", "density": 2500, "kn": 1e4, "cn": 0.4,
+     "ct": 0.4, "friction": 0.5, "rolling_friction": 0.1}
+  ],
+  "domain": {"lo": [0, 0, 0], "hi": [0.18, 0.18, 0.18], "wall_material": "wet_sand", "open_faces": [false, false, false, false, false, false]},
+  "particles": [
+    {"kind": "explicit", "material": "wet_sand", "radius": 0.005,
+     "positions": [[0.0550, 0.035, 0.080], [0.0652, 0.035, 0.080],
+                    [0.1150, 0.035, 0.080], [0.1252, 0.035, 0.080]]}
+  ],
+  "liquid_bridge": {"surface_tension": 0.072, "volume": 5e-11, "contact_angle": 0.2},
+  "solver": {"duration": 0.5, "global_damping": 5.0},
+  "output": {"directory": "out/07_wet_bridge_pairs", "frame_interval": 0.1}
+}

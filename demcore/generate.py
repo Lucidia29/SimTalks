@@ -18,7 +18,7 @@ import math
 
 import numpy as np
 
-from .sim import DemSim, INACTIVE
+from .sim import DemSim, INACTIVE, REMOVED, EMPTY_SLOT
 
 
 def packing_fraction(x, radius, lo, hi, margin=None):
@@ -164,6 +164,7 @@ def pack_poly(radii, box_lo, box_hi, seed=0, device=None, max_macro=200,
         r_now = s * radii
         sim = DemSim(n=n, radius=r_now, mass=mass, box_lo=tuple(lo),
                      box_hi=tuple(hi), model="linear", kn=kn, cn=cn,
+                     open_faces=(False,) * 6,   # packer needs a closed box
                      gravity=(0.0, 0.0, 0.0), device=device, k_slots=32)
         sim.set_state(x=x, v=np.zeros((n, 3)))
         for _ in range(relax_steps):
@@ -213,28 +214,48 @@ def park_inactive(sim, indices, anchor=None):
 
 
 class DiskInjector:
-    """Activates parked particles through a circular face source.
+    """Factory: activates parked particles through a circular face source.
 
     center/axis define the disk; particles spawn on a jittered lattice on the
-    disk and leave along -axis... actually along `direction` (default -axis is
-    gravity-ward only if you choose it). rate is particles/second on average.
-    Overlap-free by construction: in-batch lattice spacing >= spacing_factor*2r;
-    consecutive batches are separated by at least (spacing_factor*2r)/speed.
+    disk and leave along `direction`. Overlap-free by construction: in-batch
+    lattice spacing >= spacing_factor*2r; consecutive batches are separated
+    by at least (spacing_factor*2r)/speed.
 
-    Dev-stage implementation does a host round-trip of x/v/flags on each spawn
-    event; production batching on-device comes with the HDF5/IO phase.
+    Generation rate is exactly one of:
+      rate      — particles/second (number quota);
+      mass_rate — kg/second (mass quota, drawn down particle-by-particle
+                  from the pool's actual masses — exact for polydisperse
+                  streams to within one particle mass).
+    The factory is open on [start_time, end_time]; quotas only accumulate
+    while open.
+
+    recycle=True re-pools THIS factory's own particles after they are
+    deleted through an open domain face (flags REMOVED), enabling unbounded
+    total throughput with a bounded particle count (steady-state conveying).
+    Own-source restriction keeps the overlap-free birth guarantee (recycled
+    radii <= this source's pitch radius) and never touches bonded particles.
+
+    Dev-stage implementation does a host round-trip of x/v/flags on each
+    spawn event; on-device batching is BACKLOG.
     """
 
     def __init__(self, sim, center, radius, direction=(0.0, -1.0, 0.0),
-                 speed=1.0, rate=100.0, particle_radius=None,
-                 spacing_factor=1.1, seed=0):
+                 speed=1.0, rate=None, mass_rate=None, particle_radius=None,
+                 spacing_factor=1.1, seed=0, start_time=0.0, end_time=None,
+                 recycle=False):
+        if (rate is None) == (mass_rate is None):
+            raise ValueError("injector needs exactly one of rate / mass_rate")
         self.sim = sim
         self.center = np.asarray(center, dtype=float)
         self.radius = float(radius)
         d = np.asarray(direction, dtype=float)
         self.dir = d / np.linalg.norm(d)
         self.speed = float(speed)
-        self.rate = float(rate)
+        self.rate = float(rate) if rate is not None else None
+        self.mass_rate = float(mass_rate) if mass_rate is not None else None
+        self.start_time = float(start_time)
+        self.end_time = float(end_time) if end_time is not None else None
+        self.recycle = bool(recycle)
         self.rng = np.random.default_rng(seed)
         r = float(particle_radius if particle_radius else sim.max_radius)
         self.r = r
@@ -253,19 +274,87 @@ class DiskInjector:
         self.min_batch_gap = pitch / self.speed   # clearance time between batches
         self.pitch = pitch
         self._quota = 0.0
+        self._mass_quota = 0.0
         self._last_batch_t = -1e30
-        # pool of inactive particle indices, consumed in order
+        # pool of parked-awaiting-injection indices, consumed in order;
+        # REMOVED (deleted through an open face) particles are NOT adoptable
+        # — a factory may only re-emit its own removals via recycle
         fl = sim.flags.numpy()
-        self.pool = [int(i) for i in np.where(fl & INACTIVE)[0]]
+        self.pool = [int(i) for i in
+                     np.where((fl & (INACTIVE | REMOVED)) == INACTIVE)[0]]
+        self._mass_np = sim.mass.numpy()     # static per-particle masses
         self.injected = 0
+        self.injected_mass = 0.0
+        self.recycled = 0
+
+    @property
+    def pool(self):
+        return self._pool
+
+    @pool.setter
+    def pool(self, indices):
+        """Assigning a pool also fixes ownership: recycling never crosses
+        sources (the runner narrows the constructor's all-INACTIVE scan to
+        this source's slice)."""
+        self._pool = [int(i) for i in indices]
+        self._owned = frozenset(self._pool)
+
+    def _recycle_pool(self):
+        """Re-pool own particles deleted through open faces (REMOVED).
+        Requires the full INACTIVE|REMOVED signature — never adopts a live
+        particle whatever its flag history."""
+        sim = self.sim
+        fl = sim.flags.numpy()
+        both = INACTIVE | REMOVED
+        rec = [int(i) for i in np.where((fl & both) == both)[0]
+               if i in self._owned]
+        if not rec:
+            return 0
+        for i in rec:
+            fl[i] &= ~REMOVED          # stays INACTIVE until respawned
+        import warp as wp
+        sim.flags = wp.array(fl, dtype=wp.int32, device=sim.device)
+        self.pool.extend(rec)
+        self.recycled += len(rec)
+        return len(rec)
+
+    def unmet_demand(self):
+        """Quota accumulated while the factory was open but not yet spawned
+        (particles in rate mode, kg in mass_rate mode). The exact measure of
+        rate shortfall — nonzero means throughput was limited by disk
+        capacity, pool depth, or (recycle factories) the exit rate."""
+        return (self._mass_quota if self.mass_rate is not None
+                else self._quota)
+
+    def _spawn_count(self):
+        """Particles affordable from the current quota, capped by lattice
+        capacity and pool depth. Mass mode draws down actual pool masses."""
+        cap = min(self.capacity, len(self.pool))
+        if self.mass_rate is None:
+            return min(int(self._quota), cap)
+        take, acc = 0, 0.0
+        while take < cap:
+            m_next = float(self._mass_np[self.pool[take]])
+            if acc + m_next > self._mass_quota:
+                break
+            acc += m_next
+            take += 1
+        return take
 
     def update(self, t, dt):
         """Call once per step (or every few steps) with current time."""
-        self._quota += self.rate * dt
-        if (self._quota < 1.0 or not self.pool
-                or t - self._last_batch_t < self.min_batch_gap):
+        if t < self.start_time or (self.end_time is not None
+                                   and t > self.end_time):
             return 0
-        n_spawn = min(int(self._quota), self.capacity, len(self.pool))
+        if self.mass_rate is not None:
+            self._mass_quota += self.mass_rate * dt
+        else:
+            self._quota += self.rate * dt
+        if self.recycle and not self.pool:
+            self._recycle_pool()
+        if not self.pool or t - self._last_batch_t < self.min_batch_gap:
+            return 0
+        n_spawn = self._spawn_count()
         if n_spawn == 0:
             return 0
         sel = self.rng.permutation(self.capacity)[:n_spawn]
@@ -273,6 +362,10 @@ class DiskInjector:
         x = sim.x.numpy()
         v = sim.v.numpy()
         fl = sim.flags.numpy()
+        ids = sim.ids.numpy()
+        xi_t = sim.xi_t.numpy()
+        th_r = sim.th_r.numpy()
+        batch_mass = 0.0
         for kidx in sel:
             i = self.pool.pop(0)
             a, b = self.lattice[kidx]
@@ -280,12 +373,199 @@ class DiskInjector:
             p = (self.center + (a + jit[0]) * self.u + (b + jit[1]) * self.w)
             x[i] = p
             v[i] = self.dir * self.speed
-            fl[i] &= ~INACTIVE
+            fl[i] &= ~(INACTIVE | REMOVED)
+            # birth with a clean contact history: geometric pruning never
+            # frees hi-face wall slots at the parking position (the wall
+            # test is an infinite plane), so a recycled particle would
+            # otherwise respawn with its previous life's friction springs
+            ids[i, :] = EMPTY_SLOT
+            xi_t[i, :] = 0.0
+            th_r[i, :] = 0.0
+            batch_mass += float(self._mass_np[i])
         import warp as wp
         sim.x = wp.array(x, dtype=wp.vec3, device=sim.device)
         sim.v = wp.array(v, dtype=wp.vec3, device=sim.device)
         sim.flags = wp.array(fl, dtype=wp.int32, device=sim.device)
-        self._quota -= n_spawn
+        sim.ids = wp.array(ids, dtype=wp.int32, device=sim.device)
+        sim.xi_t = wp.array(xi_t, dtype=wp.vec3, device=sim.device)
+        sim.th_r = wp.array(th_r, dtype=wp.vec3, device=sim.device)
+        if self.mass_rate is not None:
+            self._mass_quota -= batch_mass
+        else:
+            self._quota -= n_spawn
         self._last_batch_t = t
         self.injected += n_spawn
+        self.injected_mass += batch_mass
         return n_spawn
+
+
+# -- multi-sphere clump templates ------------------------------------------
+#
+# A ClumpTemplate is a rigid multi-sphere SHAPE in its own body frame; stamping
+# it places many world-space copies (member spheres) that DemSim.bind_clumps
+# then rigidifies. The clump rigid-body dynamics, inertia tensor and contact
+# path are already implemented and V&V'd in demcore.sim (see test_clumps.py);
+# this layer is pure placement geometry — it adds no new physics.
+
+def _quat_rotate(q, v):
+    """Rotate vectors `v` (..,3) by quaternion(s) `q` (..,4) in (x,y,z,w)
+    order — the same convention as warp's wp.quat / wp.quat_rotate used by the
+    clump kernels. Vectorised, no SciPy dependency."""
+    q = np.asarray(q, dtype=np.float64)
+    v = np.asarray(v, dtype=np.float64)
+    u = q[..., :3]
+    w = q[..., 3:4]
+    uv = np.cross(u, v)
+    return v + 2.0 * w * uv + 2.0 * np.cross(u, uv)
+
+
+def _random_unit_quats(k, rng):
+    """k uniformly-random orientation quaternions (x,y,z,w) — Shoemake (1992)."""
+    u = rng.random((k, 3))
+    q = np.column_stack([
+        np.sqrt(1 - u[:, 0]) * np.sin(2 * np.pi * u[:, 1]),
+        np.sqrt(1 - u[:, 0]) * np.cos(2 * np.pi * u[:, 1]),
+        np.sqrt(u[:, 0]) * np.sin(2 * np.pi * u[:, 2]),
+        np.sqrt(u[:, 0]) * np.cos(2 * np.pi * u[:, 2]),
+    ])
+    return q
+
+
+class ClumpTemplate:
+    """A rigid sphere cluster defined in its body frame, COM-centered.
+
+    `offsets` (k,3) are the member-sphere centers and `radii` (k,) their radii.
+    On construction the offsets are shifted so the body origin is the
+    mass-weighted centroid (sphere mass proportional to r^3), matching
+    DemSim.bind_clumps which derives the COM from the placed members. The body
+    axes are left as given (the shape factories orient simple shapes sensibly).
+    """
+
+    def __init__(self, offsets, radii, name=""):
+        off = np.asarray(offsets, dtype=np.float64).reshape(-1, 3)
+        rad = np.asarray(radii, dtype=np.float64).reshape(-1)
+        if len(off) != len(rad):
+            raise ValueError("offsets and radii must have equal length")
+        if len(off) < 1:
+            raise ValueError("a clump template needs at least one sphere")
+        if np.any(rad <= 0.0):
+            raise ValueError("clump member radii must be positive")
+        m = rad ** 3                         # mass up to the common rho factor
+        com = (m[:, None] * off).sum(0) / m.sum()
+        self.offsets = off - com
+        self.radii = rad
+        self.name = name
+
+    @property
+    def n_spheres(self):
+        return len(self.radii)
+
+    @property
+    def bounding_radius(self):
+        """Smallest sphere about the COM containing every member sphere."""
+        return float((np.linalg.norm(self.offsets, axis=1) + self.radii).max())
+
+    # --- common shape factories (equal-radius unless noted) ----------------
+
+    @classmethod
+    def dumbbell(cls, radius, separation=None, name="dumbbell"):
+        """Two equal spheres; `separation` is the center distance (default
+        2*radius => just touching)."""
+        s = float(separation) if separation is not None else 2.0 * radius
+        return cls([[-s / 2, 0, 0], [s / 2, 0, 0]], [radius, radius], name)
+
+    @classmethod
+    def linear(cls, radius, n, overlap=0.0, name=None):
+        """`n` equal spheres along x; center pitch = 2 r (1 - overlap),
+        overlap in [0, 1) lets consecutive spheres interpenetrate."""
+        if n < 2:
+            raise ValueError("linear clump needs n >= 2")
+        if not 0.0 <= overlap < 1.0:
+            raise ValueError("overlap must be in [0, 1)")
+        pitch = 2.0 * radius * (1.0 - overlap)
+        xs = (np.arange(n) - (n - 1) / 2.0) * pitch
+        offs = np.column_stack([xs, np.zeros(n), np.zeros(n)])
+        return cls(offs, np.full(n, radius), name or f"linear{n}")
+
+    @classmethod
+    def triangle(cls, radius, name="triangle"):
+        """Three equal touching spheres at the corners of an equilateral
+        triangle (edge = 2 radius), in the z=0 plane."""
+        rc = 2.0 * radius / math.sqrt(3.0)        # circumradius for edge 2r
+        ang = np.array([0.0, 2.0, 4.0]) * math.pi / 3.0
+        offs = np.column_stack([rc * np.cos(ang), rc * np.sin(ang),
+                                np.zeros(3)])
+        return cls(offs, np.full(3, radius), name)
+
+    @classmethod
+    def tetrahedron(cls, radius, name="tetrahedron"):
+        """Four equal touching spheres at the vertices of a regular
+        tetrahedron (every edge = 2 radius)."""
+        verts = np.array([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]],
+                         dtype=np.float64)
+        # raw pairwise distance is 2*sqrt(2); scale so edge = 2 radius
+        offs = verts * (radius / math.sqrt(2.0))
+        return cls(offs, np.full(4, radius), name)
+
+
+def stamp_clumps(template, positions, orientations=None, rng=None):
+    """Place K copies of `template` into world space.
+
+    positions:    (K,3) clump COM world positions.
+    orientations: None (all identity), the string "random" (uniform random
+                  orientations, needs `rng`), or a (K,4) array of (x,y,z,w)
+                  quaternions.
+    Returns (member_xyz (M,3), member_radii (M,), clump_id (M,)) with M =
+    K * template.n_spheres and clump_id in 0..K-1 — ready to append to a
+    DemSim and rigidify with bind_clumps. Members of copy c carry clump id c.
+    """
+    pos = np.asarray(positions, dtype=np.float64).reshape(-1, 3)
+    k = len(pos)
+    nsp = template.n_spheres
+    if orientations is None:
+        quats = np.tile([0.0, 0.0, 0.0, 1.0], (k, 1))
+    elif isinstance(orientations, str):
+        if orientations != "random":
+            raise ValueError("orientations string must be 'random'")
+        if rng is None:
+            raise ValueError("random orientations need an rng")
+        quats = _random_unit_quats(k, rng)
+    else:
+        quats = np.asarray(orientations, dtype=np.float64).reshape(-1, 4)
+        if len(quats) != k:
+            raise ValueError("orientations length must equal positions length")
+
+    member_xyz = np.empty((k * nsp, 3))
+    member_r = np.empty(k * nsp)
+    clump_id = np.empty(k * nsp, dtype=np.int32)
+    for c in range(k):
+        rotated = _quat_rotate(quats[c], template.offsets)   # (nsp,3)
+        sl = slice(c * nsp, (c + 1) * nsp)
+        member_xyz[sl] = pos[c] + rotated
+        member_r[sl] = template.radii
+        clump_id[sl] = c
+    return member_xyz, member_r, clump_id
+
+
+def assemble_clump_sources(sources):
+    """Concatenate several stamped clump sources into one DemSim-ready batch.
+
+    `sources`: list of (member_xyz, member_radii, clump_id_local) tuples, each
+    as returned by stamp_clumps (clump ids local to that source, 0..Kc-1).
+    Returns (member_xyz (M,3), member_radii (M,), clump_id_global (M,)) with
+    clump ids offset so every clump across all sources is unique — the array
+    to hand DemSim.bind_clumps. Free (non-clump) spheres are not part of this;
+    append them separately with clump id -1.
+    """
+    xyz_parts, r_parts, id_parts = [], [], []
+    offset = 0
+    for member_xyz, member_r, cid_local in sources:
+        cid = np.asarray(cid_local, dtype=np.int64)
+        xyz_parts.append(np.asarray(member_xyz, dtype=np.float64).reshape(-1, 3))
+        r_parts.append(np.asarray(member_r, dtype=np.float64).reshape(-1))
+        id_parts.append(cid + offset)
+        offset += (int(cid.max()) + 1) if len(cid) else 0
+    if not xyz_parts:
+        return (np.zeros((0, 3)), np.zeros(0), np.zeros(0, dtype=np.int32))
+    return (np.vstack(xyz_parts), np.concatenate(r_parts),
+            np.concatenate(id_parts).astype(np.int32))
