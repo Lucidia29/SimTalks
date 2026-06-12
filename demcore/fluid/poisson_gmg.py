@@ -504,6 +504,146 @@ def _sub_scalar_3d(a: wp.array3d(dtype=wp.float64), val: wp.float64):
     a[i, j, k] = a[i, j, k] - val
 
 
+# --------------------------------------------------------------------------
+# Variable-coefficient kernels (sprint-3 rung #3a): div( c grad p ) = b with
+# a smooth positive cell-centred coefficient field c (the fluid fraction
+# eps in the two-phase projection).  Coefficients live on FACES (harmonic
+# mean of the two adjacent cells); wall faces simply carry c_f = 0, which
+# IS the zero-flux Neumann condition -- so the kernels need no positional
+# branches at all.  Coarse levels rediscretise on 8-cell-averaged
+# coefficients (adequate for smooth fields like porosity; strongly
+# discontinuous coefficients would need operator-induced coarsening).
+# --------------------------------------------------------------------------
+
+
+@wp.kernel
+def _faces_x_harmonic(c: wp.array3d(dtype=wp.float64),
+                      cx: wp.array3d(dtype=wp.float64), n: int):
+    i, j, k = wp.tid()              # cx shape (n+1, n, n)
+    if i == 0 or i == n:
+        cx[i, j, k] = wp.float64(0.0)
+        return
+    a = c[i - 1, j, k]
+    b = c[i, j, k]
+    cx[i, j, k] = wp.float64(2.0) * a * b / (a + b)
+
+
+@wp.kernel
+def _faces_y_harmonic(c: wp.array3d(dtype=wp.float64),
+                      cy: wp.array3d(dtype=wp.float64), n: int):
+    i, j, k = wp.tid()              # cy shape (n, n+1, n)
+    if j == 0 or j == n:
+        cy[i, j, k] = wp.float64(0.0)
+        return
+    a = c[i, j - 1, k]
+    b = c[i, j, k]
+    cy[i, j, k] = wp.float64(2.0) * a * b / (a + b)
+
+
+@wp.kernel
+def _faces_z_harmonic(c: wp.array3d(dtype=wp.float64),
+                      cz: wp.array3d(dtype=wp.float64), n: int):
+    i, j, k = wp.tid()              # cz shape (n, n, n+1)
+    if k == 0 or k == n:
+        cz[i, j, k] = wp.float64(0.0)
+        return
+    a = c[i, j, k - 1]
+    b = c[i, j, k]
+    cz[i, j, k] = wp.float64(2.0) * a * b / (a + b)
+
+
+@wp.kernel
+def _faces_y_top_dirichlet(c: wp.array3d(dtype=wp.float64),
+                           cy: wp.array3d(dtype=wp.float64), n: int):
+    # outlet face j = n carries p = 0 (Dirichlet) at the face centre,
+    # half a cell from the last centre: flux = c*(0 - p)/(h/2), i.e. an
+    # effective face coefficient of 2*c.  With the smoother/residual
+    # structure "absent neighbour adds no s-term but stays in the
+    # diagonal", a nonzero outlet coefficient realises the Dirichlet
+    # condition with NO kernel changes.
+    i, k = wp.tid()
+    cy[i, n, k] = wp.float64(2.0) * c[i, n - 1, k]
+
+
+@wp.kernel
+def _restrict_coeff_3d(cc: wp.array3d(dtype=wp.float64),
+                       cf: wp.array3d(dtype=wp.float64)):
+    I, J, K = wp.tid()
+    q = wp.float64(0.125)
+    cc[I, J, K] = q * (
+        cf[2 * I, 2 * J, 2 * K] + cf[2 * I + 1, 2 * J, 2 * K]
+        + cf[2 * I, 2 * J + 1, 2 * K] + cf[2 * I + 1, 2 * J + 1, 2 * K]
+        + cf[2 * I, 2 * J, 2 * K + 1] + cf[2 * I + 1, 2 * J, 2 * K + 1]
+        + cf[2 * I, 2 * J + 1, 2 * K + 1]
+        + cf[2 * I + 1, 2 * J + 1, 2 * K + 1])
+
+
+@wp.kernel
+def _smooth_rb_var3d(p: wp.array3d(dtype=wp.float64),
+                     b: wp.array3d(dtype=wp.float64),
+                     cx: wp.array3d(dtype=wp.float64),
+                     cy: wp.array3d(dtype=wp.float64),
+                     cz: wp.array3d(dtype=wp.float64),
+                     h2: wp.float64, n: int, color: int):
+    i, j, k = wp.tid()
+    if (i + j + k) % 2 != color:
+        return
+    cw = cx[i, j, k]
+    ce = cx[i + 1, j, k]
+    cs = cy[i, j, k]
+    cn = cy[i, j + 1, k]
+    cb = cz[i, j, k]
+    ct = cz[i, j, k + 1]
+    s = wp.float64(0.0)
+    if i > 0:
+        s = s + cw * p[i - 1, j, k]
+    if i < n - 1:
+        s = s + ce * p[i + 1, j, k]
+    if j > 0:
+        s = s + cs * p[i, j - 1, k]
+    if j < n - 1:
+        s = s + cn * p[i, j + 1, k]
+    if k > 0:
+        s = s + cb * p[i, j, k - 1]
+    if k < n - 1:
+        s = s + ct * p[i, j, k + 1]
+    d = cw + ce + cs + cn + cb + ct
+    p[i, j, k] = (s - b[i, j, k] * h2) / d
+
+
+@wp.kernel
+def _residual_var3d(r: wp.array3d(dtype=wp.float64),
+                    p: wp.array3d(dtype=wp.float64),
+                    b: wp.array3d(dtype=wp.float64),
+                    cx: wp.array3d(dtype=wp.float64),
+                    cy: wp.array3d(dtype=wp.float64),
+                    cz: wp.array3d(dtype=wp.float64),
+                    inv_h2: wp.float64, n: int):
+    i, j, k = wp.tid()
+    cw = cx[i, j, k]
+    ce = cx[i + 1, j, k]
+    cs = cy[i, j, k]
+    cn = cy[i, j + 1, k]
+    cb = cz[i, j, k]
+    ct = cz[i, j, k + 1]
+    s = wp.float64(0.0)
+    if i > 0:
+        s = s + cw * p[i - 1, j, k]
+    if i < n - 1:
+        s = s + ce * p[i + 1, j, k]
+    if j > 0:
+        s = s + cs * p[i, j - 1, k]
+    if j < n - 1:
+        s = s + cn * p[i, j + 1, k]
+    if k > 0:
+        s = s + cb * p[i, j, k - 1]
+    if k < n - 1:
+        s = s + ct * p[i, j, k + 1]
+    d = cw + ce + cs + cn + cb + ct
+    lp = (s - d * p[i, j, k]) * inv_h2
+    r[i, j, k] = b[i, j, k] - lp
+
+
 class PoissonGMG3D:
     """V-cycle multigrid for the cell-centred pure-Neumann Poisson on a cube.
 
@@ -636,6 +776,199 @@ class PoissonGMG3D:
                 break
 
         self._zero_mean(L0["p"], n)
+        info = {"cycles": len(history),
+                "rel_residual": history[-1] if history else 0.0,
+                "converged": converged,
+                "history": history}
+        return L0["p"], info
+
+
+# (PoissonGMGVar3D below also supports an open-outlet variant; the gauge
+# steps inside its V-cycle are guarded by ``top_open``.)
+
+
+class PoissonGMGVar3D:
+    """V-cycle multigrid for  div( c grad p ) = b  (pure Neumann) on a cube.
+
+    The variable-coefficient generalisation of :class:`PoissonGMG3D` for
+    the two-phase projection, where c is the (smooth, positive) fluid
+    fraction field.  Face coefficients are harmonic means of the adjacent
+    cells; wall faces carry c_f = 0, which realises the zero-flux boundary
+    without positional branches.  Coarse levels rediscretise on 8-cell
+    averaged coefficients -- adequate for smooth fields like porosity
+    (documented limit: strongly discontinuous c would need
+    operator-induced coarsening).
+
+    Call :meth:`set_coefficients` whenever c changes (cheap, all-device),
+    then :meth:`solve` with the same contract as the constant-coefficient
+    solvers.
+
+    ``top_open=True`` switches the y = 1 face from zero-flux to a p = 0
+    Dirichlet outlet (fluidised-bed configuration).  The operator is then
+    non-singular: no compatibility projection and no gauge fixing.
+    """
+
+    def __init__(self, n, h, device="cpu", nu1=2, nu2=2, n_coarse=40,
+                 top_open=False):
+        if n < 2 or (n & (n - 1)) != 0:
+            raise ValueError(f"n must be a power of two >= 2, got {n}")
+        wp.init()
+        self.n = int(n)
+        self.h = float(h)
+        self.device = device
+        self.nu1 = int(nu1)
+        self.nu2 = int(nu2)
+        self.n_coarse = int(n_coarse)
+        self.top_open = bool(top_open)
+
+        sizes = []
+        s = self.n
+        while s >= 2:
+            sizes.append(s)
+            if s == 2:
+                break
+            s //= 2
+        self.sizes = sizes
+        self.nlevels = len(sizes)
+
+        self.levels = []
+        for lvl, sz in enumerate(sizes):
+            h_l = self.h * float(1 << lvl)
+            z = lambda shp: wp.zeros(shp, dtype=wp.float64, device=device)
+            self.levels.append({
+                "n": sz,
+                "h2": h_l * h_l,
+                "inv_h2": 1.0 / (h_l * h_l),
+                "p": z((sz, sz, sz)),
+                "b": z((sz, sz, sz)),
+                "r": z((sz, sz, sz)),
+                "c": z((sz, sz, sz)),
+                "cx": z((sz + 1, sz, sz)),
+                "cy": z((sz, sz + 1, sz)),
+                "cz": z((sz, sz, sz + 1)),
+            })
+        self._acc = wp.zeros(1, dtype=wp.float64, device=device)
+        self._coeff_set = False
+
+    # -- coefficient hierarchy (all device) --------------------------------
+    def set_coefficients(self, c):
+        """Load the cell-centred coefficient field (wp.array3d (n,n,n),
+        fp64, c > 0) and rebuild the face/coarse hierarchy."""
+        wp.copy(self.levels[0]["c"], c)
+        for lvl in range(self.nlevels):
+            L = self.levels[lvl]
+            n = L["n"]
+            if lvl > 0:
+                wp.launch(_restrict_coeff_3d, dim=(n, n, n),
+                          inputs=[L["c"], self.levels[lvl - 1]["c"]],
+                          device=self.device)
+            wp.launch(_faces_x_harmonic, dim=(n + 1, n, n),
+                      inputs=[L["c"], L["cx"], n], device=self.device)
+            wp.launch(_faces_y_harmonic, dim=(n, n + 1, n),
+                      inputs=[L["c"], L["cy"], n], device=self.device)
+            wp.launch(_faces_z_harmonic, dim=(n, n, n + 1),
+                      inputs=[L["c"], L["cz"], n], device=self.device)
+            if self.top_open:
+                wp.launch(_faces_y_top_dirichlet, dim=(n, n),
+                          inputs=[L["c"], L["cy"], n], device=self.device)
+        self._coeff_set = True
+
+    # -- reductions (shared shapes with the constant solver) ---------------
+    def _mean(self, arr, n):
+        self._acc.zero_()
+        wp.launch(_acc_sum_3d, dim=(n, n, n), inputs=[arr, self._acc],
+                  device=self.device)
+        return float(self._acc.numpy()[0]) / float(n ** 3)
+
+    def _zero_mean(self, arr, n):
+        m = self._mean(arr, n)
+        wp.launch(_sub_scalar_3d, dim=(n, n, n),
+                  inputs=[arr, wp.float64(m)], device=self.device)
+
+    def _l2(self, arr, n):
+        self._acc.zero_()
+        wp.launch(_acc_sq_3d, dim=(n, n, n), inputs=[arr, self._acc],
+                  device=self.device)
+        return math.sqrt(float(self._acc.numpy()[0]))
+
+    # -- per-level ops ------------------------------------------------------
+    def _smooth(self, lvl, sweeps):
+        L = self.levels[lvl]
+        n = L["n"]
+        for _ in range(sweeps):
+            for color in (0, 1):
+                wp.launch(_smooth_rb_var3d, dim=(n, n, n),
+                          inputs=[L["p"], L["b"], L["cx"], L["cy"], L["cz"],
+                                  wp.float64(L["h2"]), n, color],
+                          device=self.device)
+
+    def _compute_residual(self, lvl):
+        L = self.levels[lvl]
+        n = L["n"]
+        wp.launch(_residual_var3d, dim=(n, n, n),
+                  inputs=[L["r"], L["p"], L["b"], L["cx"], L["cy"], L["cz"],
+                          wp.float64(L["inv_h2"]), n],
+                  device=self.device)
+
+    def _vcycle(self, lvl):
+        L = self.levels[lvl]
+        if lvl == self.nlevels - 1:
+            self._smooth(lvl, self.n_coarse)
+            if not self.top_open:
+                self._zero_mean(L["p"], L["n"])
+            return
+        self._smooth(lvl, self.nu1)
+        self._compute_residual(lvl)
+        Lc = self.levels[lvl + 1]
+        nc = Lc["n"]
+        wp.launch(_restrict_3d, dim=(nc, nc, nc), inputs=[Lc["b"], L["r"]],
+                  device=self.device)
+        if not self.top_open:
+            self._zero_mean(Lc["b"], nc)
+        Lc["p"].zero_()
+        self._vcycle(lvl + 1)
+        wp.launch(_prolong_add_3d, dim=(L["n"], L["n"], L["n"]),
+                  inputs=[L["p"], Lc["p"], nc], device=self.device)
+        self._smooth(lvl, self.nu2)
+
+    # -- public solve --------------------------------------------------------
+    def solve(self, b, p0=None, tol=1e-10, max_cycles=50,
+              enforce_compat=True):
+        """Solve ``div(c grad p) = b``; same contract as
+        :meth:`PoissonGMG3D.solve`.  ``set_coefficients`` must have been
+        called first.  With ``top_open`` the system is non-singular and the
+        compatibility / gauge steps are skipped automatically."""
+        if not self._coeff_set:
+            raise RuntimeError("set_coefficients() before solve()")
+        L0 = self.levels[0]
+        n = self.n
+        wp.copy(L0["b"], b)
+        if enforce_compat and not self.top_open:
+            self._zero_mean(L0["b"], n)
+        if p0 is not None:
+            wp.copy(L0["p"], p0)
+        else:
+            L0["p"].zero_()
+
+        b_norm = self._l2(L0["b"], n)
+        if b_norm == 0.0:
+            L0["p"].zero_()
+            return L0["p"], {"cycles": 0, "rel_residual": 0.0,
+                             "converged": True, "history": []}
+
+        history = []
+        converged = False
+        for _ in range(max_cycles):
+            self._vcycle(0)
+            self._compute_residual(0)
+            rel = self._l2(L0["r"], n) / b_norm
+            history.append(rel)
+            if rel < tol:
+                converged = True
+                break
+
+        if not self.top_open:
+            self._zero_mean(L0["p"], n)     # gauge only in the singular case
         info = {"cycles": len(history),
                 "rel_residual": history[-1] if history else 0.0,
                 "converged": converged,
