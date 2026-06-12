@@ -1,0 +1,19 @@
+{
+  "description": "Two-particle oblique collision using hertz_md (Hertz normal + Mindlin-Deresiewicz partial-slip tangential history).",
+  "contact_model": {"type": "hertz_md"},
+  "materials": [
+    {"name": "glass", "density": 2500, "young": 1000000,
+     "poisson": 0.25, "restitution": 0.98, "friction": 0.3, "ct": 0.0}
+  ],
+  "domain": {"lo": [0, 0, 0], "hi": [0.1, 0.1, 0.1],
+             "wall_material": "glass",
+             "open_faces": [false, false, false, false, false, false]},
+  "particles": [
+    {"kind": "explicit", "material": "glass", "radius": 0.005,
+     "positions": [[0.045, 0.05, 0.05], [0.055, 0.05, 0.05]],
+     "velocities": [[0.2, 0.04, 0.0], [-0.2, -0.04, 0.0]]}
+  ],
+  "solver": {"duration": 0.004, "dt": "auto", "gravity": [0, 0, 0]},
+  "output": {"directory": "out/10_oblique_md_pair",
+             "frame_interval": 0.0, "formats": []}
+}
