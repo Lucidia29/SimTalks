@@ -7,6 +7,17 @@
 > 复现：`.venv\Scripts\python.exe scripts\showcase\case4a_calibrate.py`（CPU，~3 分钟）。
 > 数据 `docs/showcase/case4a_results.json`；基于 E 流 PoC-2（`docs/diff_feasibility.md` §5，已绿）。
 
+## 微观参数如何控制宏观形态
+
+![heaps](figs/case4a_heaps.png)
+
+同一批颗粒（3926 球，Hertz + EPSD 滚动阻力），只改微观滚动摩擦 μ_r：μ_r 小则平摊
+（15.3°），μ_r 大则陡堆（28.1°）。**"标定"就是从一个测得的宏观形态（休止角）反解出
+对应的微观参数 μ_r。** 中间面板（μ_r=0.20, α=24.7°）就是本案例的标定目标。
+
+蓝色虚线 = 矩锥估计器测出的休止角；GPU 仿真（RTX 4090, 每次 ~150s）。
+堆积图复现：`scripts/showcase/case4a_heaps_viz.py --n-target 4000`。
+
 ## 护城河
 
 DEM 求解器是一段离散程序。我们用 NVIDIA Warp 的 reverse-mode autodiff（`wp.Tape`，
