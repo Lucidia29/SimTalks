@@ -33,6 +33,18 @@ wp.init()
 
 MODEL_LINEAR = 0
 MODEL_HERTZ = 1
+MODEL_HERTZ_MD = 2    # Hertz normal + Mindlin-Deresiewicz partial-slip
+                      # tangential (Thornton-Randall 1988 incremental form)
+
+# Reverse-mode AD guard (E-13, diff_feasibility): theta = th3^(1/3) has an
+# unbounded adjoint d(theta)/d(th3) = (1/3) th3^(-2/3) -> inf as th3 -> 0
+# (gross sliding). th3 is a bare scalar, so unlike vector norms it gets no
+# Warp length() guard and the singularity really fires under MD calibration.
+# Floor th3 at 1e-6: that is above fp32 ulp(1.0) ~ 1.2e-7, so the floor only
+# bites in the absolute gross-sliding band already lost to rounding (and the
+# residual stiffness is swallowed by the Coulomb cap) -> forward force shifts
+# by < 1 ulp; the adjoint stays bounded (<= 1/3 * (1e-6)^(-2/3) ~ 3.3e3).
+MD_TH3_FLOOR = 1.0e-6
 
 FIX_TRANSLATION = 1
 FIX_ROTATION = 2
@@ -103,6 +115,9 @@ def prune_slots(
     ids: wp.array2d(dtype=wp.int32),
     xi_t: wp.array2d(dtype=wp.vec3),
     th_r: wp.array2d(dtype=wp.vec3),
+    md_aux: wp.array2d(dtype=wp.vec3),
+    md_dir: wp.array2d(dtype=wp.vec3),
+    is_md: int,
     k_slots: int,
     n_mesh: int,
     mesh_ids: wp.array(dtype=wp.uint64),
@@ -143,6 +158,9 @@ def prune_slots(
                 ids[i, k] = EMPTY_SLOT
                 xi_t[i, k] = wp.vec3(0.0, 0.0, 0.0)
                 th_r[i, k] = wp.vec3(0.0, 0.0, 0.0)
+                if is_md != 0:
+                    md_aux[i, k] = wp.vec3(0.0, 0.0, 0.0)
+                    md_dir[i, k] = wp.vec3(0.0, 0.0, 0.0)
 
 
 @wp.func
@@ -153,6 +171,8 @@ def contact_response(
     m_eff: float, r_eff: float,
     xi_t: wp.array2d(dtype=wp.vec3),
     th_r: wp.array2d(dtype=wp.vec3),
+    md_aux: wp.array2d(dtype=wp.vec3),
+    md_dir: wp.array2d(dtype=wp.vec3),
     i: int, k: int,
     model: int, kn: float, cn: float, kt_lin: float, ct: float,
     e_star: float, g_star: float, beta: float,
@@ -163,6 +183,11 @@ def contact_response(
     Reads/writes history springs at row i, slot k (k < 0 => history-free).
     Returns spatial vector (torque, force) on particle i. Evaluated from j's
     side with -n, every term is antisymmetric, so pair copies stay consistent.
+
+    xi_t slot semantics by model: tangential spring DISPLACEMENT for
+    linear/hertz (no-slip); tangential FORCE vector for hertz_md. md_aux
+    (T_peak, T_rev, N_old) and md_dir (locked loading direction e0) are only
+    touched in hertz_md mode (1x1 dummies otherwise).
     """
     # surface relative velocity at contact point
     vrel = vi - vj - wp.cross(wi * ri + wj * rj, n)
@@ -172,12 +197,14 @@ def contact_response(
     # normal force + tangential stiffness
     fn = float(0.0)
     kt = float(0.0)
+    n_el = float(0.0)
     if model == MODEL_LINEAR:
         fn = kn * delta - cn * vn
         kt = kt_lin
     else:
         k_hz = 4.0 / 3.0 * e_star * wp.sqrt(r_eff * delta)
         fn = k_hz * delta
+        n_el = fn                 # elastic Hertz normal (no damping), for MD
         if beta > 0.0:
             fn = fn - beta * wp.sqrt(m_eff * k_hz) * vn
         kt = 8.0 * g_star * wp.sqrt(r_eff * delta)   # Mindlin no-slip
@@ -192,8 +219,88 @@ def contact_response(
         xi = xi_t[i, k]
         th = th_r[i, k]
 
-    # tangential history spring with Coulomb-cone projection
-    if mu_s > 0.0 and kt > 0.0:
+    if model == MODEL_HERTZ_MD and mu_s > 0.0 and kt > 0.0:
+        # Mindlin-Deresiewicz partial-slip tangential force, incremental
+        # Thornton-Randall (1988) form. provenance: see register #20.
+        # Signed 1D skeleton tau = T.e0 along a locked loading direction e0
+        # (lateral component uses the same scaled stiffness). theta^3 is
+        # clamped multiplicatively (G-6); the full-stick guard
+        # kt|ds| <= mu dN matches the branch value EXACTLY at the boundary
+        # (dtau = kt ds on both sides), so the force is C0 there (G-4).
+        T = xi - wp.dot(xi, n) * n            # corotate force into plane
+        aux = wp.vec3(0.0, 0.0, 0.0)
+        e0 = wp.vec3(0.0, 0.0, 0.0)
+        if k >= 0:
+            aux = md_aux[i, k]
+            e0 = md_dir[i, k]
+        t_peak = aux[0]
+        t_rev = aux[1]
+        dN = n_el - aux[2]                    # normal-force increment
+        limit = mu_s * n_el                   # friction limit (elastic N)
+
+        dd = vt * dt                          # tangential displacement incr.
+        e0 = e0 - wp.dot(e0, n) * n           # corotate locked direction
+        e0l = wp.length(e0)
+        if e0l > 1.0e-12:
+            e0 = e0 / e0l
+        else:
+            ddl = wp.length(dd)
+            if ddl > 1.0e-12:
+                e0 = -dd / ddl                # virgin: load along -slip
+        tau = wp.dot(T, e0)
+        ds = -wp.dot(dd, e0)                  # > 0 drives tau up (loading)
+        dperp = dd + ds * e0                  # lateral displacement incr.
+
+        theta = float(0.0)
+        if limit > 1.0e-12:
+            if dN > 0.0 and kt * wp.abs(ds) <= mu_s * dN:
+                theta = 1.0                   # full stick (MD case: growing
+                                              # N outruns tangential demand)
+            else:
+                # stick-fraction theta = c/a at the CURRENT friction limit
+                # (Cattaneo-Mindlin loading + Masing-doubled unload/reload;
+                # the O(dt) mu*dN correction inside theta^3 cancels as dt->0
+                # and its sign context could not be pinned across sources,
+                # so it is omitted — the dN force term below is kept)
+                th3 = float(0.0)
+                if ds >= 0.0:
+                    if tau >= t_peak - 1.0e-6 * limit:    # virgin loading
+                        th3 = 1.0 - tau / limit
+                    else:                                  # reloading
+                        th3 = 1.0 - (tau - t_rev) / (2.0 * limit)
+                else:                                      # unloading
+                    th3 = 1.0 - (t_peak - tau) / (2.0 * limit)
+                # floor at MD_TH3_FLOOR (not 0) so the cube-root adjoint stays
+                # finite at gross sliding; upper clamp guards reload overshoot
+                theta = wp.pow(wp.clamp(th3, MD_TH3_FLOOR, 1.0), 1.0 / 3.0)
+
+        sgn = float(1.0)
+        if ds < 0.0:
+            sgn = -1.0
+        tau = tau + kt * theta * ds + sgn * mu_s * (1.0 - theta) * dN
+        t_perp = (T - wp.dot(T, e0) * e0) - kt * theta * dperp
+
+        T = tau * e0 + t_perp
+        tmag = wp.length(T)
+        if tmag > limit:                      # Coulomb cone (gross sliding)
+            if tmag > 1.0e-12:
+                T = T * (limit / tmag)
+            tau = wp.dot(T, e0)
+        if ds >= 0.0:                         # track peak / valley
+            t_peak = wp.max(t_peak, tau)
+        else:
+            t_rev = wp.min(t_rev, tau)
+        t_peak = wp.min(t_peak, limit)        # turning points shrink with
+        t_rev = wp.max(t_rev, -limit)         # the friction limit
+
+        f = f + T
+        t = t + wp.cross(-(ri - 0.5 * delta) * n, T)
+        xi = T                                # md mode: xi_t stores force
+        if k >= 0:
+            md_aux[i, k] = wp.vec3(t_peak, t_rev, n_el)
+            md_dir[i, k] = e0
+    elif mu_s > 0.0 and kt > 0.0:
+        # tangential history spring with Coulomb-cone projection
         xi = xi - wp.dot(xi, n) * n          # keep spring in tangent plane
         xi = xi + vt * dt
         ft_vec = -kt * xi - ct * vt
@@ -263,6 +370,38 @@ def capillary_willett(dist: float, ri: float, rj: float,
     return 2.0 * 3.141592653589793 * rw * gamma * f_star
 
 
+@wp.func
+def capillary_pe(dist: float, ri: float, rj: float,
+                 gamma: float, vol: float, theta: float) -> float:
+    """Potential energy of a pendular liquid bridge (provenance #19),
+    referenced to U = 0 at rupture: U(S) = -integral_S^{S_c} F dS, which is
+    NEGATIVE (a bound pair). The simplified-Willett force is conservative and
+    single-valued in the surface separation S, so U is EXACT. The inner
+    integral is analytic:
+        integral dS+ / (1 + 2.1 S+ + 10 S+^2)
+            = (2/sqrt(D)) atan((20 S+ + 2.1)/sqrt(D)),   D = 4*10 - 2.1^2 = 35.59
+    In overlap (S < 0) the plateau force 2 pi R gamma cos(theta) adds linearly.
+    """
+    rw = 2.0 * ri * rj / (ri + rj)
+    cbrt = wp.pow(vol / (rw * rw * rw), 1.0 / 3.0)
+    s_c = (1.0 + 0.5 * theta) * (cbrt + cbrt * cbrt / 10.0) * rw
+    s = dist - (ri + rj)
+    if s >= s_c:
+        return 0.0
+    pref = 2.0 * 3.141592653589793 * rw * gamma * wp.cos(theta)
+    lscale = wp.sqrt(4.0 * vol / rw)
+    sqrt_d = wp.sqrt(35.59)
+    sc_plus = s_c / lscale
+    s_plus = wp.max(s, 0.0) / lscale
+    # work to separate from max(S,0) out to rupture (>= 0)
+    work = pref * lscale * (2.0 / sqrt_d) * (
+        wp.atan((20.0 * sc_plus + 2.1) / sqrt_d)
+        - wp.atan((20.0 * s_plus + 2.1) / sqrt_d))
+    if s < 0.0:
+        work = work + pref * (-s)        # plateau over the overlap part
+    return -work                          # U = -work (0 at rupture, bound < 0)
+
+
 @wp.kernel
 def compute_forces(
     grid: wp.uint64,
@@ -279,6 +418,8 @@ def compute_forces(
     ids: wp.array2d(dtype=wp.int32),
     xi_t: wp.array2d(dtype=wp.vec3),
     th_r: wp.array2d(dtype=wp.vec3),
+    md_aux: wp.array2d(dtype=wp.vec3),
+    md_dir: wp.array2d(dtype=wp.vec3),
     k_slots: int,
     max_radius: float,
     model: int,
@@ -352,7 +493,7 @@ def compute_forces(
                         wp.atomic_add(overflow, 0, 1)
                     ft = contact_response(
                         delta, n, vi, wi, ri, v[j], w[j], rj, m_eff, r_eff,
-                        xi_t, th_r, i, k,
+                        xi_t, th_r, md_aux, md_dir, i, k,
                         model, kn_t[mati, mb], cn_t[mati, mb],
                         kt_t[mati, mb], ct_t[mati, mb],
                         es_t[mati, mb], gs_t[mati, mb], be_t[mati, mb],
@@ -378,7 +519,7 @@ def compute_forces(
             k = find_or_claim_slot(ids, i, partner, k_slots)
             ft = contact_response(
                 ov[3], n, vi, wi, ri, zero, zero, ri, mi, ri,
-                xi_t, th_r, i, k,
+                xi_t, th_r, md_aux, md_dir, i, k,
                 model, kn_t[mati, wall_mat], cn_t[mati, wall_mat],
                 kt_t[mati, wall_mat], ct_t[mati, wall_mat],
                 es_t[mati, wall_mat], gs_t[mati, wall_mat],
@@ -404,7 +545,7 @@ def compute_forces(
                 k = find_or_claim_slot(ids, i, MESH_PARTNER - mesh_i, k_slots)
                 ft = contact_response(
                     ri - dm, nm, vi, wi, ri, vmesh, zero, ri, mi, ri,
-                    xi_t, th_r, i, k,
+                    xi_t, th_r, md_aux, md_dir, i, k,
                     model, kn_t[mati, mmat], cn_t[mati, mmat],
                     kt_t[mati, mmat], ct_t[mati, mmat],
                     es_t[mati, mmat], gs_t[mati, mmat],
@@ -445,6 +586,11 @@ def contact_elastic_pe(
     share = 0.5 for particle pairs (each side holds a duplicate spring),
     1.0 for walls. Normal PE: 0.5 kn d^2 (linear) or (8/15) E* sqrt(R) d^2.5
     (Hertz). Tangential/rolling springs add 0.5 k |s|^2 each.
+
+    hertz_md: xi_t stores the tangential FORCE T; 0.5|T|^2/kt is the
+    no-slip-limit-EXACT elastic energy and a partial-slip APPROXIMATION at
+    large slip (initial-stiffness estimate; true secant stiffness is softer,
+    so it under-counts). Rolling PE is exact in every model.
     """
     pe = float(0.0)
     kt = float(0.0)
@@ -458,7 +604,10 @@ def contact_elastic_pe(
         k = find_slot(ids, i, partner, k_slots)
         if k >= 0:
             xi = xi_t[i, k]
-            pe = pe + 0.5 * kt * wp.dot(xi, xi)
+            if model == MODEL_HERTZ_MD:
+                pe = pe + 0.5 * wp.dot(xi, xi) / kt     # xi = force T (approx)
+            else:
+                pe = pe + 0.5 * kt * wp.dot(xi, xi)     # xi = displacement
             if mu_r > 0.0:
                 th = th_r[i, k]
                 k_r = kt * r_eff * r_eff
@@ -495,9 +644,11 @@ def compute_energy(
     open_mask: int,
     gravity: wp.vec3,
     box_lo: wp.vec3, box_hi: wp.vec3,
+    lb_gamma: float, lb_vol: float, lb_theta: float, lb_scmax: float,
     e_kin: wp.array(dtype=float),
     e_pot: wp.array(dtype=float),
     e_grav: wp.array(dtype=float),
+    e_cap: wp.array(dtype=float),
 ):
     tid = wp.tid()
     i = wp.hash_grid_point_id(grid, tid)
@@ -516,8 +667,12 @@ def compute_energy(
     e_grav[i] = -mi * wp.dot(gravity, pi)
 
     pe = float(0.0)
+    cap = float(0.0)
     ci = clump_id[i]
-    query = wp.hash_grid_query(grid, pi, ri + max_radius)
+    q_rad = ri + max_radius
+    if lb_gamma > 0.0:
+        q_rad = q_rad + lb_scmax
+    query = wp.hash_grid_query(grid, pi, q_rad)
     j = int(0)
     while wp.hash_grid_query_next(query, j):
         if (j != i and (flags[j] & INACTIVE) == 0
@@ -525,15 +680,19 @@ def compute_energy(
             d = pi - x[j]
             dist = wp.length(d)
             rj = radius[j]
-            if dist < ri + rj and dist > 1.0e-9:
-                delta = ri + rj - dist
-                r_eff = ri * rj / (ri + rj)
-                mb = mat[j]
-                pe += contact_elastic_pe(
-                    delta, r_eff, 0.5, ids, xi_t, th_r, i, j, k_slots,
-                    model, kn_t[mati, mb], kt_t[mati, mb],
-                    es_t[mati, mb], gs_t[mati, mb],
-                    mus_t[mati, mb], mur_t[mati, mb])
+            if dist > 1.0e-9:
+                if dist < ri + rj:
+                    delta = ri + rj - dist
+                    r_eff = ri * rj / (ri + rj)
+                    mb = mat[j]
+                    pe += contact_elastic_pe(
+                        delta, r_eff, 0.5, ids, xi_t, th_r, i, j, k_slots,
+                        model, kn_t[mati, mb], kt_t[mati, mb],
+                        es_t[mati, mb], gs_t[mati, mb],
+                        mus_t[mati, mb], mur_t[mati, mb])
+                if lb_gamma > 0.0:    # bridge PE, shared 0.5 (both sides count)
+                    cap += 0.5 * capillary_pe(dist, ri, rj,
+                                              lb_gamma, lb_vol, lb_theta)
     for face in range(6):
         if periodic[face >> 1] != 0 or ((open_mask >> face) & 1) != 0:
             continue
@@ -559,10 +718,56 @@ def compute_energy(
                     es_t[mati, mmat], gs_t[mati, mmat],
                     mus_t[mati, mmat], mur_t[mati, mmat])
     e_pot[i] = pe
+    e_cap[i] = cap
 
 
 BOND_EMPTY = -1
 BOND_BROKEN = -2
+
+
+@wp.kernel
+def compute_bond_energy(
+    radius: wp.array(dtype=float),
+    flags: wp.array(dtype=wp.int32),
+    b_ids: wp.array2d(dtype=wp.int32),
+    b_fn: wp.array2d(dtype=float),
+    b_fs: wp.array2d(dtype=wp.vec3),
+    b_mt: wp.array2d(dtype=float),
+    b_mb: wp.array2d(dtype=wp.vec3),
+    kb_slots: int,
+    knb: float, ksb: float, lam: float,
+    e_bond: wp.array(dtype=float),
+):
+    """Parallel-bond elastic energy: 0.5 F^2/k for axial/shear/twist/bend.
+    Pre-failure the bond is linear-elastic, so each term is EXACT (the stored
+    force maps one-to-one to the elastic deformation; corotation is an
+    isometry and does not dissipate). Geometry (area, i_mom, j_mom) and
+    stiffnesses mirror bond_forces exactly. share = 0.5 because both sides
+    hold a duplicate of the bond state.
+    """
+    i = wp.tid()
+    if (flags[i] & INACTIVE) != 0:
+        e_bond[i] = 0.0
+        return
+    pe = float(0.0)
+    for k in range(kb_slots):
+        j = b_ids[i, k]
+        if j >= 0:
+            if (flags[j] & INACTIVE) != 0:
+                continue
+            rb = lam * wp.min(radius[i], radius[j])
+            area = math.pi * rb * rb
+            i_mom = 0.25 * math.pi * rb * rb * rb * rb
+            j_mom = 2.0 * i_mom
+            fn = b_fn[i, k]
+            fs = b_fs[i, k]
+            mt = b_mt[i, k]
+            mb = b_mb[i, k]
+            pe = pe + 0.5 * fn * fn / (knb * area)
+            pe = pe + 0.5 * wp.dot(fs, fs) / (ksb * area)
+            pe = pe + 0.5 * mt * mt / (ksb * j_mom)
+            pe = pe + 0.5 * wp.dot(mb, mb) / (knb * i_mom)
+    e_bond[i] = 0.5 * pe
 
 
 @wp.kernel
@@ -899,7 +1104,7 @@ def _pair_tables(model, materials, pair_overrides=None):
             tabs["mus"][a, b] = min(ma.get("mu", 0.0), mb.get("mu", 0.0))
             tabs["mur"][a, b] = min(ma.get("mu_r", 0.0), mb.get("mu_r", 0.0))
             tabs["ct"][a, b] = math.sqrt(ma.get("ct", 0.0) * mb.get("ct", 0.0))
-            if model == MODEL_HERTZ:
+            if model in (MODEL_HERTZ, MODEL_HERTZ_MD):
                 ea, eb = ma["E"], mb["E"]
                 na, nb = ma.get("nu", 0.3), mb.get("nu", 0.3)
                 ga = ea / (2.0 * (1.0 + na))
@@ -948,7 +1153,8 @@ class DemSim:
                  gravity=(0.0, -9.81, 0.0), device=None, k_slots=16):
         self.device = wp.get_device(device)
         self.n = n
-        self.model = {"linear": MODEL_LINEAR, "hertz": MODEL_HERTZ}[model]
+        self.model = {"linear": MODEL_LINEAR, "hertz": MODEL_HERTZ,
+                      "hertz_md": MODEL_HERTZ_MD}[model]
         self.k_slots = int(k_slots)
         self.kb_slots = int(kb_slots)
         self.bond_kn = float(bond_kn)
@@ -970,7 +1176,8 @@ class DemSim:
             # single material from scalar args (preserves prior behaviour)
             kt_lin = float(kt) if kt is not None else 2.0 / 7.0 * float(kn)
             gs = float(g_star) if g_star else 0.0
-            if self.model == MODEL_HERTZ and not g_star and e_star:
+            if (self.model in (MODEL_HERTZ, MODEL_HERTZ_MD)
+                    and not g_star and e_star):
                 # identical materials: E = E* 2(1-nu^2); G = E/(2(1+nu));
                 # G* = G/(2(2-nu))
                 e_mat = float(e_star) * 2.0 * (1.0 - nu * nu)
@@ -1053,6 +1260,14 @@ class DemSim:
         # metric; counts both degraded sides). Reset each step.
         self._slot_overflow = wp.zeros(1, dtype=wp.int32, device=dev)
 
+        # Mindlin-Deresiewicz per-slot state, allocated ONLY in hertz_md mode
+        # (1x1 dummies otherwise) so the default paths are byte-identical in
+        # memory too. md_aux = (T_peak, T_rev, N_old); md_dir = locked
+        # loading direction e0. In md mode xi_t stores the tangential FORCE.
+        md_shape = (n, self.k_slots) if self.model == MODEL_HERTZ_MD else (1, 1)
+        self.md_aux = wp.zeros(md_shape, dtype=wp.vec3, device=dev)
+        self.md_dir = wp.zeros(md_shape, dtype=wp.vec3, device=dev)
+
         self.b_ids = wp.full((n, self.kb_slots), BOND_EMPTY, dtype=wp.int32,
                              device=dev)
         self.b_fn = wp.zeros((n, self.kb_slots), dtype=float, device=dev)
@@ -1066,6 +1281,8 @@ class DemSim:
         self._e_kin = wp.zeros(n, dtype=float, device=dev)
         self._e_pot = wp.zeros(n, dtype=float, device=dev)
         self._e_grav = wp.zeros(n, dtype=float, device=dev)
+        self._e_cap = wp.zeros(n, dtype=float, device=dev)    # capillary PE
+        self._e_bond = wp.zeros(n, dtype=float, device=dev)   # bond elastic PE
 
         # multi-sphere clumps (rigid sphere clusters); empty by default
         self.clump_id = wp.full(n, -1, dtype=wp.int32, device=dev)
@@ -1514,6 +1731,8 @@ class DemSim:
         mwp = self.mw_point if couple_on else self._mw_dummy
         wp.launch(prune_slots, dim=self.n,
                   inputs=[self.x, self.radius, self.ids, self.xi_t, self.th_r,
+                          self.md_aux, self.md_dir,
+                          int(self.model == MODEL_HERTZ_MD),
                           self.k_slots, self.n_mesh, self._mesh_ids,
                           self.box_lo, self.box_hi,
                           couple_on, mwf],
@@ -1523,7 +1742,8 @@ class DemSim:
                   inputs=[self.grid.id, self.x, self.v, self.w, self.radius,
                           self.mass, self.mat, self.flags, self.clump_id,
                           self.f, self.tq,
-                          self.ids, self.xi_t, self.th_r, self.k_slots,
+                          self.ids, self.xi_t, self.th_r,
+                          self.md_aux, self.md_dir, self.k_slots,
                           self.max_radius, self.model,
                           t["kn"], t["cn"], t["kt"], t["ct"],
                           t["es"], t["gs"], t["be"], t["mus"], t["mur"],
@@ -1592,13 +1812,23 @@ class DemSim:
 
     # -- diagnostics --------------------------------------------------------
     def energy(self):
-        """Energy audit. Sums in float64 on host.
+        """Energy audit. Sums in float64 on host. Returns dict:
 
-        Returns dict: ke (translational+rotational), pe_contact (elastic
-        springs), pe_gravity (-m g.x, arbitrary reference), total.
+          ke            translational + rotational kinetic.
+          pe_contact    contact springs (normal + tangential + rolling).
+                        EXACT for linear/hertz no-slip springs; for hertz_md
+                        the tangential term 0.5|T|^2/kt is a partial-slip
+                        APPROXIMATION (exact only in the no-slip limit).
+          pe_capillary  liquid-bridge potential, U = -int_S^{Sc} F dS. The
+                        Willett force is conservative + single-valued, so this
+                        is EXACT; 0 at rupture, negative (bound). pp only (v1).
+          pe_bond       parallel-bond elastic energy 0.5 F^2/k (axial+shear+
+                        twist+bend). Linear-elastic pre-failure -> EXACT.
+          pe_gravity    -m g.x (arbitrary reference).
+          total         ke + pe_contact + pe_capillary + pe_bond + pe_gravity.
 
-        Note: capillary (liquid-bridge) potential energy is NOT included in
-        pe_contact in v1 — same audit caveat as bond elastic PE.
+        Honest labelling (no silent truncation): every term is exact except
+        the hertz_md tangential contribution to pe_contact, flagged above.
         """
         self.grid.build(points=self.x, radius=self._grid_radius)
         t = self._tab
@@ -1613,13 +1843,27 @@ class DemSim:
                           self.n_mesh, self._mesh_ids, self._mesh_mats,
                           self.periodic, self.open_mask,
                           self.gravity, self.box_lo, self.box_hi,
-                          self._e_kin, self._e_pot, self._e_grav],
+                          self.lb_gamma, self.lb_vol, self.lb_theta,
+                          self.lb_scmax,
+                          self._e_kin, self._e_pot, self._e_grav,
+                          self._e_cap],
                   device=self.device)
+        pe_b = 0.0
+        if self.has_bonds:
+            wp.launch(compute_bond_energy, dim=self.n,
+                      inputs=[self.radius, self.flags, self.b_ids,
+                              self.b_fn, self.b_fs, self.b_mt, self.b_mb,
+                              self.kb_slots, self.bond_kn, self.bond_ks,
+                              self.bond_lambda, self._e_bond],
+                      device=self.device)
+            pe_b = float(self._e_bond.numpy().astype(np.float64).sum())
         ke = float(self._e_kin.numpy().astype(np.float64).sum())
         pe_c = float(self._e_pot.numpy().astype(np.float64).sum())
+        pe_cap = float(self._e_cap.numpy().astype(np.float64).sum())
         pe_g = float(self._e_grav.numpy().astype(np.float64).sum())
-        return {"ke": ke, "pe_contact": pe_c, "pe_gravity": pe_g,
-                "total": ke + pe_c + pe_g}
+        return {"ke": ke, "pe_contact": pe_c, "pe_capillary": pe_cap,
+                "pe_bond": pe_b, "pe_gravity": pe_g,
+                "total": ke + pe_c + pe_cap + pe_b + pe_g}
 
     def momentum(self):
         """Linear momentum, angular momentum about the COM (float64, host)."""
@@ -1663,9 +1907,16 @@ class DemSim:
                 [self._mesh_motion[i][0], self._mesh_motion[i][1],
                  self._mesh_motion[i][2],
                  [float(self._mesh_mats_np[i])]])
+        md_blobs = {}
+        if self.model == MODEL_HERTZ_MD:
+            # MD turning-point memory is part of the contact history: persist
+            # it or a restart silently loses the partial-slip loading state
+            md_blobs = {"md_aux": self.md_aux.numpy(),
+                        "md_dir": self.md_dir.numpy()}
         np.savez(
             path,
-            _fmt=np.int32(5), n=np.int32(self.n), model=np.int32(self.model),
+            _fmt=np.int32(6), n=np.int32(self.n), model=np.int32(self.model),
+            **md_blobs,
             lb_params=np.array([self.lb_gamma, self.lb_vol, self.lb_theta],
                                dtype=np.float64),
             mesh_count=np.int32(self.n_mesh), **mesh_blobs,
@@ -1697,7 +1948,8 @@ class DemSim:
     def load(cls, path, device=None):
         """Reconstruct a DemSim from a checkpoint written by save()."""
         d = np.load(path if str(path).endswith(".npz") else str(path) + ".npz")
-        model_name = "linear" if int(d["model"]) == MODEL_LINEAR else "hertz"
+        model_name = {MODEL_LINEAR: "linear", MODEL_HERTZ: "hertz",
+                      MODEL_HERTZ_MD: "hertz_md"}[int(d["model"])]
         fmt = int(d["_fmt"])
         kb = int(d["kb_slots"]) if fmt >= 2 else 8
         per = (tuple(bool(p) for p in d["periodic"]) if fmt >= 3
@@ -1749,6 +2001,11 @@ class DemSim:
         sim.ids = wp.array(d["ids"], dtype=wp.int32, device=dev)
         sim.xi_t = wp.array(d["xi_t"], dtype=wp.vec3, device=dev)
         sim.th_r = wp.array(d["th_r"], dtype=wp.vec3, device=dev)
+        if fmt >= 6 and "md_aux" in d:
+            sim.md_aux = wp.array(d["md_aux"], dtype=wp.vec3, device=dev)
+            sim.md_dir = wp.array(d["md_dir"], dtype=wp.vec3, device=dev)
+        # pre-fmt6 hertz_md checkpoints: md state stays zero (rebuilt), the
+        # constructor already allocated the right shape from model_name
         sim._tab = {k: wp.array(d[f"tab_{k}"], dtype=float, device=dev)
                     for k in _TAB_KEYS}
         if fmt >= 2:
@@ -1805,7 +2062,9 @@ def stable_timestep(model, radius, mass=None, density=None,
         m_eff = float(np.min(mass)) / 2.0
         t_c = math.pi * math.sqrt(m_eff / float(np.max(kn)))
         return safety * t_c
-    if model == "hertz":
+    if model in ("hertz", "hertz_md"):
+        # same Rayleigh criterion for both: the MD tangential stiffness is
+        # bounded above by the no-slip 8 G* a used in the estimate
         if density is None or shear_modulus is None:
             raise ValueError("hertz model needs density and shear_modulus")
         t_r = (math.pi * r * math.sqrt(density / shear_modulus)

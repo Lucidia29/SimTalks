@@ -50,7 +50,15 @@ class Material(BaseModel):
 
 
 class ContactModel(BaseModel):
-    type: Literal["linear", "hertz"] = "linear"
+    type: Literal["linear", "hertz", "hertz_md"] = Field(
+        "linear",
+        description=(
+            "Contact model. 'hertz_md' is Hertz normal contact plus "
+            "Mindlin-Deresiewicz partial-slip tangential history; it reduces "
+            "near-normal oblique-impact tangential restitution overprediction. "
+            "Opt-in only; default remains 'linear'."
+        ),
+    )
 
 
 class Domain(BaseModel):
