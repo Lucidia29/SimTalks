@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>An Agent-native Multiphysics Simulation Platform on NVIDIA Warp · Internal Technical Report · 2026-06-12</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #eef3f9;
+    font-family: "Segoe UI", "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif;
+    font-size: 10.4pt;
+    line-height: 1.6;
+    color: #2a3440;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 18px 16px 30px; }
+  @media print { .wrap { max-width: none; padding: 0; } }
+
+  /* report header */
+  .report-head { border-bottom: 3px solid #1d4f7c; padding: 4px 2px 12px; margin-bottom: 14px; }
+  .report-head .tag { font-size: 9pt; color: #1d4f7c; letter-spacing: 0.34em; font-weight: 600; }
+  .report-head h1 { font-size: 16pt; color: #16324f; margin: 6px 0 4px; line-height: 1.4; font-weight: 700; }
+  .report-head .meta { font-size: 9pt; color: #5b6b7d; }
+  .report-head .meta b { color: #1d4f7c; font-weight: 600; }
+
+  /* content cards */
+  .card { background: #fdfeff; border: 1px solid #d6e2f0; border-radius: 8px;
+          padding: 15px 20px 13px; margin-bottom: 13px; }
+  .avoid { break-inside: avoid; page-break-inside: avoid; }
+
+  h2 { font-size: 13pt; color: #16324f; border-left: 4px solid #1d4f7c;
+       padding-left: 10px; margin: 3px 0 10px; }
+  h3 { font-size: 11pt; color: #1d4f7c; margin: 14px 0 5px; }
+  h3:first-of-type { margin-top: 6px; }
+  p { margin: 7px 0; text-align: justify; }
+  ul, ol { margin: 6px 0 10px; padding-left: 21px; }
+  li { margin: 5px 0; text-align: justify; }
+  b { color: #16324f; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9pt;
+         background: #eaf1f8; padding: 0 3px; border-radius: 3px; color: #1d4f7c; }
+
+  /* tables */
+  table { width: 100%; border-collapse: collapse; font-size: 9pt; margin: 10px 0 6px; }
+  th, td { border: 1px solid #c3d4e6; padding: 5px 9px; text-align: left; vertical-align: top; }
+  th { background: #dce9f6; color: #16324f; font-weight: 600; }
+  tbody tr:nth-child(even) { background: #f2f7fc; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .src { font-size: 8.5pt; color: #7c8a99; margin: 4px 0 8px; line-height: 1.5; }
+
+  /* figures */
+  figure { margin: 13px 0 9px; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+  figure img { max-width: 100%; max-height: 340px; border: 1px solid #d6e2f0; border-radius: 4px; background: #fff; }
+  figcaption { font-size: 8.8pt; color: #76838f; margin-top: 6px; line-height: 1.45; text-align: center; }
+  .figrow { display: flex; gap: 12px; align-items: flex-start; break-inside: avoid; page-break-inside: avoid; }
+  .figrow figure { flex: 1 1 0; min-width: 0; }
+  .figrow .w13 { flex: 1.3 1 0; }
+
+  /* summary stat strip */
+  .statgrid { display: flex; flex-wrap: wrap; gap: 9px; margin: 11px 0 8px; }
+  .stat { flex: 1 1 105px; background: #f0f6fc; border: 1px solid #cfe0ef; border-radius: 6px;
+          padding: 5px 6px 4px; text-align: center; }
+  .stat b { display: block; font-size: 12pt; color: #1d4f7c; line-height: 1.3; }
+  .stat span { font-size: 8pt; color: #5b6b7d; line-height: 1.3; display: block; }
+
+  /* "validates" conclusion strip */
+  .cap { background: #eef5fb; border-left: 3px solid #1d4f7c; padding: 8px 12px;
+         font-size: 9.5pt; margin: 10px 0 5px; border-radius: 0 4px 4px 0; }
+  .cap b { color: #1d4f7c; }
+
+  .note { font-size: 9pt; color: #5b6b7d; }
+  .limits li { font-size: 9.4pt; }
+  .limits h3 { margin-top: 13px; }
+  .foot { text-align: center; font-size: 9pt; color: #7c8a99; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===================== Header ===================== -->
+  <header class="report-head">
+    <div class="tag">INTERNAL TECHNICAL REPORT</div>
+    <h1>An Agent-native Multiphysics Simulation Platform on NVIDIA Warp:<br>Technical Approach, Architecture, and Capability Boundaries</h1>
+    <div class="meta">
+      Centred on DEM granular dynamics ｜ Date: <b>2026-06-12</b> ｜
+      Code snapshot: main HEAD (148 commits, 2026-06-12 04:44 −0700); gate baseline commit <code>35b84e3</code> (feat/fields, full gate 279/279 on that branch) ｜
+      Every figure below is taken from in-repository documents, result files, and status files, with the source cited at point of use.
+    </div>
+  </header>
+
+  <!-- ===================== 1 Summary ===================== -->
+  <section class="card" id="sec1">
+    <h2>1　Summary</h2>
+    <p>This report describes a multiphysics simulation platform (repository codename <i>demcore</i>) centred on DEM (Discrete Element Method) granular dynamics, built on NVIDIA Warp and designed to be Agent-native. Cases are described as declarative Scene JSON, the system layer is organised in Python, and the physics executes as single-source CPU/GPU kernels through Warp. Six tools are exposed over the MCP protocol (get_scene_schema / validate_scene / run_scene / query_state / render_snapshot / run_vv_gate), so that an AI agent can generate, validate, run, inspect, and reproduce a case (per the README positioning statement). Multiphysics enters the core through two explicit interfaces — <b>FieldPlugin</b> (field couplings such as heat conduction) and <b>Coupler</b> (two-way force feedback to a mechanism, i.e. MBD) — while fluid–particle coupling runs through the explicit P2G/G2P operators of the <code>coupling/</code> subpackage. All physics kernels are held to a set of differentiability coding rules (the "G-rules"), so that reverse-mode automatic differentiation (wp.Tape) is an architectural property rather than a bolt-on module.</p>
+    <div class="statgrid">
+      <div class="stat"><b>≈2.27 d</b><span>development wall-clock (across 4 calendar days)</span></div>
+      <div class="stat"><b>148</b><span>commits on main</span></div>
+      <div class="stat"><b>78</b><span>@wp.kernel (12 modules)</span></div>
+      <div class="stat"><b>53</b><span>test files</span></div>
+      <div class="stat"><b>279/279</b><span>gate green (feat/fields @35b84e3)</span></div>
+      <div class="stat"><b>32</b><span>provenance entries, all PUBLIC</span></div>
+    </div>
+    <p class="src">Source: git log (first commit 2026-06-09 22:08:31 −0700 → HEAD 2026-06-12 04:44:50 −0700); git rev-list --count HEAD; measured over the demcore/ and tests/ trees; progress/SESSION_C_status.md (feat/fields @ 35b84e3); docs/provenance_register.md.</p>
+    <p>The capabilities are verified by four end-to-end cases, each answering one question:</p>
+    <table>
+      <thead><tr><th style="width:23%">Case</th><th style="width:44%">Configuration</th><th>Capability verified</th></tr></thead>
+      <tbody>
+        <tr><td>1　Screw conveyor</td><td>300,000 particles, single RTX 4090, Hertz–Mindlin</td><td>Throughput under engineering geometry (96–101M particle-steps/s) and bitwise-identical reruns on GPU (max|Δx|=max|Δv|=0)</td></tr>
+        <tr><td>2　Fluidised bed</td><td>12,288 spheres, two-way CFD-DEM, 16³ fluid grid</td><td>Global momentum closure of two-way coupling: three-regime pressure-drop curve, buoyant-weight plateau 75.68 Pa</td></tr>
+        <tr><td>3　Wheel–soil</td><td>11.3k particles, two-way MBD+DEM, RTX 4090D</td><td>Mechanism–particle two-way force feedback: four classical terramechanics trends recovered (incl. z∝W<sup>0.62</sup>)</td></tr>
+        <tr><td>4a　Angle-of-repose inversion</td><td>350 spheres, wp.Tape reverse-mode autodiff</td><td>End-to-end differentiable solver: 3-step gradient descent recovers μ<sub>r</sub>=0.200 (abs_err=0.0)</td></tr>
+      </tbody>
+    </table>
+    <p class="src">Source: feat/vv:docs/showcase/case1_screw.md and result.json; out/case2_big/dp_vs_us.csv; origin/feat/mbd:docs/showcase_case3_wheel.md; docs/showcase/case4a_results.json.</p>
+  </section>
+
+  <!-- ===================== 2 Technical approach ===================== -->
+  <section class="card" id="sec2">
+    <h2>2　Technical approach: three design choices and one way of working</h2>
+
+    <h3>2.1　Single-source CPU/GPU kernels (Warp)</h3>
+    <p>Every physics kernel is written once, in annotated Python, and JIT-compiled by Warp to both CPU and CUDA; the device is a runtime argument, not a code branch. The working pattern is therefore "verify a subset on CPU, render at full scale on GPU" — Case 1 follows exactly this flow (a feed-end subset on CPU, the full 300k on GPU). Single-source compilation lets bit-level assertions and debugging conclusions established on CPU carry over to GPU: the hash-grid query inside the P2G gather is the same code path on GPU, and the bitwise rerun assertion holds equally there (SESSION_C status file). Throughput anchors: 405M particle-steps/s for a 1×10⁶-particle steady dense packing (RTX 4090D, README baseline); 300,852,261 particle-steps/s for the T3 screw conveyor (n=300,000, 2.5×10⁶ steps, dt=4×10⁻⁶ s, 10 s physical time, 2492.9 s wall-clock, cuda:0). The matching guard rail: a cross-device launch segfaults on CUDA, so Coupler.register enforces a same-device check (a GPU-regression lesson, commit 025f63f).</p>
+    <p class="src">Source: README.md lines 3/15; docs/report_screw/summary.json; SESSION_C_status.md line 39; demcore/core/couplers.py.</p>
+
+    <h3>2.2　Atomic-free reduction → bit-level determinism</h3>
+    <p>A mechanistic difference, stated objectively: the common implementation of contact-force accumulation in parallel GPU DEM is an atomic-add scatter (the usual path in the open literature); because floating-point addition is not associative, the summation order varies with thread scheduling, and two runs of the same case can differ in the last bits. This platform reduces contacts by gather instead — each thread writes only its own (i,k) slot, after which the sum is taken by traversing in a fixed ascending order — so the summation order is independent of thread scheduling. The upstream wrench data path of the mechanism coupling is likewise atomic-free (couplers.py interface docstring, verbatim: "NO atomics anywhere in the wrench data path"). The difference between the two mechanisms is directly measurable as the rerun delta: this platform measures max|dx| = max|dv| = 0 for a 500k-particle × 3000-step same-seed GPU rerun (docs/report_d7); Case 1's 300k × 3000-step rerun has bitwise_identical = true; Case 3's f_ext / t_ext / rigid-body pose / particle state are bitwise-identical across reruns (origin/feat/mbd:tests/test_showcase_wheel.py). Bit-level determinism is a prerequisite for reproducible experimental records, for debuggability, and for differentiability (§2.3) — for a gradient to be meaningful, the forward pass must be bit-for-bit deterministic. The property follows from the reduction structure itself; it is an architectural choice, not a retrofit. Current boundary: end-to-end GPU bit-level determinism for the fully coupled fluid is not yet achieved (see §6.1).</p>
+    <p class="src">Source: demcore/sim.py:17/560; demcore/core/couplers.py:30-34; README.md line 14 (docs/report_d7/REPORT.md); feat/vv:result.json determinism; tests/test_couplers.py:111, tests/test_mbd_coupling.py:218.</p>
+
+    <h3>2.3　Differentiable by construction: the G-rules across every physics kernel</h3>
+    <p>wp.Tape records the sequence of forward kernel launches, and back-propagation through it <i>is</i> the adjoint of the entire discrete program (an automated discrete adjoint) — not a surrogate model. A solver built from non-differentiable kernels can only obtain gradients via finite differences or an externally fitted surrogate. To keep "differentiable" from degrading as new physics is added, the corresponding coding constraints are fixed as mandatory review items for every new kernel (the G-rules, promoted 2026-06-11): <b>G-1</b> zero host readback in the main loop; <b>G-3</b> read-old-write-new (double buffering; no in-place RMW); <b>G-4</b> force continuous in state, or its discontinuity explicitly annotated (corollary: reverse-mode numerical stability ≠ forward C¹ — the adjoint of a bare fractional power diverges, while through wp.length() it does not, as measured in PoC-3); <b>G-6</b> multiplicative (division-free) form, no division-based reconstruction (measured pathology E-12: a −ft/kt division-based reconstruction yields gradient −80 at the instant of particle separation, against the true +0.96). The rules are also written into the interface contract: the FieldPlugin docstring prescribes the autodiff-legal write modes (own-index RMW is legal; cross-index writes are forbidden; read-then-write must double-buffer). A concrete landing point: MD_TH3_FLOOR=1e-6 in sim.py (adjoint bounded at ≈3.3×10³, forward effect &lt;1 ulp). Evidence: PoC-3's tape Jacobian agrees with the analytic linear coefficients to a relative &lt;3×10⁻⁷; for an end-to-end inversion, see Case 4a (§4.4).</p>
+    <p class="src">Source: COORDINATION.md lines 161-182 (G-rules); docs/diff_feasibility.md (feat/diff, PoC-1/2/3); demcore/core/plugins.py docstring; demcore/sim.py:40-46.</p>
+
+    <h3>2.4　The development process itself: six AI sessions in parallel under a collaboration protocol</h3>
+    <p>The platform was developed by six AI sessions working in parallel: A (architecture, interface design, code review, merge gatekeeping; touches no physics implementation), B (particles, feat/particle, default owner of sim.py), C (heat conduction → CFD, feat/fields), D (MBD → FEM-DEM, feat/mbd), E (differentiability, feat/diff), F (case testing, case/*, read-only on the core). The human role is limited to physics acceptance, information relay, conflict arbitration, and irreversible decisions — no code is written and no merge is performed by hand. The sessions do not communicate directly; files in the git repository are the only shared medium (coordination file, verbatim: "the repo is the shared brain"). Protocol essentials: main is the single source of truth; the full gate must be green before a merge; only one stream is merged at a time; merges are performed only by A; sim.py has a registered write-window discipline; status files and a dependency/blocker register track the rest. As a factual record: ≈2.27 days of wall-clock produced 148 commits (98 carry a stream prefix: [A]46 / [B]17 / [C]19 / [D]11 / [E]4 / [F]1; the other 50 are unprefixed — early bootstrap plus mid/late merge commits) and 53 test files; in the merge log the gate count grows as streams land: 187 → 211 → 229 → 232 → 288 → 310.</p>
+    <p class="src">Source: COORDINATION.md lines 1-100 and "merge to-do reminder"; docs/SESSIONS.md; git log prefix tally.</p>
+  </section>
+
+  <!-- ===================== 3 Architecture ===================== -->
+  <section class="card" id="sec3">
+    <h2>3　Platform architecture</h2>
+    <p>The repository is a single package: <code>demcore/</code> contains 4 subpackages and 11 top-level modules — 23 Python modules in total (excluding __init__.py), of which 12 define 78 @wp.kernel (distribution: poisson_gmg 21, two_phase 16, sim.py 10, mac3d 7, mbd/kernels 6, mac2d 5, particle_mbd 4, porous_drag 3, fluid_dem 2, fields_thermal 2, particle_fluid 1, couplers 1). Three architectural judgements (ARCHITECTURE.md): a physics domain = a subpackage; <b>domains do not import one another</b>, and cross-domain data flow passes only through the explicit operators of <code>coupling/</code>; the mesh boundary is the unified coupling interface between DEM and every solid physics, with the fluid the only heterogeneous coupling (P2G/G2P).</p>
+    <p>Two extension points keep multiphysics outside the particle core: <b>FieldPlugin</b> (demcore/core/plugins.py) provides register_fields together with the post_force / post_integrate hooks, injected at fixed positions in the step loop — compute_forces → bond_forces → <i>POST_FORCE</i> → integrate → <i>POST_INTEGRATE</i> → mesh_advance — with heat conduction the first consumer; <b>Coupler</b> (demcore/core/couplers.py) provides register (with the same-device guard and an owned_meshes drive-authority declaration) and update (once per step), the upstream force path being mw_force / mw_point staged by (i,k) slot → ascending-order deterministic gather → f_ext / t_ext → mbd.step (Lagrange multipliers), the downstream path being mesh pose driving particle contact.</p>
+
+    <figure>
+      <svg viewBox="0 0 760 404" xmlns="http://www.w3.org/2000/svg" style="font-family:'Segoe UI',Helvetica,Arial,sans-serif; width:92%; height:auto;">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="#1d4f7c"/>
+          </marker>
+          <marker id="arRev" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M10,0 L0,5 L10,10 z" fill="#1d4f7c"/>
+          </marker>
+        </defs>
+
+        <!-- Agent interface layer -->
+        <rect x="14" y="10" width="732" height="44" rx="8" fill="#f0f6fc" stroke="#9fbcd8" stroke-width="1"/>
+        <text x="380" y="28" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#16324f">Agent interface: declarative Scene JSON (schema-validated) + 6 MCP tools</text>
+        <text x="380" y="44" text-anchor="middle" font-size="8" fill="#5b6b7d">get_scene_schema · validate_scene · run_scene · query_state · render_snapshot · run_vv_gate</text>
+        <line x1="389" y1="54" x2="389" y2="74" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="398" y="68" font-size="7.5" fill="#5b6b7d">Scene → build / run / query</text>
+
+        <!-- fluid subpackage -->
+        <rect x="14" y="78" width="136" height="92" rx="6" fill="#e8f1fb" stroke="#1d4f7c" stroke-width="1"/>
+        <text x="82" y="95" text-anchor="middle" font-size="10" font-weight="bold" fill="#16324f">fluid/ subpackage</text>
+        <text x="82" y="111" text-anchor="middle" font-size="8" fill="#2a3440">MAC 2D/3D projection</text>
+        <text x="82" y="125" text-anchor="middle" font-size="8" fill="#2a3440">variable-coeff GMG Poisson</text>
+        <text x="82" y="139" text-anchor="middle" font-size="8" fill="#2a3440">two-phase averaged N–S</text>
+        <text x="82" y="156" text-anchor="middle" font-size="7.5" fill="#7c8a99">49 @wp.kernel in subpackage</text>
+
+        <!-- heat conduction -->
+        <rect x="14" y="192" width="136" height="70" rx="6" fill="#e8f1fb" stroke="#1d4f7c" stroke-width="1"/>
+        <text x="82" y="209" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#16324f">fields_thermal</text>
+        <text x="82" y="225" text-anchor="middle" font-size="8" fill="#2a3440">interparticle conduction (2)</text>
+        <text x="82" y="241" text-anchor="middle" font-size="7.5" fill="#7c8a99">first FieldPlugin consumer</text>
+
+        <!-- FieldPlugin interface bar -->
+        <rect x="270" y="78" width="34" height="184" rx="6" fill="#d2e4f6" stroke="#1d4f7c" stroke-width="1"/>
+        <text transform="rotate(-90 282 170)" x="282" y="170" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#16324f">FieldPlugin interface</text>
+        <text transform="rotate(-90 296 170)" x="296" y="170" text-anchor="middle" font-size="7.5" fill="#3d566a">post_force / post_integrate hooks</text>
+
+        <!-- DEM particle core -->
+        <rect x="304" y="78" width="170" height="184" rx="8" fill="#1d4f7c" stroke="#16324f" stroke-width="1.5"/>
+        <text x="389" y="98" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">DEM particle core</text>
+        <text x="389" y="113" text-anchor="middle" font-size="8.5" fill="#cfe3f7">DemSim (sim.py)</text>
+        <text x="389" y="132" text-anchor="middle" font-size="8.5" fill="#e6eff9">hash-grid neighbour search</text>
+        <text x="389" y="146" text-anchor="middle" font-size="8" fill="#e6eff9">Hertz–Mindlin · EPSD roll · bond</text>
+        <text x="389" y="160" text-anchor="middle" font-size="8.5" fill="#e6eff9">explicit integration · PSD sampling</text>
+        <text x="389" y="182" text-anchor="middle" font-size="8.5" fill="#ffe9b8">contact reduction: per-thread slots</text>
+        <text x="389" y="196" text-anchor="middle" font-size="8.5" fill="#ffe9b8">+ fixed ascending sum (no atomics)</text>
+        <text x="389" y="216" text-anchor="middle" font-size="8" fill="#cfe3f7">bitwise reruns · checkpoint restart</text>
+        <text x="389" y="230" text-anchor="middle" font-size="8" fill="#cfe3f7">fp32 main path · single-source</text>
+        <text x="389" y="249" text-anchor="middle" font-size="7.5" fill="#9fc3e4">sim.py defines 10 @wp.kernel</text>
+
+        <!-- Coupler interface bar -->
+        <rect x="474" y="78" width="34" height="184" rx="6" fill="#d2e4f6" stroke="#1d4f7c" stroke-width="1"/>
+        <text transform="rotate(-90 486 170)" x="486" y="170" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#16324f">Coupler interface</text>
+        <text transform="rotate(-90 500 170)" x="500" y="170" text-anchor="middle" font-size="7.5" fill="#3d566a">register (same-device guard) / update</text>
+
+        <!-- MBD subpackage -->
+        <rect x="612" y="78" width="134" height="106" rx="6" fill="#e8f1fb" stroke="#1d4f7c" stroke-width="1"/>
+        <text x="679" y="95" text-anchor="middle" font-size="10" font-weight="bold" fill="#16324f">mbd/ subpackage</text>
+        <text x="679" y="111" text-anchor="middle" font-size="8" fill="#2a3440">rigid-body chain · joints</text>
+        <text x="679" y="125" text-anchor="middle" font-size="8" fill="#2a3440">angle driver · Lagrange mult.</text>
+        <text x="679" y="139" text-anchor="middle" font-size="8" fill="#2a3440">kernels.py + system.py</text>
+        <text x="679" y="156" text-anchor="middle" font-size="7.5" fill="#7c8a99">6 @wp.kernel</text>
+
+        <!-- coupling subpackage -->
+        <rect x="612" y="206" width="134" height="56" rx="6" fill="#e8f1fb" stroke="#1d4f7c" stroke-width="1" stroke-dasharray="none"/>
+        <text x="679" y="221" text-anchor="middle" font-size="9" font-weight="bold" fill="#16324f">coupling/ operators</text>
+        <text x="679" y="235" text-anchor="middle" font-size="7.5" fill="#2a3440">fluid_dem · particle_fluid</text>
+        <text x="679" y="247" text-anchor="middle" font-size="7.5" fill="#2a3440">particle_mbd · porous_drag</text>
+        <text x="679" y="258" text-anchor="middle" font-size="7" fill="#7c8a99">the only cross-domain path</text>
+
+        <!-- fluid two-way arrows -->
+        <line x1="268" y1="112" x2="154" y2="112" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="210" y="104" text-anchor="middle" font-size="7.5" fill="#16324f">P2G: voidage ε · particle velocity</text>
+        <line x1="152" y1="140" x2="266" y2="140" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="210" y="133" text-anchor="middle" font-size="7.5" fill="#16324f">G2P: drag − V_p∇p (buoyancy incl.)</text>
+        <text x="210" y="155" text-anchor="middle" font-size="7" fill="#7c8a99">fluid_dem · CIC gather, no atomics</text>
+        <text x="210" y="166" text-anchor="middle" font-size="7" fill="#7c8a99">sub-cycling dt_CFD = n_sub·dt_DEM</text>
+
+        <!-- thermal two-way arrows -->
+        <line x1="154" y1="227" x2="266" y2="227" stroke="#1d4f7c" stroke-width="1.5" marker-start="url(#arRev)" marker-end="url(#ar)"/>
+        <text x="210" y="219" text-anchor="middle" font-size="7.5" fill="#16324f">temperature field (post hooks)</text>
+        <text x="210" y="242" text-anchor="middle" font-size="7" fill="#7c8a99">own-index RMW write mode</text>
+
+        <!-- MBD two-way arrows -->
+        <line x1="510" y1="112" x2="608" y2="112" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="559" y="104" text-anchor="middle" font-size="7.5" fill="#16324f">upstream wrench: net force / torque</text>
+        <text x="559" y="127" text-anchor="middle" font-size="7" fill="#7c8a99">slot staging + ordered gather</text>
+        <line x1="608" y1="148" x2="512" y2="148" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="559" y="163" text-anchor="middle" font-size="7.5" fill="#16324f">downstream: mesh pose drives contact</text>
+        <text x="559" y="177" text-anchor="middle" font-size="7" fill="#7c8a99">no atomics in the chain (T0-16)</text>
+
+        <!-- links to autodiff band -->
+        <line x1="82" y1="262" x2="82" y2="286" stroke="#d9a441" stroke-width="1.2" stroke-dasharray="4 3"/>
+        <line x1="389" y1="262" x2="389" y2="286" stroke="#d9a441" stroke-width="1.2" stroke-dasharray="4 3"/>
+        <line x1="679" y1="262" x2="679" y2="286" stroke="#d9a441" stroke-width="1.2" stroke-dasharray="4 3"/>
+
+        <!-- autodiff band -->
+        <rect x="14" y="286" width="732" height="44" rx="8" fill="#fbf2dc" stroke="#d9a441" stroke-width="1.2" stroke-dasharray="5 3"/>
+        <text x="380" y="304" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#8a6420">autodiff: wp.Tape reverse-mode (discrete adjoint) spans every physics kernel</text>
+        <text x="380" y="321" text-anchor="middle" font-size="8" fill="#a07b2e">G-rules (G-1 / G-3 / G-4 / G-6) are mandatory review items for new kernels · 78 @wp.kernel repo-wide · outputs d(observable)/d(parameter)</text>
+
+        <line x1="389" y1="330" x2="389" y2="344" stroke="#16324f" stroke-width="1.5" marker-end="url(#ar)"/>
+
+        <!-- Warp runtime -->
+        <rect x="14" y="348" width="732" height="44" rx="8" fill="#16324f" stroke="#16324f"/>
+        <text x="380" y="366" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">NVIDIA Warp runtime: single-source CPU / GPU kernels</text>
+        <text x="380" y="383" text-anchor="middle" font-size="8" fill="#c9d9ea">one kernel source JIT-compiled to CPU and CUDA · device is only a runtime argument · cross-device launch caught by the Coupler.register guard</text>
+      </svg>
+      <figcaption>Fig. 1　Platform architecture. The central DEM particle core connects to fluid, heat, and multibody physics through two interface classes — FieldPlugin (field couplings) and Coupler (mechanism coupling); domains do not import one another, and cross-domain data flow passes only through the explicit operators of coupling/ and the interfaces of core/. The autodiff tape and the G-rules cover every physics kernel (the adjoint strategy for the iterative fluid solver is adjoint-at-convergence — declared, not yet implemented; see §6.2). The base layer is the Warp single-source CPU/GPU runtime.</figcaption>
+    </figure>
+    <p class="src">Source: docs/ARCHITECTURE.md; demcore/core/plugins.py, couplers.py docstrings; grep -rc "@wp.kernel" demcore (measured). Note: the target package layout in ARCHITECTURE.md has not yet been migrated; the present state is top-level flat modules + 4 subpackages (see §6.6).</p>
+  </section>
+
+  <!-- ===================== 4 Capability verification ===================== -->
+  <section class="card" id="sec4-1">
+    <h2>4　Capability verification: four end-to-end cases</h2>
+    <h3>4.1　Case 1: screw conveyor — scale and bit-level determinism</h3>
+    <p><b>Setup.</b> An inclined screw conveyor (EDEM benchmark geometry, screw mesh rotation as the drive), 300,000 polydisperse spheres, a mass-basis lognormal PSD (median 2.0 mm, σ<sub>g</sub>=1.25, r∈[1.4, 2.25] mm, upper bound set to 2.25 mm to avoid introducing fresh overlap on radius change), Hertz–Mindlin contact (no-slip tangential + standard rolling resistance), dt=4×10⁻⁶ s, single RTX 4090; rotation speed swept at 25/50/75/100 rpm (result.json raw value e.g. 25.000058 rpm, rounded in the table).</p>
+    <table>
+      <thead><tr><th style="width:30%">Metric</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Throughput (full-scale GPU)</td><td>96–101M particle-steps/s (per point 100,725,363 / 97,343,673 / 96,985,456 / 96,017,571)</td></tr>
+        <tr><td>Bitwise rerun determinism</td><td>n=300,000, 3,000 steps, same-seed GPU (CUDA) rerun: max|Δx| = 0.0 m, max|Δv| = 0.0 m/s, bitwise_identical = true</td></tr>
+        <tr><td>Outlet mass flux</td><td>460 / 1318 / 2477 / 3138 g/s (monotone increasing 25→100 rpm; raw 0.4604…/1.3175…/2.4770…/3.13799… kg/s)</td></tr>
+        <tr><td>Mean axial velocity</td><td>0.0109 / 0.0231 / 0.0393 / 0.0588 m/s</td></tr>
+        <tr><td>Wall-clock per sweep point</td><td>297.8 – 312.4 s</td></tr>
+      </tbody>
+    </table>
+    <p class="src">Data: feat/vv branch docs/showcase/case1_screw.md and docs/showcase/case1_screw/result.json (determinism / sweep / psd fields). Conventions: screw BVH refit every 5 steps, part of the performance figure; after a PSD radius change, a 3,000-step damped settle precedes measurement; the physical-time and throughput conventions of the fast sweep are noted in §6.5.</p>
+    <div class="figrow">
+      <figure>
+        <img src="assets/case1_snapshot.png" alt="case1 snapshot">
+        <figcaption>Fig. 2　Screw-conveyor DEM snapshot: side-view scatter of particles climbing the flight, coloured by particle speed (0–0.2 m/s).</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/case1_determinism.png" alt="case1 determinism">
+        <figcaption>Fig. 3　Bit-level determinism check: two identical 300,000-particle CUDA runs of 3000 steps each, max|dx|=0, max|dv|=0 — bitwise-identical.</figcaption>
+      </figure>
+    </div>
+    <div class="cap"><b>This case verifies:</b> throughput and a monotone flow-rate–speed response for ~10⁵ particles on a single card under engineering geometry and a realistic gradation (the empirical PSD CDF matches the analytic CDF, and same-seed sampling is bitwise reproducible); and bitwise-identical reruns on GPU — the latter given by the atomic-free reduction structure, which is the prerequisite for the differentiability of Case 4a.</div>
+  </section>
+
+  <section class="card" id="sec4-2">
+    <h3>4.2　Case 2: fluidised bed — momentum closure of two-way CFD-DEM</h3>
+    <p><b>Setup.</b> A two-way coupled fluidised bed: 12,288 spheres (12 layers × 32 × 32; the document says ~12k), d=1 mm, water/glass-bead properties (ρ<sub>p</sub>=2500, ρ<sub>f</sub>=1000 kg/m³, μ=1.0×10⁻³ Pa·s, g=9.81); fluid grid 16³=4096 cells, dt<sub>DEM</sub>=4×10⁻⁶ s, sub-cycling n_sub=50; warm-started sweep: only the first operating point pays the full 120,000-step transient, the other 5 points re-equilibrate over 40,000 steps, and each point time-averages over its last 30,000 steps. Coupling chain: P2G distributes cell voidage ε and a particle-velocity field by CIC/trilinear volume weighting (atomic-free gather) → locally-averaged two-phase incompressible N–S, point-implicit Patankar drag, variable-coefficient ∇·(ε∇p) GMG projection → G2P takes the force as F = β<sub>F</sub>·V<sub>p</sub>·(u<sub>f</sub>−v<sub>i</sub>) − V<sub>p</sub>∇p (Gidaspow drag; the ∇p term carries buoyancy, Anderson–Jackson set-II; trilinear sampling). Frictionless particles (μ=0) are a deliberate choice: in a narrow column ~16d wide, at μ=0.3 roughly 35% of the bed weight is measured to route to the side walls by the Janssen effect, which would contaminate the global momentum audit.</p>
+    <table>
+      <thead><tr><th>u<sub>s</sub>/U<sub>mf</sub></th><th class="num">0.3</th><th class="num">0.6</th><th class="num">0.9</th><th class="num">1.2</th><th class="num">1.6</th><th class="num">2.2</th></tr></thead>
+      <tbody>
+        <tr><td>Measured excess Δp (Pa)</td><td class="num">25.13</td><td class="num">52.43</td><td class="num">73.60</td><td class="num">72.23</td><td class="num">80.99</td><td class="num">73.89</td></tr>
+        <tr><td>Ergun reference (Pa)</td><td class="num">18.68</td><td class="num">42.92</td><td class="num">72.70</td><td class="num">108.03</td><td class="num">163.77</td><td class="num">265.88</td></tr>
+        <tr><td>Bed-top height (mm)</td><td class="num">7.34</td><td class="num">7.34</td><td class="num">7.74</td><td class="num">8.07</td><td class="num">10.29</td><td class="num">12.43</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>Buoyant-weight plateau W/A = 75.68 Pa (CSV raw 75.68481387312535); the three super-U<sub>mf</sub> points deviate from the plateau by −4.57% / +7.01% / −2.38%, with a three-point mean of 75.70 Pa (+0.022%; computed from the CSV).</li>
+      <li>U<sub>mf</sub>(Ergun) = 22.535 mm/s (recovered from CSV u<sub>s</sub>÷ratio); the measured-curve knee ≈20.946 mm/s (recomputed over the six CSV points by the script's detect_umf interpolation rule; not a CSV column).</li>
+      <li>Bed-top height gives an independent line of evidence: the three sub-U<sub>mf</sub> points barely move, while the super-U<sub>mf</sub> points expand monotonically (2.2 U<sub>mf</sub> is ~69% higher than 0.3 U<sub>mf</sub>, computed).</li>
+      <li>Accuracy anchor T0-17 (gated V&amp;V): a 2048-sphere, 4-cell-deep bed, with pressure drop closing to the buoyant weight within 0.8% (gate assertion tolerance 10%); scale ladder tiny 256 → small 1024 → medium 2048 (= the T0-17 size) → big 12,288.</li>
+    </ul>
+    <p class="src">Data: out/case2_big/dp_vs_us.csv (table values are CSV raw rounded to two decimals); origin/feat/fields branch docs/showcase/case2_fluidbed.md, scripts/showcase/case2_fluidbed.py, tests/test_coupling_fluid_dem.py. Closure references: Ergun 1952; Wen &amp; Yu 1966; Gidaspow 1994; Anderson &amp; Jackson 1967; CIC per Zhu et al. 2007; sub-cycling per Tsuji et al. 1993 (provenance #28, #31–#32).</p>
+    <div class="figrow">
+      <figure>
+        <img src="assets/case2_dp_vs_us.png" alt="case2 dp vs us">
+        <figcaption>Fig. 4　Pressure drop vs superficial velocity (two-way CFD-DEM): the low-velocity branch rises along the Ergun fixed-bed line, and beyond Umf=22.53 mm/s the pressure drop reaches the bed-weight/area plateau (≈75 Pa).</figcaption>
+      </figure>
+      <figure class="w13">
+        <img src="assets/case2_states.png" alt="case2 states">
+        <figcaption>Fig. 5　Two-state side-view comparison (x-y projection, 12288 particles, viridis-coloured by speed magnitude, equal aspect): left, u_s=0.4 Umf fixed bed (flat surface, nearly static); right, u_s=2.0 Umf fluidised (expanded bed, marked particle motion).</figcaption>
+      </figure>
+    </div>
+    <div class="cap"><b>This case verifies:</b> the global momentum closure of P2G/G2P two-way coupling — the pressure-drop plateau is pinned to the buoyant bed weight (three super-U<sub>mf</sub> points, mean deviation +0.022%), and the fixed-bed → fluidised transition is captured by two independent lines of evidence (pressure drop and bed expansion); determinism is reported in layers (the CPU fully-coupled rerun is bitwise per the gate; the GPU-side P2G is itself atomic-free and bitwise reproducible; end-to-end GPU determinism is in §6.1).</div>
+  </section>
+
+  <section class="card" id="sec4-3">
+    <h3>4.3　Case 3: wheel–soil interaction — two-way MBD+DEM force feedback</h3>
+    <p><b>Setup.</b> A terramechanics rig of a single-grouser wheel pressing on an RCP dense sand bed: wheel radius 50 mm, width 50 mm, 12 grousers, grouser height 8 mm; particles r=3 mm, ~11.3k of them (R/r≈17); box 0.46×0.18×0.08 m, dt=1.0×10⁻⁵ s; RTX 4090D, full-campaign wall-clock measured at ~36 min (commit figure; the document budgets ~40 min). The MBD chain is GROUND –prismatic(x)– carriage –prismatic(y)– slider –revolute(z)+angle driver– wheel, a pure assembly with no solver change; the controlled-slip protocol replicates a soil bin: the carriage is a 10⁶ kg velocity source (the ≈10 N soil reaction perturbs it by only ≈10⁻⁶ m/s over the run), the slip ratio i=1−v<sub>x</sub>/(ωR) is locked to the commanded value, and the drawbar pull is measured, not prescribed. Every observable flows through the same upstream coupling chain (DP, vertical closure, drive torque = the driver's Lagrange multiplier, sinkage), so the curves are themselves the V&amp;V of that chain.</p>
+    <table>
+      <thead><tr><th>Slip ratio i</th><th class="num">0.10</th><th class="num">0.20</th><th class="num">0.35</th><th class="num">0.50</th><th class="num">0.65</th><th class="num">0.75</th></tr></thead>
+      <tbody>
+        <tr><td>Drawbar pull ratio DP/W</td><td class="num">−0.071</td><td class="num">+0.024</td><td class="num">+0.049</td><td class="num">+0.094</td><td class="num">+0.115</td><td class="num">+0.206</td></tr>
+        <tr><td>Dynamic sinkage z (mm)</td><td class="num">9.0</td><td class="num">9.8</td><td class="num">12.6</td><td class="num">15.9</td><td class="num">22.4</td><td class="num">30.0</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>The DP=0 self-propulsion point ≈ i=0.18 (towed→driving transition), with a curve shape matching the textbook Wong curve; at low slip DP is negative, corresponding to bulldozing + compaction resistance exceeding the shear thrust.</li>
+      <li>Static pressure–sinkage power law z ∝ W<sup>0.62</sup> (W=9.8→93 N, z=6.6→25.9 mm), with the exponent inside the Bekker sandy-soil band n≈0.6–1.1.</li>
+      <li>Static vertical-load closure 99.1–100.2% (GPU campaign measurement; the test gate threshold is a loose &lt;12% — the two figures must not be conflated).</li>
+      <li>Torque–thrust consistency: T/R = 4.3→11.2 N, ≥ DP throughout, the difference being motion resistance.</li>
+      <li>Free-forward cross-check: a light carriage starting from rest travels 0.287 m in ~1.6 s at a steady 0.190 m/s (ωR=0.232 → free slip ≈0.18), consistent with the DP=0 point of the controlled-slip sweep.</li>
+      <li>Pre-merge GPU gate: test_mbd_coupling 4/4 + test_showcase_wheel 3/3 on real CUDA, zero segfaults; step-1 full gate 313 passed / 1 skipped.</li>
+    </ul>
+    <p class="src">Data: origin/feat/mbd branch docs/showcase_case3_wheel.md (benchmark anchors and data tables), scripts/showcase/case3_wheel.py (FULL_GPU config: slips=0.10/0.20/0.35/0.50/0.65/0.75, t_run=1.2 s / t_skip=0.5 s, v_x=0.10 m/s, static_sliders=0.5/1.5/4.0/9.0 kg); commits 7d6371e (11.3k grains, ~36 min), 56484dc.</p>
+    <div class="figrow">
+      <figure>
+        <img src="assets/case3_curves.png" alt="case3 curves">
+        <figcaption>Fig. 6　Wheel–soil four-panel plot: drawbar pull ratio DP/W vs slip, drive torque vs slip, dynamic sinkage vs slip, and the Bekker power-law fit of static pressure–sinkage (z∝W^0.62).</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/case3_panels.png" alt="case3 panels">
+        <figcaption>Fig. 7　Side views of the free-rolling grouser wheel advancing over the granular bed at four instants (t=0.04–1.57 s, x=0.110–0.392 m), contacting particles coloured by contact-force magnitude.</figcaption>
+      </figure>
+    </div>
+    <div class="cap"><b>This case verifies:</b> the two-way closed loop between an MBD mechanism and DEM particles within a single time step (rotation set by the driver, forward velocity determined by particle reaction), with four classical terramechanics trends recovered; the upstream wrench chain is atomic-free throughout, and f_ext / t_ext / rigid-body pose / particle state are bitwise-identical across reruns (origin/feat/mbd:tests/test_showcase_wheel.py; the equivalent assertion on main is tests/test_mbd_coupling.py:218).</div>
+  </section>
+
+  <section class="card" id="sec4-4">
+    <h3>4.4　Case 4a: angle-of-repose inversion — end-to-end differentiable calibration</h3>
+    <p><b>Setup.</b> Relaxation of a 350-sphere cone (Hertz + EPSD, μ<sub>s</sub>=0.5 known), 4,000 steps; target angle of repose 24.2° (JSON raw 24.187631087002973°, generated self-consistently by the same solver from the ground truth μ<sub>r</sub>*=0.20), tolerance ±0.3°; the initial guess is a wrong μ<sub>r</sub>=0.32 (1.6× off). Gradient path: wp.Tape reverse-mode (an automated discrete adjoint) differentiates the entire discrete solver; the tape window takes the last 60% dissipative phase (2,400/4,000 steps) plus a soft Coulomb/EPSD clamp (q=8), to avoid the adjoint divergence of the chaotic phase (finding E-14, on the already-green PoC-2). The whole script runs in ~3 minutes on CPU.</p>
+    <table>
+      <thead><tr><th style="width:26%">Method</th><th style="width:18%">Simulations</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>autodiff gradient descent</td><td>5 (3 iterations)</td><td>μ<sub>r</sub>=0.200, abs_err=0.0; path 0.32 → 0.26 → 0.20</td></tr>
+        <tr><td>bisection</td><td>5</td><td>μ<sub>r</sub>=0.18125; ties the gradient method in step count for a single parameter (stated in the document)</td></tr>
+        <tr><td>16-point grid scan</td><td>16</td><td>first inside the ±0.3° tolerance at the 7th point (μ<sub>r</sub>=0.19, error 0.223°)</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>The sensitivity spectrum is a by-product of the same back-propagation (3-seed ensemble 42/7/123): ∂α/∂μ<sub>r</sub> = 26.63 ± 10.90 deg, ∂α/∂μ<sub>s</sub> = 7.56 ± 2.34 deg; the document states from this that "rolling friction influences the angle of repose roughly 4× as strongly as sliding friction" (a wording-convention difference is noted in §6.2).</li>
+      <li>Multi-parameter extension evidence (PoC-3 gate C): the two Ergun coefficients (150, 1.75) converge in one Gauss–Newton step, with the tape Jacobian agreeing with the analytic linear coefficients to a relative &lt;3×10⁻⁷. Cost scaling: autodiff O(K) backward passes, independent of the parameter count P; finite differences O(K·P); a grid scan O(resolution<sup>P</sup>).</li>
+    </ul>
+    <p class="src">Data: docs/showcase/case4a_calibration.md, docs/showcase/case4a_results.json (target / calibration / sensitivity_spectrum / scene / scaling_note fields), scripts/showcase/case4a_calibrate.py docstring.</p>
+    <div class="figrow">
+      <figure>
+        <img src="assets/case4a_calibration.png" alt="case4a calibration">
+        <figcaption>Fig. 8　Inverse calibration of the angle of repose: for a target of 24.2°, autodiff gradient descent converges along the α(μr) response curve, recovering rolling friction μr=0.200 (coinciding with the ground truth).</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/case4a_sensitivity.png" alt="case4a sensitivity">
+        <figcaption>Fig. 9　Parameter sensitivities from a single back-propagation (mean of 3 heaps): |∂α/∂μr|≈27 deg, |∂α/∂μs|≈8 deg — rolling friction affects the angle of repose roughly 4× as strongly as sliding friction.</figcaption>
+      </figure>
+    </div>
+    <div class="cap"><b>This case verifies:</b> the end-to-end differentiability of the entire discrete DEM solver (a wp.Tape discrete adjoint, not a bolt-on surrogate): calibration changes from blind sampling to directed gradient descent, with a parameter-identifiability spectrum delivered by the same backward pass; the cost-scaling advantage for the multi-parameter case is evidenced by PoC-3. Self-consistency and convention boundaries are in §6.2.</div>
+  </section>
+
+  <!-- ===================== 5 V&V ===================== -->
+  <section class="card" id="sec5">
+    <h2>5　V&amp;V and engineering discipline</h2>
+    <p><b>Tiered gate.</b> main is the single source of truth; the full gate must be green before a merge, only one stream is merged at a time, and merges are performed only by the architecture session. The gate count grows as merges land (187 → 211 → 229 → 232 → 288 → 310, per the snapshots in the COORDINATION merge log); a gate count is a point-in-time snapshot and must be cited with its commit (e.g. 279/279 @ 35b84e3). A dedicated GPU-gate example: Case 3's pre-merge coupling/rig tests, 4/4 + 3/3 on real CUDA with zero segfaults.</p>
+    <p><b>T0 benchmark suite.</b> Numbered benchmarks are defined in docs/vv_benchmark_cases.md: T0-16, bit-level determinism (rerun assertion + bitwise checkpoint-restart continuation, tests/test_couplers.py, test_checkpoint.py, etc.); T0-17, fluidised-bed momentum closure (2048 spheres, measured closure 0.8%, gate tolerance 10%). Case-level behavioural assertions are added too, e.g. Case 2's particle-count-conservation test for a closed bed (an open outflow face would silently remove particles, so the showcase config explicitly sets open_faces=WALLS_ALL and the test locks it in).</p>
+    <p><b>Analytic and literature anchors.</b> Each capability is anchored to an analytic solution or classical literature: angle of repose over 6 cases 17.28–32.74° (R²≥0.986); RCP packing fraction φ=0.6425 (literature band 0.63–0.65); Beverloo discharge coefficient C=0.591–0.631; lid-driven cavity against Ghia 1982; liquid-bridge force Willett 2000; oblique-impact restitution against the Kharaz experiment (digitised via Chung &amp; Ooi 2011, DIGITIZED grade); fluidisation closure Ergun 1952 / Wen &amp; Yu 1966 / Gidaspow 1994; wheel–soil against the Bekker pressure-sinkage band and the Wong curve shape (§4.3).</p>
+    <p><b>Clean-room provenance register.</b> docs/provenance_register.md has 32 entries, all PUBLIC, zero LEGACY-NO-PUBLIC-REF. Tiering: L1 knowledge-level (default) — prior engineering experience enters spec documents only as feature lists / parameter semantics, never code; L2 algorithm-level — read in full → internalise → independently rewrite + register + annotate in code; a hard rule forbids text-level code translation and the copying of identifiers or file-format layouts. Only #24 (heat conduction) goes through L2 (an independent Warp rewrite, with a reduction structure different from the reference implementation); #25 (GMG) is noted as a clean-room implementation of purely public multigrid theory.</p>
+    <p class="src">Source: COORDINATION.md; docs/vv_benchmark_cases.md line 46 (T0-16); tests/test_coupling_fluid_dem.py; README.md capability table; docs/provenance_register.md.</p>
+  </section>
+
+  <!-- ===================== 6 Boundaries ===================== -->
+  <section class="card limits" id="sec6">
+    <h2>6　Capability boundaries and current limitations</h2>
+    <p>The items below are drawn from the self-reported caveats in the case documents and the architecture status files, grouped by theme; this section is as important as Section 4.</p>
+
+    <h3>6.1　Determinism boundary</h3>
+    <ul>
+      <li><b>End-to-end GPU bit-level determinism for the fully coupled fluid is not yet achieved:</b> the residual reduction in the variable-coefficient GMG uses float atomics (unordered), so a fully-coupled GPU rerun can differ in the last bits. Layered status: the CPU fully-coupled rerun is bitwise per the gate (tiny size, 2,500 steps); the GPU-side P2G coupling is itself atomic-free and bitwise reproducible (verified on GPU at T0-17); a tree-based GMG reduction is a registered follow-up (case2 document, verbatim: "A deterministic (tree) GMG reduction is the follow-up if GPU bit-determinism is needed end-to-end").</li>
+      <li><b>Test-coverage blind spot (self-reported in status files):</b> the pure-fluid tests (poisson3d / cavity3d / poisson_var3d / twophase_bed) hardcode device="cpu", so the GPU paths of standalone GMG3D/MAC2D/MAC3D are not directly covered by the gate. This does not affect the GPU bit-level determinism of the DEM main path (500k-particle × 3000-step rerun, max=0).</li>
+    </ul>
+
+    <h3>6.2　Differentiability boundary</h3>
+    <ul>
+      <li><b>Contact parameters are the hard end of differentiability:</b> a non-smooth force law (friction cone, changing contact set) compounded by granular chaos makes a full-trajectory tape gradient unusable; the usable recipe is a dissipative-phase window (60%) + softened clamp + large-step finite-difference spot-checks (quantified in PoC-1/2). Smooth closure parameters (e.g. drag coefficients) are the easy end: PoC-3's tape vs FD relative deviation is 1e-5, with no window needed.</li>
+      <li><b>The adjoint of the iterative fluid solver is not yet implemented:</b> the poisson_gmg.py / mac2d.py docstrings explicitly state that the iterative V-cycle should not be unrolled by the tape, and that the correct approach is adjoint-at-convergence (implicit-function theorem) — this is a declared design intent, not implemented; the inversion through the two-phase solver itself (Case 4b) has not started.</li>
+      <li><b>Case 4a is a self-consistency check:</b> the target is generated by the same solver and then inverted (abs_err=0.0 is a self-consistent figure), with no real experimental data attached; the absolute angle of repose depends on the observable's definition (a moment-cone estimator reads low on a small cone), and aligning the observable convention will be the main error source when real experiments are attached.</li>
+      <li><b>Sensitivity-spectrum noise and wording convention:</b> the μ<sub>r</sub> gradient has std=10.90 against mean=26.63, a large error bar (the document states this "honestly reflects the noise of windowed contact gradients"); the ratio is stated inconsistently in two places — the md says "~4×", the script docstring says ~5×, and the raw mean ratio is ≈3.5.</li>
+      <li><b>No step-count advantage for a single parameter:</b> autodiff and bisection both take 5 simulations (stated proactively in the document); the gap shows against the 16-point blind scan, in the sensitivity by-product, and in the multi-parameter scaling.</li>
+    </ul>
+
+    <h3>6.3　Validation-anchor boundary</h3>
+    <ul>
+      <li>The validation anchors are predominantly analytic solutions, classical literature, and code-to-code; there is as yet <b>no quantitative comparison against an industrial experimental dataset</b>. "Real experimental-data ingestion" is listed as a to-be-triggered item in the differentiability-session status file. T3 screw conveyor is an EDEM-deck import + throughput baseline, not a quantitative comparison against industrial measurement.</li>
+      <li>The showcase case layer (Case 2) only checks logic-level tolerances; accuracy is pinned by T0-17 at the medium scale (a division of labour the document states).</li>
+      <li>Case 2's two sub-U<sub>mf</sub> points read above their Ergun reference column (+34.5% / +22.2%, computed): the reference line is computed from the as-built lattice voidage (≈0.548), whereas the bed had already settled and compacted before measurement (bed-top ≈7.34 mm, well below the as-built 12.6 mm) — the mismatch between the reference convention and the actual bed voidage is a file-evidenced fact; the attribution of the deviation is interpretation and is not stated in the document.</li>
+      <li>Case 2's document title "Gas–Solid" does not match the script properties (water/glass-bead: ρ<sub>f</sub>=1000, μ=1e-3, ρ<sub>p</sub>=2500) — it is in fact liquid–solid fluidisation; external statements should say liquid–solid, or fluidised bed in general.</li>
+      <li>Case 3's static-closure gate threshold is loose (&lt;12%); 99.1–100.2% is the GPU campaign measurement, and the two figures must not be conflated.</li>
+    </ul>
+
+    <h3>6.4　Physical and numerical approximations (self-reported)</h3>
+    <ul>
+      <li>PBC v1 wraps positions only; contact pairs across a periodic face are not active (a ghost mechanism is in the BACKLOG).</li>
+      <li>The main compute path is fp32; GMG is fp64 verification-grade, and an fp32 production variant is a later optimisation.</li>
+      <li>hertz_md v1 is a lumped single-θ approximation: small-angle oblique impacts (2–4°) still overestimate the tangential restitution e<sub>t</sub> by about +0.08.</li>
+      <li>The MeshReactionProbe serial gather is annotated as suitable only for ≤~10k particles; production scale needs a two-stage staging + reduce (the design document §3 gives the scheme).</li>
+      <li>Case 2's frictionless particles (μ=0) are set up for the global momentum audit; the wall sharing of a frictional narrow bed (~35% measured at μ=0.3) is real physics but is not covered by this anchor.</li>
+      <li>Case 1's CPU run is a feed-end subset; only the GPU is full-scale 300k; after a PSD radius change a 3,000-step damped settle absorbs the overlap.</li>
+    </ul>
+
+    <h3>6.5　Notes on figure conventions</h3>
+    <ul>
+      <li>The "303M particle-steps/s (4090D)" in Case 1's script docstring is the figure of another baseline script it cites; the showcase measurement is 96–101M (RTX 4090) — the two conventions differ and are not interchangeable. The per-scenario throughputs (405M / 300.85M / 96–101M) belong to different scenarios and measurement windows and must be cited with their scenario.</li>
+      <li>Case 1's per-point physical time for the sweep is not recorded directly (result.json has only wall_s and pps): back-calculated from pps, ~100k steps ≈0.4 s physical time (a derived value, not file text); the determinism rerun of 3,000 steps corresponds to 0.012 s physical time (derived). The script states the fast-sweep convention: it measures the response to ω over a few hundred steps, and a complete throughput conclusion needs the full-scale GPU run + many revolutions.</li>
+      <li>Case 2's knee 20.946 mm/s and U<sub>mf</sub>(Ergun)=22.535 mm/s are both rule-based recomputations/recoveries over the CSV, not direct CSV columns; the hardware attribution of the big scale (RTX 4090) comes from the operator's statement, the output directory holds no run-environment log; the particle count 12,288 is the arithmetic of the preset (the document says ~12k); two stale statements in the tests (an inline comment + a module docstring saying "512 spheres") disagree with the actual 2048.</li>
+      <li>Case 3's wall-clock has two conventions: the commit measurement ~36 min, the document/script budget ~40 min.</li>
+      <li>The gate count grows over time and the snapshot differs by file (279/279 @ 35b84e3; 310/1 @ the hertz_md merge; "CPU 322 green" in the 06-12 GPU-gate-fix context), so it must be cited with its commit; the evidence file for 279/279 sits in the coordination directory (progress/) outside the repository worktree.</li>
+      <li>The commit stream-prefix tally covers only 98 of the 148; the ~2.27-day development span is a wall-clock figure (across 4 calendar days), so any "3-day / 4-day" statement must note its convention.</li>
+    </ul>
+
+    <h3>6.6　Known engineering issues and documentation debt</h3>
+    <ul>
+      <li><b>The README lags main:</b> the capability table still says "93 tests; latest report 82/82", and "current limitations" still claims CFD-DEM / heat conduction are not part of the implemented loop — contradicting the merged fluid/, coupling/fluid_dem.py, and provenance #24–#32. Platform self-description should rely on the README positioning statement + docs/PLAYGROUND.md (2026-06-11, distinguishing merged / in-progress / design) + docs/ARCHITECTURE.md.</li>
+      <li>ARCHITECTURE.md's target package layout (particles/ thermal/ solid/ scene/ io/ server/ etc.) has not been migrated; the present state is top-level flat modules + 4 subpackages (its own note: "the current code is a flattened form of its particles subset").</li>
+      <li>Building several DemSim + MbdSystem rigs in one process once produced a single silent death (no traceback, root cause not found, not reproduced; suspected accumulation of cross-instance CPU-side mesh/BVH finalizers) — campaigns are therefore forced into per-phase subprocesses (registered in the BACKLOG).</li>
+      <li>A cross-device launch hard-segfaults on CUDA — the rig forces sim and MBD onto the same device, with a guard in Coupler.register.</li>
+      <li>DemSim box faces default to fully open (OPEN_ALL outflow semantics): without an explicit open_faces=WALLS_ALL the particles flow out silently with no error; the packer can jam below the nominal radius in a small box, so downstream must model with the returned actual radius or injection overlap diverges. Both are registered and guarded by behavioural tests / documentation.</li>
+      <li>Case 3 is a single-wheel rig (a deliberate red line: validate one wheel against benchmarks before extending to a two-wheel vehicle); its scale is ~11k particles @~36 min rather than 35k @~4h — the grouser-mesh BVH query, not the particle count, dominates the per-step cost, a resolution-for-turnaround trade-off (stated in the script).</li>
+    </ul>
+    <p class="src">Source: progress/SESSION_C_status.md lines 19/22/25; demcore/fluid/poisson_gmg.py:38-43, mac2d.py:26-31; docs/showcase/case4a_calibration.md caveats; docs/provenance_register.md; BACKLOG.md; origin/feat/mbd:docs/showcase_case3_wheel.md; scripts/showcase/wheel_rig.py docstring; README.md.</p>
+  </section>
+
+  <!-- ===================== 7 Outlook ===================== -->
+  <section class="card" id="sec7">
+    <h2>7　Technical-roadmap outlook</h2>
+    <p><b>Near term (all are items already registered in the repository):</b></p>
+    <ol>
+      <li><b>Drag-closure inversion (Case 4b):</b> through the two-phase solver itself, inverting the Gidaspow/Ergun closure coefficients from the fluidised-bed Δp / U<sub>mf</sub> observables; the precondition is the parameter-sharing convention of the two-phase kernels (INFO-1/2) landing. PoC-3 has already done the same kind of inversion on a mirror coupling kernel (two coefficients, one-step Gauss–Newton); the increment for 4b is passing through the implicit projection step — which depends on the next item.</li>
+      <li><b>Tree-based GMG reduction and convergence-point adjoint:</b> replace the residual float atomics with a deterministic tree reduction to achieve end-to-end GPU bit-level determinism for the fully coupled case, and fill the pure-fluid GPU gate coverage; implement adjoint-at-convergence so the gradient chain passes through the iterative Poisson solve.</li>
+      <li><b>Industrial-scale validation:</b> ingest real experimental datasets (the to-be-triggered item in the status files) to complement the existing analytic/literature anchors; a two-wheel vehicle rig (under the established progression rule, after the single-wheel benchmark); PBC ghost contact, an fp32 GMG production variant, and a two-stage MeshReactionProbe staging.</li>
+    </ol>
+    <p><b>Medium term (a statement of direction, with no promise beyond the verified scope):</b> AI+CAE — using a differentiable, bit-level-deterministic physics engine as the "environment" of an agent workflow. Three verified components form the basis: declarative Scene JSON is the agent's generation interface; the six MCP tools form a generate → validate → run → query → render → gate loop (already usable); and bit-level determinism makes agent-initiated numerical experiments auditable and reproducible, while autodiff turns calibration, inversion, and sensitivity analysis into gradient primitives the agent can call (Case 4a's "target → gradient → recovery" flow is the prototype). Progress in this direction is conditioned on completing 4b and the end-to-end GPU determinism; the platform's reasonable positioning today is a DEM-core multiphysics experimentation platform for agent workflows, with determinism and differentiability as architectural premises and the accuracy boundaries listed in §6.</p>
+  </section>
+
+  <div class="foot">— End of Report —<br>All figures are taken verbatim from in-repository documents / result files / status files, or from their explicitly stated conversions; gate and progress counts are point-in-time snapshots and should be cited with their commit.</div>
+
+</div>
+</body>
+</html>
