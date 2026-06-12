@@ -59,4 +59,6 @@
   ④energy() 不计 MD 切向弹性能（路径依赖，同 bond PE 口径）。
   Kharaz 数据来源：Kratos benchmark4（Chung & Ooi 2011 数字化），DIGITIZED 级。
 
+| 21 | 势能审计补全：①bond 弹性 PE ½F²/k(轴/剪/扭/弯，线弹性精确)②液桥毛细 PE U=−∫_S^{Sc}F dS(简化 Willett 力的解析原函数，∫dS⁺/(1+2.1S⁺+10S⁺²)=(2/√D)atan((20S⁺+2.1)/√D)、D=4·10−2.1²=35.59；保守单值精确)③MD 切向 PE ½\|T\|²/kt(no-slip 极限精确，部分滑移近似) | demcore/sim.py `compute_bond_energy`/`capillary_pe`/`contact_elastic_pe`、`energy()` | PUBLIC | ½F²/k 与保守势 U=−∫F dS 为经典力学（线弹簧储能、势能定义）；液桥力溯源见 #19，其解析积分为标准 arctan 型不定积分；MD 见 #20。诚实标注：bond/液桥精确、MD 切向为部分滑移近似（energy() docstring + 代码注明）。**只动诊断路径(energy/compute_energy/新 PE kernel)，前向力计算零改动**。V&V test_energy_audit.py 8 项：每项独立解析锚（bond ke+pe=KE₀ 守恒 + ½fn²/k 公式；液桥 PE vs 力梯形积分 + F=−dU/dS + 释放 KE=−ΔU；MD no-slip 极限）。仅 particle-particle 液桥（同 #19 v1 范围） | 06-11 |
+
 （后续条目按合并顺序追加；`LEGACY-NO-PUBLIC-REF` 条目每周汇总给 Rui。）

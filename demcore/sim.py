@@ -362,6 +362,38 @@ def capillary_willett(dist: float, ri: float, rj: float,
     return 2.0 * 3.141592653589793 * rw * gamma * f_star
 
 
+@wp.func
+def capillary_pe(dist: float, ri: float, rj: float,
+                 gamma: float, vol: float, theta: float) -> float:
+    """Potential energy of a pendular liquid bridge (provenance #19),
+    referenced to U = 0 at rupture: U(S) = -integral_S^{S_c} F dS, which is
+    NEGATIVE (a bound pair). The simplified-Willett force is conservative and
+    single-valued in the surface separation S, so U is EXACT. The inner
+    integral is analytic:
+        integral dS+ / (1 + 2.1 S+ + 10 S+^2)
+            = (2/sqrt(D)) atan((20 S+ + 2.1)/sqrt(D)),   D = 4*10 - 2.1^2 = 35.59
+    In overlap (S < 0) the plateau force 2 pi R gamma cos(theta) adds linearly.
+    """
+    rw = 2.0 * ri * rj / (ri + rj)
+    cbrt = wp.pow(vol / (rw * rw * rw), 1.0 / 3.0)
+    s_c = (1.0 + 0.5 * theta) * (cbrt + cbrt * cbrt / 10.0) * rw
+    s = dist - (ri + rj)
+    if s >= s_c:
+        return 0.0
+    pref = 2.0 * 3.141592653589793 * rw * gamma * wp.cos(theta)
+    lscale = wp.sqrt(4.0 * vol / rw)
+    sqrt_d = wp.sqrt(35.59)
+    sc_plus = s_c / lscale
+    s_plus = wp.max(s, 0.0) / lscale
+    # work to separate from max(S,0) out to rupture (>= 0)
+    work = pref * lscale * (2.0 / sqrt_d) * (
+        wp.atan((20.0 * sc_plus + 2.1) / sqrt_d)
+        - wp.atan((20.0 * s_plus + 2.1) / sqrt_d))
+    if s < 0.0:
+        work = work + pref * (-s)        # plateau over the overlap part
+    return -work                          # U = -work (0 at rupture, bound < 0)
+
+
 @wp.kernel
 def compute_forces(
     grid: wp.uint64,
@@ -531,9 +563,10 @@ def contact_elastic_pe(
     1.0 for walls. Normal PE: 0.5 kn d^2 (linear) or (8/15) E* sqrt(R) d^2.5
     (Hertz). Tangential/rolling springs add 0.5 k |s|^2 each.
 
-    hertz_md: xi_t stores the tangential FORCE and the stored elastic energy
-    of a partial-slip contact is path-dependent, so the tangential term is
-    NOT included (same audit caveat as bond PE); rolling PE still counts.
+    hertz_md: xi_t stores the tangential FORCE T; 0.5|T|^2/kt is the
+    no-slip-limit-EXACT elastic energy and a partial-slip APPROXIMATION at
+    large slip (initial-stiffness estimate; true secant stiffness is softer,
+    so it under-counts). Rolling PE is exact in every model.
     """
     pe = float(0.0)
     kt = float(0.0)
@@ -546,9 +579,11 @@ def contact_elastic_pe(
     if mu_s > 0.0 and kt > 0.0:
         k = find_slot(ids, i, partner, k_slots)
         if k >= 0:
-            if model != MODEL_HERTZ_MD:
-                xi = xi_t[i, k]
-                pe = pe + 0.5 * kt * wp.dot(xi, xi)
+            xi = xi_t[i, k]
+            if model == MODEL_HERTZ_MD:
+                pe = pe + 0.5 * wp.dot(xi, xi) / kt     # xi = force T (approx)
+            else:
+                pe = pe + 0.5 * kt * wp.dot(xi, xi)     # xi = displacement
             if mu_r > 0.0:
                 th = th_r[i, k]
                 k_r = kt * r_eff * r_eff
@@ -585,9 +620,11 @@ def compute_energy(
     open_mask: int,
     gravity: wp.vec3,
     box_lo: wp.vec3, box_hi: wp.vec3,
+    lb_gamma: float, lb_vol: float, lb_theta: float, lb_scmax: float,
     e_kin: wp.array(dtype=float),
     e_pot: wp.array(dtype=float),
     e_grav: wp.array(dtype=float),
+    e_cap: wp.array(dtype=float),
 ):
     tid = wp.tid()
     i = wp.hash_grid_point_id(grid, tid)
@@ -606,8 +643,12 @@ def compute_energy(
     e_grav[i] = -mi * wp.dot(gravity, pi)
 
     pe = float(0.0)
+    cap = float(0.0)
     ci = clump_id[i]
-    query = wp.hash_grid_query(grid, pi, ri + max_radius)
+    q_rad = ri + max_radius
+    if lb_gamma > 0.0:
+        q_rad = q_rad + lb_scmax
+    query = wp.hash_grid_query(grid, pi, q_rad)
     j = int(0)
     while wp.hash_grid_query_next(query, j):
         if (j != i and (flags[j] & INACTIVE) == 0
@@ -615,15 +656,19 @@ def compute_energy(
             d = pi - x[j]
             dist = wp.length(d)
             rj = radius[j]
-            if dist < ri + rj and dist > 1.0e-9:
-                delta = ri + rj - dist
-                r_eff = ri * rj / (ri + rj)
-                mb = mat[j]
-                pe += contact_elastic_pe(
-                    delta, r_eff, 0.5, ids, xi_t, th_r, i, j, k_slots,
-                    model, kn_t[mati, mb], kt_t[mati, mb],
-                    es_t[mati, mb], gs_t[mati, mb],
-                    mus_t[mati, mb], mur_t[mati, mb])
+            if dist > 1.0e-9:
+                if dist < ri + rj:
+                    delta = ri + rj - dist
+                    r_eff = ri * rj / (ri + rj)
+                    mb = mat[j]
+                    pe += contact_elastic_pe(
+                        delta, r_eff, 0.5, ids, xi_t, th_r, i, j, k_slots,
+                        model, kn_t[mati, mb], kt_t[mati, mb],
+                        es_t[mati, mb], gs_t[mati, mb],
+                        mus_t[mati, mb], mur_t[mati, mb])
+                if lb_gamma > 0.0:    # bridge PE, shared 0.5 (both sides count)
+                    cap += 0.5 * capillary_pe(dist, ri, rj,
+                                              lb_gamma, lb_vol, lb_theta)
     for face in range(6):
         if periodic[face >> 1] != 0 or ((open_mask >> face) & 1) != 0:
             continue
@@ -649,10 +694,56 @@ def compute_energy(
                     es_t[mati, mmat], gs_t[mati, mmat],
                     mus_t[mati, mmat], mur_t[mati, mmat])
     e_pot[i] = pe
+    e_cap[i] = cap
 
 
 BOND_EMPTY = -1
 BOND_BROKEN = -2
+
+
+@wp.kernel
+def compute_bond_energy(
+    radius: wp.array(dtype=float),
+    flags: wp.array(dtype=wp.int32),
+    b_ids: wp.array2d(dtype=wp.int32),
+    b_fn: wp.array2d(dtype=float),
+    b_fs: wp.array2d(dtype=wp.vec3),
+    b_mt: wp.array2d(dtype=float),
+    b_mb: wp.array2d(dtype=wp.vec3),
+    kb_slots: int,
+    knb: float, ksb: float, lam: float,
+    e_bond: wp.array(dtype=float),
+):
+    """Parallel-bond elastic energy: 0.5 F^2/k for axial/shear/twist/bend.
+    Pre-failure the bond is linear-elastic, so each term is EXACT (the stored
+    force maps one-to-one to the elastic deformation; corotation is an
+    isometry and does not dissipate). Geometry (area, i_mom, j_mom) and
+    stiffnesses mirror bond_forces exactly. share = 0.5 because both sides
+    hold a duplicate of the bond state.
+    """
+    i = wp.tid()
+    if (flags[i] & INACTIVE) != 0:
+        e_bond[i] = 0.0
+        return
+    pe = float(0.0)
+    for k in range(kb_slots):
+        j = b_ids[i, k]
+        if j >= 0:
+            if (flags[j] & INACTIVE) != 0:
+                continue
+            rb = lam * wp.min(radius[i], radius[j])
+            area = math.pi * rb * rb
+            i_mom = 0.25 * math.pi * rb * rb * rb * rb
+            j_mom = 2.0 * i_mom
+            fn = b_fn[i, k]
+            fs = b_fs[i, k]
+            mt = b_mt[i, k]
+            mb = b_mb[i, k]
+            pe = pe + 0.5 * fn * fn / (knb * area)
+            pe = pe + 0.5 * wp.dot(fs, fs) / (ksb * area)
+            pe = pe + 0.5 * mt * mt / (ksb * j_mom)
+            pe = pe + 0.5 * wp.dot(mb, mb) / (knb * i_mom)
+    e_bond[i] = 0.5 * pe
 
 
 @wp.kernel
@@ -1166,6 +1257,8 @@ class DemSim:
         self._e_kin = wp.zeros(n, dtype=float, device=dev)
         self._e_pot = wp.zeros(n, dtype=float, device=dev)
         self._e_grav = wp.zeros(n, dtype=float, device=dev)
+        self._e_cap = wp.zeros(n, dtype=float, device=dev)    # capillary PE
+        self._e_bond = wp.zeros(n, dtype=float, device=dev)   # bond elastic PE
 
         # multi-sphere clumps (rigid sphere clusters); empty by default
         self.clump_id = wp.full(n, -1, dtype=wp.int32, device=dev)
@@ -1589,13 +1682,23 @@ class DemSim:
 
     # -- diagnostics --------------------------------------------------------
     def energy(self):
-        """Energy audit. Sums in float64 on host.
+        """Energy audit. Sums in float64 on host. Returns dict:
 
-        Returns dict: ke (translational+rotational), pe_contact (elastic
-        springs), pe_gravity (-m g.x, arbitrary reference), total.
+          ke            translational + rotational kinetic.
+          pe_contact    contact springs (normal + tangential + rolling).
+                        EXACT for linear/hertz no-slip springs; for hertz_md
+                        the tangential term 0.5|T|^2/kt is a partial-slip
+                        APPROXIMATION (exact only in the no-slip limit).
+          pe_capillary  liquid-bridge potential, U = -int_S^{Sc} F dS. The
+                        Willett force is conservative + single-valued, so this
+                        is EXACT; 0 at rupture, negative (bound). pp only (v1).
+          pe_bond       parallel-bond elastic energy 0.5 F^2/k (axial+shear+
+                        twist+bend). Linear-elastic pre-failure -> EXACT.
+          pe_gravity    -m g.x (arbitrary reference).
+          total         ke + pe_contact + pe_capillary + pe_bond + pe_gravity.
 
-        Note: capillary (liquid-bridge) potential energy is NOT included in
-        pe_contact in v1 — same audit caveat as bond elastic PE.
+        Honest labelling (no silent truncation): every term is exact except
+        the hertz_md tangential contribution to pe_contact, flagged above.
         """
         self.grid.build(points=self.x, radius=self._grid_radius)
         t = self._tab
@@ -1610,13 +1713,27 @@ class DemSim:
                           self.n_mesh, self._mesh_ids, self._mesh_mats,
                           self.periodic, self.open_mask,
                           self.gravity, self.box_lo, self.box_hi,
-                          self._e_kin, self._e_pot, self._e_grav],
+                          self.lb_gamma, self.lb_vol, self.lb_theta,
+                          self.lb_scmax,
+                          self._e_kin, self._e_pot, self._e_grav,
+                          self._e_cap],
                   device=self.device)
+        pe_b = 0.0
+        if self.has_bonds:
+            wp.launch(compute_bond_energy, dim=self.n,
+                      inputs=[self.radius, self.flags, self.b_ids,
+                              self.b_fn, self.b_fs, self.b_mt, self.b_mb,
+                              self.kb_slots, self.bond_kn, self.bond_ks,
+                              self.bond_lambda, self._e_bond],
+                      device=self.device)
+            pe_b = float(self._e_bond.numpy().astype(np.float64).sum())
         ke = float(self._e_kin.numpy().astype(np.float64).sum())
         pe_c = float(self._e_pot.numpy().astype(np.float64).sum())
+        pe_cap = float(self._e_cap.numpy().astype(np.float64).sum())
         pe_g = float(self._e_grav.numpy().astype(np.float64).sum())
-        return {"ke": ke, "pe_contact": pe_c, "pe_gravity": pe_g,
-                "total": ke + pe_c + pe_g}
+        return {"ke": ke, "pe_contact": pe_c, "pe_capillary": pe_cap,
+                "pe_bond": pe_b, "pe_gravity": pe_g,
+                "total": ke + pe_c + pe_cap + pe_b + pe_g}
 
     def momentum(self):
         """Linear momentum, angular momentum about the COM (float64, host)."""

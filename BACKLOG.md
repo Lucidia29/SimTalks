@@ -23,7 +23,10 @@
 - schema 校验缺口：PackedBed 区域不验 hi>lo/域内含、ExplicitParticles velocities 长度、注入可行性预检
 - runner 多源初始位置重叠无检查 → 构建时重叠扫描告警
 - Output.formats 'h5' 已可接 h5io（codex_005 落地）→ runner 接线
-- energy() 不含 bond 弹性能（bonded 场景审计口径注明）→ 能量 kernel 加 bond PE
+- ~~energy() 不含 bond 弹性能（bonded 场景审计口径注明）→ 能量 kernel 加 bond PE~~
+  → 已修 06-11（B 流，provenance #21）：energy() 补全 pe_bond（½F²/k 精确）+ pe_capillary
+  （保守势精确）+ MD 切向 PE（no-slip 极限精确，部分滑移近似，诚实标注）。只动诊断路径，
+  前向力零改动。V&V test_energy_audit.py 8 项独立解析锚 + 守恒。
 - frame_interval < dt 时静默无输出 → 校验告警；duration < dt/2 时 0 步"成功" → 报错
 - run_vv_gate 假定源码树布局（安装包场景失效）→ 用 importlib 定位
 
