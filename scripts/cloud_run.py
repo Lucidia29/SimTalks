@@ -130,7 +130,8 @@ def main():
         subprocess.run(["git", "archive", "--format=tar.gz",
                         "--prefix=demcore/", "-o", tgz, args.ref],
                        cwd=REPO, check=True)
-        subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes", tgz,
+        subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes",
+                        "-o", "StrictHostKeyChecking=accept-new", tgz,
                         f"root@{host}:/root/"], check=True)
 
         remote = ("cd /root && tar xzf demcore.tgz && cd demcore && "
@@ -152,7 +153,8 @@ def main():
         if args.fetch:
             log(f"fetch {args.fetch}")
             os.makedirs(os.path.join(REPO, args.fetch), exist_ok=True)
-            subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes", "-r",
+            subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes",
+                            "-o", "StrictHostKeyChecking=accept-new", "-r",
                             f"root@{host}:/root/demcore/{args.fetch}/.",
                             os.path.join(REPO, args.fetch)], check=False)
         sys.exit(rc)
