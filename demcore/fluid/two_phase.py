@@ -111,6 +111,9 @@ def _beta_gidaspow(eps: wp.array3d(dtype=wp.float64),
                    u: wp.array3d(dtype=wp.float64),
                    v: wp.array3d(dtype=wp.float64),
                    w: wp.array3d(dtype=wp.float64),
+                   vp_x: wp.array3d(dtype=wp.float64),
+                   vp_y: wp.array3d(dtype=wp.float64),
+                   vp_z: wp.array3d(dtype=wp.float64),
                    beta: wp.array3d(dtype=wp.float64),
                    d_p: wp.float64, rho_f: wp.float64, mu_f: wp.float64,
                    n: int):
@@ -119,9 +122,10 @@ def _beta_gidaspow(eps: wp.array3d(dtype=wp.float64),
     if e > wp.float64(0.999999):
         beta[i, j, k] = wp.float64(0.0)        # no solids, no drag
         return
-    uc = wp.float64(0.5) * (u[i, j, k] + u[i + 1, j, k])
-    vc = wp.float64(0.5) * (v[i, j, k] + v[i, j + 1, k])
-    wc = wp.float64(0.5) * (w[i, j, k] + w[i, j, k + 1])
+    # slip speed |u_f - v_p| at the cell centre
+    uc = wp.float64(0.5) * (u[i, j, k] + u[i + 1, j, k]) - vp_x[i, j, k]
+    vc = wp.float64(0.5) * (v[i, j, k] + v[i, j + 1, k]) - vp_y[i, j, k]
+    wc = wp.float64(0.5) * (w[i, j, k] + w[i, j, k + 1]) - vp_z[i, j, k]
     speed = wp.sqrt(uc * uc + vc * vc + wc * wc) + wp.float64(1.0e-12)
     if e < wp.float64(0.8):
         beta[i, j, k] = (wp.float64(150.0) * (wp.float64(1.0) - e)
@@ -312,19 +316,21 @@ def _tp_predict_w(u: wp.array3d(dtype=wp.float64),
 def _tp_drag_u(us: wp.array3d(dtype=wp.float64),
                beta_x: wp.array3d(dtype=wp.float64),
                eps_x: wp.array3d(dtype=wp.float64),
+               vpf_x: wp.array3d(dtype=wp.float64),
                den_x: wp.array3d(dtype=wp.float64),
                rho_f: wp.float64, dt: wp.float64):
     i, j, k = wp.tid()
     kf = beta_x[i, j, k] / (rho_f * eps_x[i, j, k])
     inv_den = wp.float64(1.0) / (wp.float64(1.0) + dt * kf)
     den_x[i, j, k] = inv_den
-    us[i, j, k] = us[i, j, k] * inv_den
+    us[i, j, k] = (us[i, j, k] + dt * kf * vpf_x[i, j, k]) * inv_den
 
 
 @wp.kernel
 def _tp_drag_v(vs: wp.array3d(dtype=wp.float64),
                beta_y: wp.array3d(dtype=wp.float64),
                eps_y: wp.array3d(dtype=wp.float64),
+               vpf_y: wp.array3d(dtype=wp.float64),
                den_y: wp.array3d(dtype=wp.float64),
                rho_f: wp.float64, dt: wp.float64, u_s: wp.float64, n: int):
     i, j, k = wp.tid()
@@ -334,20 +340,21 @@ def _tp_drag_v(vs: wp.array3d(dtype=wp.float64),
     if j == 0:
         vs[i, j, k] = u_s                       # inlet stays pinned
         return
-    vs[i, j, k] = vs[i, j, k] * inv_den
+    vs[i, j, k] = (vs[i, j, k] + dt * kf * vpf_y[i, j, k]) * inv_den
 
 
 @wp.kernel
 def _tp_drag_w(ws: wp.array3d(dtype=wp.float64),
                beta_z: wp.array3d(dtype=wp.float64),
                eps_z: wp.array3d(dtype=wp.float64),
+               vpf_z: wp.array3d(dtype=wp.float64),
                den_z: wp.array3d(dtype=wp.float64),
                rho_f: wp.float64, dt: wp.float64):
     i, j, k = wp.tid()
     kf = beta_z[i, j, k] / (rho_f * eps_z[i, j, k])
     inv_den = wp.float64(1.0) / (wp.float64(1.0) + dt * kf)
     den_z[i, j, k] = inv_den
-    ws[i, j, k] = ws[i, j, k] * inv_den
+    ws[i, j, k] = (ws[i, j, k] + dt * kf * vpf_z[i, j, k]) * inv_den
 
 
 @wp.kernel
@@ -503,6 +510,14 @@ class TwoPhaseFluid3D:
         self.den_y = z((n, n + 1, n))
         self.den_z = z((n, n, n + 1))
         self.c_proj = z((n, n, n))          # eps/(1+dt K) projection coeff
+        # particle-velocity field (cell-centred components; zero = frozen
+        # bed).  The coupling layer writes these device-side via P2G.
+        self.vp_cx = z((n, n, n))
+        self.vp_cy = z((n, n, n))
+        self.vp_cz = z((n, n, n))
+        self.vpf_x = z((n + 1, n, n))       # face-averaged for the drag
+        self.vpf_y = z((n, n + 1, n))
+        self.vpf_z = z((n, n, n + 1))
 
         self.poisson = PoissonGMGVar3D(n, self.h, device=device,
                                        top_open=True)
@@ -518,6 +533,13 @@ class TwoPhaseFluid3D:
         if e.min() <= 0.0 or e.max() > 1.0 + 1e-12:
             raise ValueError("porosity must lie in (0, 1]")
         wp.copy(self.eps, wp.array(e, dtype=wp.float64, device=self.device))
+        self.refresh_porosity()
+
+    def refresh_porosity(self):
+        """Rebuild the face porosities after ``self.eps`` was updated
+        in place (device-side path for the P2G coupling layer; no host
+        round-trip).  The projection hierarchy is rebuilt every step from
+        eps and beta anyway."""
         n = self.n
         wp.launch(_faces_avg_x, dim=(n + 1, n, n),
                   inputs=[self.eps, self.eps_x, n], device=self.device)
@@ -531,9 +553,10 @@ class TwoPhaseFluid3D:
     def step(self, p_tol=1e-8, p_max_cycles=20):
         n, h, dt = self.n, self.h, self.dt
         f64 = wp.float64
-        # drag coefficient from the current velocity
+        # drag coefficient from the current slip velocity
         wp.launch(_beta_gidaspow, dim=(n, n, n),
-                  inputs=[self.eps, self.u, self.v, self.w, self.beta,
+                  inputs=[self.eps, self.u, self.v, self.w,
+                          self.vp_cx, self.vp_cy, self.vp_cz, self.beta,
                           f64(self.d_p), f64(self.rho_f), f64(self.mu_f), n],
                   device=self.device)
         wp.launch(_faces_avg_x, dim=(n + 1, n, n),
@@ -542,6 +565,12 @@ class TwoPhaseFluid3D:
                   inputs=[self.beta, self.beta_y, n], device=self.device)
         wp.launch(_faces_avg_z, dim=(n, n, n + 1),
                   inputs=[self.beta, self.beta_z, n], device=self.device)
+        wp.launch(_faces_avg_x, dim=(n + 1, n, n),
+                  inputs=[self.vp_cx, self.vpf_x, n], device=self.device)
+        wp.launch(_faces_avg_y, dim=(n, n + 1, n),
+                  inputs=[self.vp_cy, self.vpf_y, n], device=self.device)
+        wp.launch(_faces_avg_z, dim=(n, n, n + 1),
+                  inputs=[self.vp_cz, self.vpf_z, n], device=self.device)
 
         inv_rho_h = f64(1.0 / (self.rho_f * h))
         wp.launch(_tp_predict_u, dim=(n + 1, n, n),
@@ -559,15 +588,17 @@ class TwoPhaseFluid3D:
                   device=self.device)
 
         wp.launch(_tp_drag_u, dim=(n + 1, n, n),
-                  inputs=[self.us, self.beta_x, self.eps_x, self.den_x,
-                          f64(self.rho_f), f64(dt)], device=self.device)
-        wp.launch(_tp_drag_v, dim=(n, n + 1, n),
-                  inputs=[self.vs, self.beta_y, self.eps_y, self.den_y,
-                          f64(self.rho_f), f64(dt), f64(self.u_s), n],
+                  inputs=[self.us, self.beta_x, self.eps_x, self.vpf_x,
+                          self.den_x, f64(self.rho_f), f64(dt)],
                   device=self.device)
+        wp.launch(_tp_drag_v, dim=(n, n + 1, n),
+                  inputs=[self.vs, self.beta_y, self.eps_y, self.vpf_y,
+                          self.den_y, f64(self.rho_f), f64(dt),
+                          f64(self.u_s), n], device=self.device)
         wp.launch(_tp_drag_w, dim=(n, n, n + 1),
-                  inputs=[self.ws, self.beta_z, self.eps_z, self.den_z,
-                          f64(self.rho_f), f64(dt)], device=self.device)
+                  inputs=[self.ws, self.beta_z, self.eps_z, self.vpf_z,
+                          self.den_z, f64(self.rho_f), f64(dt)],
+                  device=self.device)
 
         # the drag divisor must sit inside the pressure operator too:
         # coefficient eps/(1+dt K) (see _tp_poisson_coeff)

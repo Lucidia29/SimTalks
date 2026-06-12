@@ -174,22 +174,26 @@ def _porous_drag(
     # 0/0 adjoint of wp.length and the inf adjoint of Re^0.687 at rest
     speed = wp.max(wp.length(urel), SPEED_FLOOR)
 
-    # Gidaspow interphase coefficient
-    beta = 0.0
+    # Gidaspow PER-PARTICLE coefficient betaF = beta/(1-eps) in the
+    # multiplicative form: beta carries a (1-eps) factor in both branches,
+    # so the quotient is algebraically division-free.  No (1-eps)
+    # denominator survives anywhere (G-6: in the dilute limit eps -> 1 the
+    # old beta/(1-eps) reconstruction is 0/0 -- fine forward under a
+    # floor, but the adjoint of the floored division is garbage exactly
+    # where fluidised beds operate).
+    betaf = 0.0
     if e < 0.8:
-        beta = (params[0] * (1.0 - e) * (1.0 - e) * mu_f / (e * d * d)
-                + params[1] * (1.0 - e) * rho_f * speed / d)
+        betaf = (params[0] * (1.0 - e) * mu_f / (e * d * d)
+                 + params[1] * rho_f * speed / d)
     else:
         re = e * rho_f * d * speed / mu_f
         cd = params[5]
         if re < 1000.0:
             cd = 24.0 / re * (1.0 + params[2] * wp.pow(re, params[3]))
-        beta = (0.75 * cd * e * (1.0 - e) * rho_f * speed / d
-                * wp.pow(e, -params[4]))
+        betaf = 0.75 * cd * e * rho_f * speed / d * wp.pow(e, -params[4])
 
     vol = (4.0 / 3.0) * pi * r * r * r
-    solid_frac = wp.max(1.0 - e, 1.0e-9)
-    fd = (beta * vol / solid_frac) * urel
+    fd = (betaf * vol) * urel
 
     f[i] = f[i] + fd
     # equal-and-opposite reaction on the fluid: per-slab momentum sink
