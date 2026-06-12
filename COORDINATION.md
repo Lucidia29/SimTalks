@@ -97,7 +97,9 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | 日期 | 流 | 改动范围 | 状态 |
 |------|----|---------|------|
 | 06-11 | A | FieldPlugin 钩子(post_force/post_integrate 注册点) | **已完成** |
-| 06-11 | D | mesh 接触 kernel 内反作用 wrench 回收(力回馈接口) | **✅ A 已落地**(commit 见 main):compute_forces +3 参(couple_on/mw_force/mw_point) + mesh 分支 staging 2 写 + 槽满计数;prune_slots 活槽清零;register_coupler + driven-mask(显式,规定运动冲突响亮拒绝);core/couplers.py Coupler ABC(设备护栏入 base) + MeshReactionProbe 参考消费者(定序 gather,T0-16 合规)。静载锚点 V&V:反力=-mg rel 5e-5,力矩=(cp-piv)×F rel 5e-5,位级确定性双跑钉死。D 可开 M0.3 机械实现 |
+| 06-11 | A | Coupler 钩点 + mesh 反作用 staging(§6 写窗口) | **✅ 已完成**(55d3a79) |
+| 06-11 | D | mesh 接触 kernel 内反作用 wrench 回收(力回馈接口) | **✅ A 已落地**(55d3a79):compute_forces +3 参(couple_on/mw_force/mw_point) + mesh 分支 staging 2 写 + 槽满计数;prune_slots 活槽清零;register_coupler + driven-mask(显式,规定运动冲突响亮拒绝);core/couplers.py Coupler ABC(设备护栏入 base) + MeshReactionProbe 参考消费者(定序 gather,T0-16 合规)。静载锚点 V&V:反力=-mg rel 5e-5,力矩=(cp-piv)×F rel 5e-5,位级确定性双跑钉死。D 可开 M0.3 机械实现 |
+| 06-11 | **B** | **contact_response/compute_forces 加 MODEL_HERTZ_MD=2 切向分支**(完整 Mindlin-Deresiewicz 部分滑移,Thornton-Randall 1988) | **🔨 进行中**(A 已拍板 hertz_md 枚举方案):新 MD per-slot 状态(转折点记忆)惰性分配 + checkpoint fmt5→fmt6;默认 linear/hertz 路径字节不变;乘法等价守 G-6。当前无其他流占 sim.py,B 独占此窗口。提交后 E G-review + A 独立 review + 云 GPU 回归 |
 
 ## 合并待办提醒(A 流)
 - ✅ **B 流液桥合并完成(f1eda25,门禁 187/1)**。
@@ -125,8 +127,8 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | 流 | 当前任务 | 阻塞项 | 分支 | 最近更新 |
 |----|---------|--------|------|---------|
 | A | ✅ 三轮合并(C sprint-2 739653e/B 质量基 PSD 9c1e75a)+ **sim.py §6 写窗口已 push(55d3a79,281/1)**:Coupler ABC+MeshReactionProbe+driven-mask+反作用 staging,atomic-free 位级确定。D M0.3 解锁,F Phase 2 解锁 | 无 | main | 06-11 |
-| B | ✅ 液桥+团簇+slot 可见性+bond 共旋+质量基 PSD 全合 main(9c1e75a,268/1)。review_d6 SPRINT 三项全清。**待派**(候选:Mindlin-Deresiewicz 部分滑移切向 修 T0-4) | 无 | feat/particle | 06-11 |
-| C | ✅ sprint-2 三硬核全绿+thermal 三段化已合 main(739653e,255/1)。**待派**(候选:3D 升级/支援 E PoC-3) | 无 | feat/fields | 06-11 |
+| B | ✅ review_d6 全清(9c1e75a,268/1)。**进行中(Fable 5)**:完整 Mindlin-Deresiewicz 部分滑移切向(MODEL_HERTZ_MD=2,A 已拍板 + 写窗口登记);修 T0-4 唯一已知物理缺陷 | 无 | feat/particle | 06-11 |
+| C | ✅ sprint-2 三硬核全绿(739653e,255/1)。**进行中(Fable 5)**:sprint-3 3D 升级(GMG 3D→MAC 3D→两相瞬态→流化床 Umf),从 GMG 3D 起步 | 无 | feat/fields | 06-11 |
 | D | ✅ MBD M0 已合 main(228f1b9,CUDA 212/1)+M0.3 设计草稿(886f8b2)。**A §6 已落,可开 M0.3 机械实现**(钩点迁移+上行 staging/reduce+T0-M6) | 无(§6 已解锁) | feat/mbd | 06-11 |
 | E | ✅ G-review C 曳力完成+G-4 推论入档(db14d55)。**standby**:等 D M0.3 kernel 触发下一轮 G-review,或 C rung#3 后触发 PoC-3 | 无 | feat/diff | 06-11 |
 | F | ✅ T1-10/T1-12/T1-9 Phase 1 全绿(9d3baf4,257/1,physics 66.7%)。**进行中**:T1-9 Phase 2(MeshReactionProbe 测 σ→体模量 K vs Hertz-FCC,§6 已解锁) | 无(Phase 2 已解锁) | feat/vv | 06-11 |
