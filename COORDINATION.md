@@ -144,7 +144,7 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | 流 | 当前任务 | 阻塞项 | 分支 | 最近更新 |
 |----|---------|--------|------|---------|
 | A | ✅ **🎉 MVP 多物理闭环完整**:D M0.3 + B hertz_md/energy + **C 流化床双向(128f517,GPU 8/8)** 全合 main;case4a 入 main(63efa47);cloud_run 直连加固。下一步:showcase 大图(case2/screw/terramech 云 GPU)+ B 云 GPU 补跑 | 无 | main | 06-12 |
-| B | ✅ hertz_md + energy 全合 main(0fe6666)。核心完成。**待命**;云 GPU defer 待补(手动开机端点直连,纯确认) | 无 | feat/particle | 06-12 |
+| B | ✅ hertz_md + energy 全合 main(0fe6666)+ **云 GPU 补验绿(nmb1 cuda 13/13,defer 已清)**。核心完成、全 GPU 验证。**待命** | 无 | feat/particle | 06-12 |
 | C | ✅ **流化床双向已合 main(128f517,MVP 完整,GPU cuda 8/8)**。**进行中**:案例 2 流化床 showcase 本地层(待提交① case2_fluidbed.py)→ A 用 nmb1 跑 presentable 大图 | 无 | feat/fields | 06-12 |
 | D | ✅ M0.3 双向 MBD 已合 main(995eef3,CUDA 288/1)。**进行中**:案例 3 terramech 单轮 campaign 跑数中→回填图 | 无 | feat/mbd | 06-12 |
 | E | ✅ PoC-1/2/3 全绿 + **案例 4a 可微标定 showcase 入 main(63efa47,自包含,4图+文档)**。**standby**:案例 4b 等 C INFO-1/2(已落)→可启 | 无 | feat/diff | 06-12 |
