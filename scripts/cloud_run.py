@@ -27,6 +27,22 @@ def log(msg):
     print(time.strftime("[%H:%M:%S]"), msg, flush=True)
 
 
+def _retry(fn, tries=10, delay=12):
+    """Call fn(), retrying on transient AutoDL API errors (SSL EOF /
+    connection drops). The control-plane API has been intermittently
+    dropping SSL handshakes — a single jittered call must not abort the
+    whole run. ~2 min of retry window covers the observed jitter bursts."""
+    last = None
+    for k in range(tries):
+        try:
+            return fn()
+        except Exception as exc:
+            last = exc
+            log(f"API error ({exc.__class__.__name__}) — retry {k + 1}/{tries}")
+            time.sleep(delay)
+    raise last
+
+
 def wait_status(uuid, want, timeout=300):
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -76,23 +92,35 @@ def main():
     ap.add_argument("--timeout", type=int, default=1800,
                     help="seconds before aborting the remote command (default "
                          "1800); a hung gate must not burn the instance for hours")
+    ap.add_argument("--host", default=None,
+                    help="SSH host; bypasses the AutoDL control-plane API "
+                         "(power_on/status/snapshot) — use when the API is "
+                         "jittering and you have the endpoint + a started "
+                         "instance. Implies --keep-on (you manage power).")
+    ap.add_argument("--port", type=int, default=None, help="SSH port (with --host)")
     args = ap.parse_args()
+    if args.host:
+        args.keep_on = True   # given endpoint: caller manages instance power
 
     uuid = args.uuid
     powered_here = False
     try:
-        st = [it.get("status") for it in _rows(list_instances())
-              if it.get("uuid") == uuid]
-        if not st:
-            log(f"instance {uuid} not found"); sys.exit(2)
-        if st[0] != "running":
-            log(f"power on {uuid} (status={st[0]})")
-            power_on(uuid)
-            powered_here = True
-            if not wait_status(uuid, "running"):
-                log("power on timeout"); sys.exit(2)
-        snap = snapshot(uuid).get("data", {})
-        host, port = snap["proxy_host"], int(snap["ssh_port"])
+        if args.host:
+            host, port = args.host, args.port
+            log(f"using given endpoint {host}:{port} (bypass AutoDL API)")
+        else:
+            st = [it.get("status") for it in _rows(_retry(list_instances))
+                  if it.get("uuid") == uuid]
+            if not st:
+                log(f"instance {uuid} not found"); sys.exit(2)
+            if st[0] != "running":
+                log(f"power on {uuid} (status={st[0]})")
+                _retry(lambda: power_on(uuid))
+                powered_here = True
+                if not wait_status(uuid, "running"):
+                    log("power on timeout"); sys.exit(2)
+            snap = _retry(lambda: snapshot(uuid)).get("data", {})
+            host, port = snap["proxy_host"], int(snap["ssh_port"])
         log(f"ssh endpoint {host}:{port}")
         if not wait_ssh(host, port):
             log("ssh unreachable"); sys.exit(2)
