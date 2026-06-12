@@ -97,7 +97,7 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | 日期 | 流 | 改动范围 | 状态 |
 |------|----|---------|------|
 | 06-11 | A | FieldPlugin 钩子(post_force/post_integrate 注册点) | **已完成** |
-| 06-11 | D | mesh 接触 kernel 内反作用 wrench 回收(力回馈接口) | **已设计,scope 改定**(docs/coupling_mesh_feedback.md §6):非 atomic;compute_forces +3 参 + mesh 分支 2 写、prune_slots +1 行清零、step 插 coupler 循环、register_coupler、设备速度表 kernel。A 在 D 到 M2 时落地 |
+| 06-11 | D | mesh 接触 kernel 内反作用 wrench 回收(力回馈接口) | **✅ A 已落地**(commit 见 main):compute_forces +3 参(couple_on/mw_force/mw_point) + mesh 分支 staging 2 写 + 槽满计数;prune_slots 活槽清零;register_coupler + driven-mask(显式,规定运动冲突响亮拒绝);core/couplers.py Coupler ABC(设备护栏入 base) + MeshReactionProbe 参考消费者(定序 gather,T0-16 合规)。静载锚点 V&V:反力=-mg rel 5e-5,力矩=(cp-piv)×F rel 5e-5,位级确定性双跑钉死。D 可开 M0.3 机械实现 |
 
 ## 合并待办提醒(A 流)
 - ✅ **B 流液桥合并完成(f1eda25,门禁 187/1)**。
