@@ -24,6 +24,7 @@ import numpy as np
 import warp as wp
 
 from ..core.couplers import Coupler
+from ..sim import MESH_PARTNER
 from ..mbd.system import _quat_to_mat_np
 
 
@@ -64,6 +65,68 @@ def _surface_motion_update(
                              wp.float32(x[b][2]))
 
 
+@wp.kernel
+def _mbd_stage_wrench(
+    ids: wp.array2d(dtype=wp.int32),        # sim contact-history partner ids
+    mw_force: wp.array2d(dtype=wp.vec3),    # reaction ON mesh (= -force_on_i)
+    mw_point: wp.array2d(dtype=wp.vec3),    # world contact point
+    k_slots: int,
+    mw_body: wp.array(dtype=wp.int32),      # mesh_i -> MBD body (-1 if unowned)
+    b_x: wp.array(dtype=wp.vec3d),          # MBD body COM -> live pivot
+    n_body: int,
+    stage_f: wp.array2d(dtype=wp.vec3),     # (n, n_body) output, own-row write
+    stage_t: wp.array2d(dtype=wp.vec3),
+):
+    """Stage 1 of the atomic-free gather (mirrors clump_reduce). Thread i owns
+    row i: scatter each owned-mesh contact reaction into the column of the body
+    driving that mesh. Torque formed live as (cp - pivot) x F_react with the
+    pivot cast to fp32 (contact-point precision); store-point-not-moment dodges
+    the fp32 cancellation of a world-origin torque far from the body. mw_force
+    is already the reaction (A's compute_forces writes -spatial_bottom(ft)) — do
+    NOT negate again."""
+    i = wp.tid()
+    for b in range(n_body):                 # clear own row (no atomics)
+        stage_f[i, b] = wp.vec3(0.0, 0.0, 0.0)
+        stage_t[i, b] = wp.vec3(0.0, 0.0, 0.0)
+    for k in range(k_slots):
+        partner = ids[i, k]
+        if partner <= MESH_PARTNER:         # a mesh-contact slot
+            mesh_i = MESH_PARTNER - partner
+            b = mw_body[mesh_i]
+            if b >= 0:                      # owned by a bound body
+                fr = mw_force[i, k]
+                cp = mw_point[i, k]
+                piv = wp.vec3(wp.float32(b_x[b][0]),
+                              wp.float32(b_x[b][1]),
+                              wp.float32(b_x[b][2]))
+                stage_f[i, b] = stage_f[i, b] + fr
+                stage_t[i, b] = stage_t[i, b] + wp.cross(cp - piv, fr)
+
+
+@wp.kernel
+def _mbd_reduce_wrench(
+    stage_f: wp.array2d(dtype=wp.vec3),
+    stage_t: wp.array2d(dtype=wp.vec3),
+    n: int,
+    f_ext: wp.array(dtype=wp.vec3d),        # MBD external wrench (fp64) — direct
+    t_ext: wp.array(dtype=wp.vec3d),
+):
+    """Stage 2: thread b owns column b, sums the staged wrench over particles in
+    fixed ascending i (bitwise-deterministic, like clump_reduce's member loop),
+    accumulating fp32->fp64. Overwrites f_ext/t_ext each step (single coupler
+    source); uncoupled bodies get zero. No atomics, no host readback (E-9)."""
+    b = wp.tid()
+    fs = wp.vec3d(wp.float64(0.0), wp.float64(0.0), wp.float64(0.0))
+    ts = wp.vec3d(wp.float64(0.0), wp.float64(0.0), wp.float64(0.0))
+    for i in range(n):
+        f = stage_f[i, b]
+        t = stage_t[i, b]
+        fs = fs + wp.vec3d(wp.float64(f[0]), wp.float64(f[1]), wp.float64(f[2]))
+        ts = ts + wp.vec3d(wp.float64(t[0]), wp.float64(t[1]), wp.float64(t[2]))
+    f_ext[b] = fs
+    t_ext[b] = ts
+
+
 class ParticleMbdCoupling(Coupler):
     """Binds MBD bodies to DEM mesh boundaries (skin = the body surface).
 
@@ -89,6 +152,9 @@ class ParticleMbdCoupling(Coupler):
         self._bindings = []        # (mesh_index, body, r_local wp.array)
         self._bind_body = None     # int32 arrays built on first update
         self._bind_mesh = None
+        self._mw_body = None       # mesh_i -> body map + staging (register())
+        self._stage_f = None
+        self._stage_t = None
 
     def bind(self, sim, mesh_index, body):
         """Take ownership of sim.meshes[mesh_index]: its vertices follow
@@ -146,10 +212,29 @@ class ParticleMbdCoupling(Coupler):
             np.array([mi for mi, _, _ in self._bindings], dtype=np.int32),
             dtype=wp.int32, device=sim.device)
 
+    def register(self, sim):
+        """Called by sim.register_coupler. Builds the upstream-gather state:
+        the mesh->body map and the (n, n_body) staging arrays. The base guards
+        same-device (cross-device launch segfaults on CUDA, 025f63f)."""
+        super().register(sim)
+        nb = self.mbd.nb
+        mw_body = np.full(sim.n_mesh, -1, dtype=np.int32)
+        for mesh_index, body, _ in self._bindings:
+            mw_body[mesh_index] = body
+        self._mw_body = wp.array(mw_body, dtype=wp.int32, device=sim.device)
+        self._stage_f = wp.zeros((sim.n, nb), dtype=wp.vec3, device=sim.device)
+        self._stage_t = wp.zeros((sim.n, nb), dtype=wp.vec3, device=sim.device)
+
     def update(self, sim, dt):
         mbd = self.mbd
-        # M0.3 upstream wrench feedback lands here (before mbd.step): a
-        # two-stage gather of sim.mw_force/mw_point -> mbd.f_ext/t_ext.
+        # M0.3 upstream (before mbd.step): two-stage atomic-free gather of the
+        # staged contact reactions on owned meshes -> mbd.f_ext/t_ext.
+        if self._mw_body is not None and sim.mw_force is not None:
+            wp.launch(_mbd_stage_wrench, dim=sim.n, device=sim.device, inputs=[
+                sim.ids, sim.mw_force, sim.mw_point, sim.k_slots,
+                self._mw_body, mbd.b_x, mbd.nb, self._stage_f, self._stage_t])
+            wp.launch(_mbd_reduce_wrench, dim=mbd.nb, device=sim.device, inputs=[
+                self._stage_f, self._stage_t, sim.n, mbd.f_ext, mbd.t_ext])
         mbd.step(dt)
         if not self._bindings:
             return
