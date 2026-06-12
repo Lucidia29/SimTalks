@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>基于 NVIDIA Warp 的 Agent-native 多物理仿真平台 · 内部技术报告 · 2026-06-12</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #eef3f9;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 10.4pt;
+    line-height: 1.66;
+    color: #2a3440;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 18px 16px 30px; }
+  @media print { .wrap { max-width: none; padding: 0; } }
+
+  /* 报告题头 */
+  .report-head { border-bottom: 3px solid #1d4f7c; padding: 4px 2px 12px; margin-bottom: 14px; }
+  .report-head .tag { font-size: 9pt; color: #1d4f7c; letter-spacing: 0.4em; font-weight: 600; }
+  .report-head h1 { font-size: 16.5pt; color: #16324f; margin: 6px 0 4px; line-height: 1.45; font-weight: 700; }
+  .report-head .meta { font-size: 9pt; color: #5b6b7d; }
+  .report-head .meta b { color: #1d4f7c; font-weight: 600; }
+
+  /* 内容卡片 */
+  .card { background: #fdfeff; border: 1px solid #d6e2f0; border-radius: 8px;
+          padding: 15px 20px 13px; margin-bottom: 13px; }
+  .avoid { break-inside: avoid; page-break-inside: avoid; }
+
+  h2 { font-size: 13pt; color: #16324f; border-left: 4px solid #1d4f7c;
+       padding-left: 10px; margin: 3px 0 10px; }
+  h3 { font-size: 11pt; color: #1d4f7c; margin: 14px 0 5px; }
+  h3:first-of-type { margin-top: 6px; }
+  p { margin: 7px 0; text-align: justify; }
+  ul, ol { margin: 6px 0 10px; padding-left: 21px; }
+  li { margin: 5px 0; text-align: justify; }
+  b { color: #16324f; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9pt;
+         background: #eaf1f8; padding: 0 3px; border-radius: 3px; color: #1d4f7c; }
+
+  /* 表格 */
+  table { width: 100%; border-collapse: collapse; font-size: 9pt; margin: 10px 0 6px; }
+  th, td { border: 1px solid #c3d4e6; padding: 5px 9px; text-align: left; vertical-align: top; }
+  th { background: #dce9f6; color: #16324f; font-weight: 600; }
+  tbody tr:nth-child(even) { background: #f2f7fc; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .src { font-size: 8.5pt; color: #7c8a99; margin: 4px 0 8px; line-height: 1.55; }
+
+  /* 图 */
+  figure { margin: 13px 0 9px; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+  figure img { max-width: 100%; max-height: 340px; border: 1px solid #d6e2f0; border-radius: 4px; background: #fff; }
+  figcaption { font-size: 8.8pt; color: #76838f; margin-top: 6px; line-height: 1.5; text-align: center; }
+  .figrow { display: flex; gap: 12px; align-items: flex-start; break-inside: avoid; page-break-inside: avoid; }
+  .figrow figure { flex: 1 1 0; min-width: 0; }
+  .figrow .w13 { flex: 1.3 1 0; }
+
+  /* 摘要事实条 */
+  .statgrid { display: flex; flex-wrap: wrap; gap: 9px; margin: 11px 0 8px; }
+  .stat { flex: 1 1 105px; background: #f0f6fc; border: 1px solid #cfe0ef; border-radius: 6px;
+          padding: 5px 6px 4px; text-align: center; }
+  .stat b { display: block; font-size: 12pt; color: #1d4f7c; line-height: 1.3; }
+  .stat span { font-size: 8pt; color: #5b6b7d; line-height: 1.3; display: block; }
+
+  /* 案例"验证能力"结论条 */
+  .cap { background: #eef5fb; border-left: 3px solid #1d4f7c; padding: 8px 12px;
+         font-size: 9.5pt; margin: 10px 0 5px; border-radius: 0 4px 4px 0; }
+  .cap b { color: #1d4f7c; }
+
+  .note { font-size: 9pt; color: #5b6b7d; }
+  .limits li { font-size: 9.4pt; }
+  .limits h3 { margin-top: 13px; }
+  .foot { text-align: center; font-size: 9pt; color: #7c8a99; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===================== 题头 ===================== -->
+  <header class="report-head">
+    <div class="tag">内部技术报告</div>
+    <h1>基于 NVIDIA Warp 的 Agent-native 多物理仿真平台：<br>技术路线、架构与能力边界</h1>
+    <div class="meta">
+      以 DEM 颗粒动力学为核心 ｜ 日期：<b>2026-06-12</b> ｜
+      代码快照：main 分支 HEAD（148 commits，2026-06-12 04:44 −0700）；门禁基准 commit <code>35b84e3</code>（feat/fields，该分支全量门禁 279/279）｜
+      本报告全部数字取自仓库内文档、结果文件与状态文件，引用处注明来源
+    </div>
+  </header>
+
+  <!-- ===================== 1 摘要 ===================== -->
+  <section class="card" id="sec1">
+    <h2>1　摘要</h2>
+    <p>本报告描述一个以 DEM（离散单元法）颗粒动力学为核心、基于 NVIDIA Warp 的 Agent-native 多物理仿真平台（仓库代号 demcore）。平台用声明式 Scene JSON 描述算例、用 Python 组织系统层、用 Warp 执行 CPU/GPU 同源 kernel，并经 MCP 协议暴露 6 个工具（get_scene_schema / validate_scene / run_scene / query_state / render_snapshot / run_vv_gate），使 AI agent 能够生成、校验、运行、检查并复现算例（README 定位句）。多物理经两类显式接口接入核心：FieldPlugin（场量插件：热传导等）与 Coupler（机构双向力回馈：MBD）；流体—颗粒经 coupling/ 子包的 P2G/G2P 显式算子双向耦合。全部物理 kernel 受可微性编码守则（G 守则）约束，反向自动微分（wp.Tape）是架构属性而非外挂模块。</p>
+    <div class="statgrid">
+      <div class="stat"><b>≈2.27 天</b><span>开发墙钟（跨 4 个日历日）</span></div>
+      <div class="stat"><b>148</b><span>main 分支 commits</span></div>
+      <div class="stat"><b>78</b><span>@wp.kernel（12 个模块）</span></div>
+      <div class="stat"><b>53</b><span>测试文件</span></div>
+      <div class="stat"><b>279/279</b><span>门禁绿（feat/fields @35b84e3）</span></div>
+      <div class="stat"><b>32</b><span>溯源登记条目，全部 PUBLIC</span></div>
+    </div>
+    <p class="src">来源：git log（首 commit 2026-06-09 22:08:31 −0700 → HEAD 2026-06-12 04:44:50 −0700）；git rev-list --count HEAD；demcore/ 与 tests/ 目录实测；progress/SESSION_C_status.md（feat/fields @ 35b84e3）；docs/provenance_register.md。</p>
+    <p>能力由四个端到端案例验证，各自回答一个问题：</p>
+    <table>
+      <thead><tr><th style="width:23%">案例</th><th style="width:44%">配置</th><th>验证的能力</th></tr></thead>
+      <tbody>
+        <tr><td>1　螺旋输送</td><td>300,000 颗粒，RTX 4090 单卡，Hertz-Mindlin</td><td>工程几何下的吞吐（96–101M particle-steps/s）与 GPU 双跑位级一致（max|Δx|=max|Δv|=0）</td></tr>
+        <tr><td>2　流化床</td><td>12,288 球，双向 CFD-DEM，16³ 流体网格</td><td>双向耦合全局动量闭合：压降三段曲线，床浮重平台 75.68 Pa</td></tr>
+        <tr><td>3　轮—颗粒地面</td><td>11.3k 颗粒，MBD+DEM 双向，RTX 4090D</td><td>机构—颗粒双向力回馈：四条经典 terramechanics 趋势命中（含 z∝W<sup>0.62</sup>）</td></tr>
+        <tr><td>4a　休止角反演</td><td>350 球，wp.Tape reverse-mode autodiff</td><td>求解器端到端可微：3 步梯度下降回收 μ<sub>r</sub>=0.200（abs_err=0.0）</td></tr>
+      </tbody>
+    </table>
+    <p class="src">来源：feat/vv:docs/showcase/case1_screw.md 及 result.json；out/case2_big/dp_vs_us.csv；origin/feat/mbd:docs/showcase_case3_wheel.md；docs/showcase/case4a_results.json。</p>
+  </section>
+
+  <!-- ===================== 2 技术路线 ===================== -->
+  <section class="card" id="sec2">
+    <h2>2　技术路线：三个设计选择与一种开发方式</h2>
+
+    <h3>2.1　CPU/GPU 同源 kernel（Warp）</h3>
+    <p>所有物理 kernel 以单一份 Python 标注源码编写，由 Warp JIT 编译至 CPU 与 CUDA；device 是运行参数而非代码分支。实际工作流是"CPU 子集验证 + GPU 全规模出图"（案例 1 即此流程：CPU 跑进料端子集，GPU 跑 300k 全规模）。同源性使 CPU 端的位级断言与调试结论可外推至 GPU——P2G gather 的 hash-grid query 在 GPU 上同源、位级双跑断言在 GPU 上同样成立（SESSION_C 状态文件）。吞吐锚点：1×10⁶ 颗粒稳态密集堆积 405M particle-steps/s（RTX 4090D，README 基线）；T3 螺旋输送 300,852,261 particle-steps/s（n=300,000，2.5×10⁶ 步，dt=4×10⁻⁶ s，物理时长 10 s，墙钟 2492.9 s，cuda:0）。配套护栏：跨设备 launch 在 CUDA 上会 segfault，Coupler.register 强制同设备检查（GPU 回归教训，commit 025f63f）。</p>
+    <p class="src">来源：README.md 第 3/15 行；docs/report_screw/summary.json；SESSION_C_status.md 第 39 行；demcore/core/couplers.py。</p>
+
+    <h3>2.2　atomic-free 归约 → 位级确定性</h3>
+    <p>机制差异（客观陈述）：GPU 并行 DEM 接触力累加的常见实现是 atomic-add 散射（公开文献中的通行路径），浮点加法不满足结合律，求和顺序随线程调度变化，同一算例两次运行结果可在末位 bit 上不同；本平台的接触归约采用 gather——每线程只写入自身 (i,k) 槽位，再按固定升序遍历求和——求和顺序与线程调度无关。机构耦合的上行 wrench 数据路径同样无 atomic（couplers.py 接口 docstring 原文："NO atomics anywhere in the wrench data path"）。两种机制的差异可由双跑差值直接度量：本平台实测 50 万颗粒 × 3000 步同 seed GPU 双跑 max|dx| = max|dv| = 0（docs/report_d7）；案例 1 的 300k × 3000 步双跑 bitwise_identical = true；案例 3 的 f_ext / t_ext / 刚体位姿 / 颗粒态双跑逐位一致（origin/feat/mbd:tests/test_showcase_wheel.py）。位级确定性是可复现实验记录、可调试性以及可微性（§2.3）的前提——梯度要有意义，前向必须逐位确定；该性质来自归约结构本身，属架构选择而非事后修补。当前边界：全耦合流体的 GPU 端到端位级仍未达成（见 §6.1）。</p>
+    <p class="src">来源：demcore/sim.py:17/560；demcore/core/couplers.py:30-34；README.md 第 14 行（docs/report_d7/REPORT.md）；feat/vv:result.json determinism；tests/test_couplers.py:111、tests/test_mbd_coupling.py:218。</p>
+
+    <h3>2.3　出生即可微：G 守则贯穿所有物理 kernel</h3>
+    <p>wp.Tape 记录前向 kernel 启动序列，反向传播即整段离散程序的伴随（自动化的离散伴随），不是外挂代理模型；以不可微内核实现的求解器若要获得梯度，须借助有限差分或外部代理拟合。为使"可微"在新增物理中不退化，相应编码约束被固化为新 kernel 的强制 review 项（G 守则，2026-06-11 升格）：<b>G-1</b> 主循环零 host readback；<b>G-3</b> 读旧写新（双缓冲，禁原地 RMW）；<b>G-4</b> 力对状态连续或显式标注不连续（推论：反向数值稳定 ≠ 前向 C¹——裸标量分数次幂的伴随会发散、经 wp.length() 则不会，PoC-3 实测）；<b>G-6</b> 乘法等价形式、忌除法重构（实测病理 E-12：−ft/kt 除法重构在颗粒分离瞬间给出梯度 −80，真值 +0.96）。守则同时写入接口契约：FieldPlugin docstring 规定 autodiff 合法写模式（own-index RMW 合法、禁 cross-index 写、读回写须双缓冲）。代码落点举例：sim.py 的 MD_TH3_FLOOR=1e-6（伴随有界 ≈3.3×10³，前向影响 &lt;1 ulp）。实证：PoC-3 的 tape Jacobian 与解析线性系数相对偏差 &lt;3×10⁻⁷；端到端反演见案例 4a（§4.4）。</p>
+    <p class="src">来源：COORDINATION.md 第 161-182 行（G 守则）；docs/diff_feasibility.md（feat/diff，PoC-1/2/3）；demcore/core/plugins.py docstring；demcore/sim.py:40-46。</p>
+
+    <h3>2.4　开发过程本身：六个 AI 会话并行 + 协议化协作</h3>
+    <p>平台由六个 AI 会话并行开发：A（架构、接口设计、代码 review、合并把关，不碰物理实现）、B（颗粒，feat/particle，sim.py 默认所有者）、C（热传导→CFD，feat/fields）、D（MBD→FEM-DEM，feat/mbd）、E（可微，feat/diff）、F（案例测试，case/*，只读核心）。人工角色仅承担物理验收、信息中继、冲突仲裁与不可逆决策，不写代码、不手动合并。会话间无直接通信，git 仓库文件是唯一共享介质（协调文件原文："repo 即共享大脑"）；协议要点：main 为唯一真相、合并前全量门禁须绿、一次只合一个流、合并仅由 A 执行、sim.py 写窗口登记制、status 文件与依赖/阻塞登记表。事实陈述：约 2.27 天墙钟产出 148 个 commit（带流前缀 98 个：[A]46 / [B]17 / [C]19 / [D]11 / [E]4 / [F]1，另 50 个无前缀——早期 bootstrap 与中后期合并 merge commit）、53 个测试文件；合并日志中门禁通过数随各流合入增长：187 → 211 → 229 → 232 → 288 → 310。</p>
+    <p class="src">来源：COORDINATION.md 第 1-100 行及「合并待办提醒」；docs/SESSIONS.md；git log 前缀统计。</p>
+  </section>
+
+  <!-- ===================== 3 平台架构 ===================== -->
+  <section class="card" id="sec3">
+    <h2>3　平台架构</h2>
+    <p>仓库为单包结构：<code>demcore/</code> 含 4 个子包与 11 个顶层模块，共 23 个 Python 模块（不含 __init__.py），其中 12 个模块定义 78 个 @wp.kernel（分布：poisson_gmg 21、two_phase 16、sim.py 10、mac3d 7、mbd/kernels 6、mac2d 5、particle_mbd 4、porous_drag 3、fluid_dem 2、fields_thermal 2、particle_fluid 1、couplers 1）。三条架构判断（ARCHITECTURE.md）：物理域 = 子包；<b>域间不互 import</b>，跨域数据流仅经 coupling/ 显式算子；网格边界是 DEM 与一切固体物理的统一耦合接口，流体是唯一的异构耦合（P2G/G2P）。</p>
+    <p>两个扩展点把多物理挡在颗粒核之外：<b>FieldPlugin</b>（demcore/core/plugins.py）提供 register_fields 与 post_force / post_integrate 钩子，注入位置在步循环中固定为 compute_forces → bond_forces → <i>POST_FORCE</i> → integrate → <i>POST_INTEGRATE</i> → mesh_advance，首个消费者为热传导；<b>Coupler</b>（demcore/core/couplers.py）提供 register（含同设备护栏与 owned_meshes 驱动权声明）与 update（每步一次），上行力路径为 mw_force / mw_point 按 (i,k) 槽位 staging → 升序定序 gather → f_ext / t_ext → mbd.step（Lagrange 乘子），下行为 mesh 位姿驱动颗粒接触。</p>
+
+    <figure>
+      <svg viewBox="0 0 760 404" xmlns="http://www.w3.org/2000/svg" style="font-family:'Microsoft YaHei','PingFang SC',sans-serif; width:92%; height:auto;">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="#1d4f7c"/>
+          </marker>
+          <marker id="arRev" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M10,0 L0,5 L10,10 z" fill="#1d4f7c"/>
+          </marker>
+        </defs>
+
+        <!-- Agent 接口层 -->
+        <rect x="14" y="10" width="732" height="44" rx="8" fill="#f0f6fc" stroke="#9fbcd8" stroke-width="1"/>
+        <text x="380" y="28" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#16324f">Agent 接口层：声明式 Scene JSON（JSON Schema 校验）＋ MCP 6 工具</text>
+        <text x="380" y="44" text-anchor="middle" font-size="8" fill="#5b6b7d">get_scene_schema · validate_scene · run_scene · query_state · render_snapshot · run_vv_gate</text>
+        <line x1="389" y1="54" x2="389" y2="74" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="398" y="68" font-size="7.5" fill="#5b6b7d">Scene → 构建 / 运行 / 查询</text>
+
+        <!-- 流体子包 -->
+        <rect x="14" y="78" width="136" height="92" rx="6" fill="#e8f1fb" stroke="#1d4f7c" stroke-width="1"/>
+        <text x="82" y="95" text-anchor="middle" font-size="10" font-weight="bold" fill="#16324f">fluid/ 流体子包</text>
+        <text x="82" y="111" text-anchor="middle" font-size="8" fill="#2a3440">MAC 2D/3D 投影法</text>
+        <text x="82" y="125" text-anchor="middle" font-size="8" fill="#2a3440">变系数 GMG Poisson</text>
+        <text x="82" y="139" text-anchor="middle" font-size="8" fill="#2a3440">两相局部平均 N-S</text>
+        <text x="82" y="156" text-anchor="middle" font-size="7.5" fill="#7c8a99">子包含 49 个 @wp.kernel</text>
+
+        <!-- 热传导 -->
+        <rect x="14" y="192" width="136" height="70" rx="6" fill="#e8f1fb" stroke="#1d4f7c" stroke-width="1"/>
+        <text x="82" y="209" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#16324f">fields_thermal 热传导</text>
+        <text x="82" y="225" text-anchor="middle" font-size="8" fill="#2a3440">粒间导热（2 kernels）</text>
+        <text x="82" y="241" text-anchor="middle" font-size="7.5" fill="#7c8a99">FieldPlugin 首个消费者</text>
+
+        <!-- FieldPlugin 接口竖条 -->
+        <rect x="270" y="78" width="34" height="184" rx="6" fill="#d2e4f6" stroke="#1d4f7c" stroke-width="1"/>
+        <text transform="rotate(-90 282 170)" x="282" y="170" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#16324f">FieldPlugin 接口</text>
+        <text transform="rotate(-90 296 170)" x="296" y="170" text-anchor="middle" font-size="7.5" fill="#3d566a">post_force / post_integrate 钩子</text>
+
+        <!-- DEM 颗粒核 -->
+        <rect x="304" y="78" width="170" height="184" rx="8" fill="#1d4f7c" stroke="#16324f" stroke-width="1.5"/>
+        <text x="389" y="98" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">DEM 颗粒核</text>
+        <text x="389" y="113" text-anchor="middle" font-size="8.5" fill="#cfe3f7">DemSim（sim.py）</text>
+        <text x="389" y="132" text-anchor="middle" font-size="8.5" fill="#e6eff9">hash-grid 邻居搜索</text>
+        <text x="389" y="146" text-anchor="middle" font-size="8" fill="#e6eff9">Hertz-Mindlin · EPSD 滚阻 · bond</text>
+        <text x="389" y="160" text-anchor="middle" font-size="8.5" fill="#e6eff9">显式积分 · PSD 采样</text>
+        <text x="389" y="182" text-anchor="middle" font-size="8.5" fill="#ffe9b8">接触归约：线程独立槽位</text>
+        <text x="389" y="196" text-anchor="middle" font-size="8.5" fill="#ffe9b8">＋固定升序求和（无 atomic）</text>
+        <text x="389" y="216" text-anchor="middle" font-size="8" fill="#cfe3f7">双跑位级一致 · checkpoint 续算</text>
+        <text x="389" y="230" text-anchor="middle" font-size="8" fill="#cfe3f7">fp32 主路径 · CPU/GPU 同源</text>
+        <text x="389" y="249" text-anchor="middle" font-size="7.5" fill="#9fc3e4">sim.py 含 10 个 @wp.kernel</text>
+
+        <!-- Coupler 接口竖条 -->
+        <rect x="474" y="78" width="34" height="184" rx="6" fill="#d2e4f6" stroke="#1d4f7c" stroke-width="1"/>
+        <text transform="rotate(-90 486 170)" x="486" y="170" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#16324f">Coupler 接口</text>
+        <text transform="rotate(-90 500 170)" x="500" y="170" text-anchor="middle" font-size="7.5" fill="#3d566a">register（同设备护栏）/ update</text>
+
+        <!-- MBD 子包 -->
+        <rect x="612" y="78" width="134" height="106" rx="6" fill="#e8f1fb" stroke="#1d4f7c" stroke-width="1"/>
+        <text x="679" y="95" text-anchor="middle" font-size="10" font-weight="bold" fill="#16324f">mbd/ 多体子包</text>
+        <text x="679" y="111" text-anchor="middle" font-size="8" fill="#2a3440">刚体链 · 关节约束</text>
+        <text x="679" y="125" text-anchor="middle" font-size="8" fill="#2a3440">角度 driver · Lagrange 乘子</text>
+        <text x="679" y="139" text-anchor="middle" font-size="8" fill="#2a3440">kernels.py ＋ system.py</text>
+        <text x="679" y="156" text-anchor="middle" font-size="7.5" fill="#7c8a99">6 个 @wp.kernel</text>
+
+        <!-- coupling 子包 -->
+        <rect x="612" y="206" width="134" height="56" rx="6" fill="#e8f1fb" stroke="#1d4f7c" stroke-width="1" stroke-dasharray="none"/>
+        <text x="679" y="221" text-anchor="middle" font-size="9" font-weight="bold" fill="#16324f">coupling/ 显式算子</text>
+        <text x="679" y="235" text-anchor="middle" font-size="7.5" fill="#2a3440">fluid_dem · particle_fluid</text>
+        <text x="679" y="247" text-anchor="middle" font-size="7.5" fill="#2a3440">particle_mbd · porous_drag</text>
+        <text x="679" y="258" text-anchor="middle" font-size="7" fill="#7c8a99">域间不互 import 的唯一通路</text>
+
+        <!-- 流体双向箭头 -->
+        <line x1="268" y1="112" x2="154" y2="112" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="210" y="104" text-anchor="middle" font-size="7.5" fill="#16324f">P2G：孔隙率 ε · 粒上速度场</text>
+        <line x1="152" y1="140" x2="266" y2="140" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="210" y="133" text-anchor="middle" font-size="7.5" fill="#16324f">G2P：曳力 − V_p∇p（含浮力）</text>
+        <text x="210" y="155" text-anchor="middle" font-size="7" fill="#7c8a99">fluid_dem · CIC gather 无 atomic</text>
+        <text x="210" y="166" text-anchor="middle" font-size="7" fill="#7c8a99">子循环 dt_CFD＝n_sub·dt_DEM</text>
+
+        <!-- 热传导双向箭头 -->
+        <line x1="154" y1="227" x2="266" y2="227" stroke="#1d4f7c" stroke-width="1.5" marker-start="url(#arRev)" marker-end="url(#ar)"/>
+        <text x="210" y="219" text-anchor="middle" font-size="7.5" fill="#16324f">温度场（post 钩子）</text>
+        <text x="210" y="242" text-anchor="middle" font-size="7" fill="#7c8a99">own-index RMW 写模式</text>
+
+        <!-- MBD 双向箭头 -->
+        <line x1="510" y1="112" x2="608" y2="112" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="559" y="104" text-anchor="middle" font-size="7.5" fill="#16324f">上行 wrench：合力 / 合扭矩</text>
+        <text x="559" y="127" text-anchor="middle" font-size="7" fill="#7c8a99">槽位 staging＋定序 gather</text>
+        <line x1="608" y1="148" x2="512" y2="148" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="559" y="163" text-anchor="middle" font-size="7.5" fill="#16324f">下行：mesh 位姿驱动接触</text>
+        <text x="559" y="177" text-anchor="middle" font-size="7" fill="#7c8a99">全链无 atomic（T0-16）</text>
+
+        <!-- 连到 autodiff 带 -->
+        <line x1="82" y1="262" x2="82" y2="286" stroke="#d9a441" stroke-width="1.2" stroke-dasharray="4 3"/>
+        <line x1="389" y1="262" x2="389" y2="286" stroke="#d9a441" stroke-width="1.2" stroke-dasharray="4 3"/>
+        <line x1="679" y1="262" x2="679" y2="286" stroke="#d9a441" stroke-width="1.2" stroke-dasharray="4 3"/>
+
+        <!-- autodiff 带 -->
+        <rect x="14" y="286" width="732" height="44" rx="8" fill="#fbf2dc" stroke="#d9a441" stroke-width="1.2" stroke-dasharray="5 3"/>
+        <text x="380" y="304" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#8a6420">autodiff：wp.Tape 反向自动微分（离散伴随）纵贯全部物理 kernel</text>
+        <text x="380" y="321" text-anchor="middle" font-size="8" fill="#a07b2e">G 守则（G-1 / G-3 / G-4 / G-6）为新 kernel 强制 review 项 · 全仓 78 个 @wp.kernel · 输出 d(观测量)/d(参数)</text>
+
+        <line x1="389" y1="330" x2="389" y2="344" stroke="#16324f" stroke-width="1.5" marker-end="url(#ar)"/>
+
+        <!-- Warp 运行时 -->
+        <rect x="14" y="348" width="732" height="44" rx="8" fill="#16324f" stroke="#16324f"/>
+        <text x="380" y="366" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">NVIDIA Warp 运行时：CPU / GPU 同源 kernel</text>
+        <text x="380" y="383" text-anchor="middle" font-size="8" fill="#c9d9ea">同一份 kernel 源码 JIT 编译至 CPU 与 CUDA · device 仅为运行参数 · 跨设备启动由 Coupler.register 护栏拦截</text>
+      </svg>
+      <figcaption>图 1　平台架构关系。中心 DEM 颗粒核经 FieldPlugin（场量插件）与 Coupler（机构耦合）两类接口外接流体、热与多体；域间不互 import，跨域数据流仅经 coupling/ 显式算子与 core/ 接口；autodiff tape 与 G 守则覆盖全部物理 kernel（流体迭代解的伴随策略为 adjoint-at-convergence，已声明、尚未实现，见 §6.2）；底层为 Warp CPU/GPU 同源运行时。</figcaption>
+    </figure>
+    <p class="src">来源：docs/ARCHITECTURE.md；demcore/core/plugins.py、couplers.py docstring；grep -rc "@wp.kernel" demcore 实测。注：ARCHITECTURE.md 自述目标包结构尚未迁移，现状为顶层扁平模块＋4 子包（见 §6.6）。</p>
+  </section>
+
+  <!-- ===================== 4 能力验证 ===================== -->
+  <section class="card" id="sec4-1">
+    <h2>4　能力验证：四个端到端案例</h2>
+    <h3>4.1　案例 1：螺旋输送——规模与位级确定性</h3>
+    <p><b>设置。</b>倾斜螺旋输送（EDEM benchmark 几何，螺旋 mesh 旋转驱动），300,000 个多分散球，lognormal 质量基 PSD（median 2.0 mm，σ<sub>g</sub>=1.25，r∈[1.4, 2.25] mm，上限取 2.25 mm 以避免换径引入新 overlap），Hertz-Mindlin 接触（无滑移切向＋标准滚阻），dt=4×10⁻⁶ s，RTX 4090 单卡；转速扫掠 25/50/75/100 rpm（result.json 原值如 25.000058 rpm，表中取整）。</p>
+    <table>
+      <thead><tr><th style="width:30%">指标</th><th>数值</th></tr></thead>
+      <tbody>
+        <tr><td>吞吐（GPU 全规模）</td><td>96–101M particle-steps/s（四工况逐点 100,725,363 / 97,343,673 / 96,985,456 / 96,017,571）</td></tr>
+        <tr><td>双跑位级确定性</td><td>n=300,000、3,000 步、同 seed GPU（CUDA）双跑：max|Δx| = 0.0 m，max|Δv| = 0.0 m/s，bitwise_identical = true</td></tr>
+        <tr><td>出口质量通量</td><td>460 / 1318 / 2477 / 3138 g/s（25→100 rpm 单调上升；原始值 0.4604…/1.3175…/2.4770…/3.13799… kg/s）</td></tr>
+        <tr><td>轴向平均速度</td><td>0.0109 / 0.0231 / 0.0393 / 0.0588 m/s</td></tr>
+        <tr><td>各扫掠点墙钟</td><td>297.8 – 312.4 s</td></tr>
+      </tbody>
+    </table>
+    <p class="src">数据：feat/vv 分支 docs/showcase/case1_screw.md 与 docs/showcase/case1_screw/result.json（determinism / sweep / psd 字段）。口径注记：螺旋 BVH refit 每 5 步一次，为性能口径组成部分；PSD 换径后带阻尼 settle 3,000 步再开始测量；快速 sweep 的物理时长与吞吐口径限制见 §6.5。</p>
+    <div class="figrow">
+      <figure>
+        <img src="assets/case1_snapshot.png" alt="case1 snapshot">
+        <figcaption>图 2　螺旋输送机 DEM 快照：粒子沿螺旋上升的侧视散点图，颜色表示粒子速度（0–0.2 m/s）。</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/case1_determinism.png" alt="case1 determinism">
+        <figcaption>图 3　位级确定性验证：两次相同的 300,000 粒子 CUDA 运行各 3000 步，max|dx|=0、max|dv|=0，结果逐位一致。</figcaption>
+      </figure>
+    </div>
+    <div class="cap"><b>该案例验证：</b>工程几何与真实级配（PSD 采样经验 CDF 与解析 CDF 吻合，且同 seed 采样逐位相同）下，单卡 10⁵ 量级颗粒的吞吐与输送率—转速单调响应；以及 GPU 上的双跑位级一致——后者由 atomic-free 归约结构给出，是案例 4a 可微性的前提。</div>
+  </section>
+
+  <section class="card" id="sec4-2">
+    <h3>4.2　案例 2：流化床——双向 CFD-DEM 的动量闭合</h3>
+    <p><b>设置。</b>双向耦合流化床：12,288 球（12 层×32×32；文档表述 ~12k），d=1 mm，水/玻璃珠物性（ρ<sub>p</sub>=2500、ρ<sub>f</sub>=1000 kg/m³，μ=1.0×10⁻³ Pa·s，g=9.81）；流体网格 16³=4096 cells，dt<sub>DEM</sub>=4×10⁻⁶ s，子循环 n_sub=50；暖启动扫描：仅首工况付满 120,000 步瞬态，其余 5 点续算 40,000 步再平衡，各点末取 30,000 步时均。耦合链：P2G 以 CIC/trilinear 体积分配出 cell 孔隙率 ε 与粒上速度场（atomic-free gather）→ 局部平均两相不可压 N-S，Patankar 点隐式 drag，变系数 ∇·(ε∇p) GMG 投影 → G2P 按 F = β<sub>F</sub>·V<sub>p</sub>·(u<sub>f</sub>−v<sub>i</sub>) − V<sub>p</sub>∇p 取力（Gidaspow 曳力；∇p 项承载浮力，Anderson–Jackson set-II；trilinear 采样）。颗粒无摩擦（μ=0）为有意设计：约 16d 宽的窄柱中，μ=0.3 时实测约 35% 床重经 Janssen 效应导入侧壁，会污染全局动量审计。</p>
+    <table>
+      <thead><tr><th>u<sub>s</sub>/U<sub>mf</sub></th><th class="num">0.3</th><th class="num">0.6</th><th class="num">0.9</th><th class="num">1.2</th><th class="num">1.6</th><th class="num">2.2</th></tr></thead>
+      <tbody>
+        <tr><td>实测超额压降 Δp (Pa)</td><td class="num">25.13</td><td class="num">52.43</td><td class="num">73.60</td><td class="num">72.23</td><td class="num">80.99</td><td class="num">73.89</td></tr>
+        <tr><td>Ergun 参考线 (Pa)</td><td class="num">18.68</td><td class="num">42.92</td><td class="num">72.70</td><td class="num">108.03</td><td class="num">163.77</td><td class="num">265.88</td></tr>
+        <tr><td>床顶高度 (mm)</td><td class="num">7.34</td><td class="num">7.34</td><td class="num">7.74</td><td class="num">8.07</td><td class="num">10.29</td><td class="num">12.43</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>床浮重平台 W/A = 75.68 Pa（CSV 原值 75.68481387312535）；超 U<sub>mf</sub> 三点对平台偏差 −4.57% / +7.01% / −2.38%，三点均值 75.70 Pa（+0.022%；由 CSV 计算）。</li>
+      <li>U<sub>mf</sub>(Ergun) = 22.535 mm/s（由 CSV u<sub>s</sub>÷ratio 还原）；实测曲线拐点 ≈20.946 mm/s（按脚本 detect_umf 插值规则对 CSV 六点复算，CSV 无此列）。</li>
+      <li>床顶高度给出独立证据链：亚 U<sub>mf</sub> 三点几乎不动，超 U<sub>mf</sub> 单调膨胀（2.2 U<sub>mf</sub> 较 0.3 U<sub>mf</sub> 升约 69%，计算值）。</li>
+      <li>精度锚 T0-17（gated V&amp;V）：2048 球、4-cell 深床，压降−床浮重闭合 0.8%（gate 断言容差 10%）；规模阶梯 tiny 256 → small 1024 → medium 2048（=T0-17 规模）→ big 12,288。</li>
+    </ul>
+    <p class="src">数据：out/case2_big/dp_vs_us.csv（表中数值为 CSV 原值四舍五入至两位小数）；origin/feat/fields 分支 docs/showcase/case2_fluidbed.md、scripts/showcase/case2_fluidbed.py、tests/test_coupling_fluid_dem.py。闭合关系文献：Ergun 1952；Wen &amp; Yu 1966；Gidaspow 1994；Anderson &amp; Jackson 1967；CIC 按 Zhu et al. 2007；子循环按 Tsuji et al. 1993（provenance #28、#31–#32）。</p>
+    <div class="figrow">
+      <figure>
+        <img src="assets/case2_dp_vs_us.png" alt="case2 dp vs us">
+        <figcaption>图 4　流化床压降-表观风速曲线（双向 CFD-DEM）：低速段沿 Ergun 固定床线上升，超过 Umf=22.53 mm/s 后压降到达床重/面积平台（约 75 Pa）。</figcaption>
+      </figure>
+      <figure class="w13">
+        <img src="assets/case2_states.png" alt="case2 states">
+        <figcaption>图 5　流化床两态侧视对比（x-y 投影，12288 粒子，按速度幅值 viridis 着色，等比例）：左为 u_s=0.4 Umf 固定床（床面平整、近乎静止），右为 u_s=2.0 Umf 流化态（床层膨胀、粒子运动显著）。</figcaption>
+      </figure>
+    </div>
+    <div class="cap"><b>该案例验证：</b>P2G/G2P 双向耦合的全局动量闭合——压降平台钉在床浮重（超 U<sub>mf</sub> 三点均值偏差 +0.022%），固定床→流化转变由压降与床膨胀两条证据链同时捕捉；确定性口径分层（CPU 全耦合双跑位级被门禁断言；GPU 端 P2G 自身 atomic-free 位级可复现；GPU 端到端位级见 §6.1）。</div>
+  </section>
+
+  <section class="card" id="sec4-3">
+    <h3>4.3　案例 3：轮—颗粒地面交互——MBD+DEM 双向力回馈</h3>
+    <p><b>设置。</b>单 grouser 轮压 RCP 密实沙床的 terramechanics 台架：轮半径 50 mm、宽 50 mm、12 齿、齿高 8 mm；颗粒 r=3 mm、约 11.3k 个（R/r≈17）；箱体 0.46×0.18×0.08 m，dt=1.0×10⁻⁵ s；RTX 4090D，全 campaign 实测墙钟约 36 min（commit 口径；文档预算口径约 40 min）。MBD 链 GROUND –prismatic(x)– carriage –prismatic(y)– slider –revolute(z)+角度 driver– wheel，纯装配、零求解器改动；定滑转协议复刻土槽：carriage 取 10⁶ kg 作速度源（≈10 N 土反力整跑只扰动 ≈10⁻⁶ m/s），滑转率 i=1−v<sub>x</sub>/(ωR) 锁定指令值，牵引力是测出来的而非施加的。全部观测量流经同一条上行耦合链（DP、垂直闭合、驱动扭矩=driver Lagrange 乘子、沉陷），曲线本身即耦合链的 V&amp;V。</p>
+    <table>
+      <thead><tr><th>滑转率 i</th><th class="num">0.10</th><th class="num">0.20</th><th class="num">0.35</th><th class="num">0.50</th><th class="num">0.65</th><th class="num">0.75</th></tr></thead>
+      <tbody>
+        <tr><td>牵引比 DP/W</td><td class="num">−0.071</td><td class="num">+0.024</td><td class="num">+0.049</td><td class="num">+0.094</td><td class="num">+0.115</td><td class="num">+0.206</td></tr>
+        <tr><td>动态沉陷 z (mm)</td><td class="num">9.0</td><td class="num">9.8</td><td class="num">12.6</td><td class="num">15.9</td><td class="num">22.4</td><td class="num">30.0</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>DP=0 自推进点 ≈ i=0.18（towed→driving 过渡，曲线形态符合 Wong 教科书曲线）；低滑转 DP 为负，对应推土＋压实阻力大于剪切推力。</li>
+      <li>静态承压—沉陷幂律 z ∝ W<sup>0.62</sup>（W=9.8→93 N，z=6.6→25.9 mm），指数落在 Bekker 砂土经验带 n≈0.6–1.1。</li>
+      <li>静载垂直载荷闭合 99.1–100.2%（GPU campaign 实测；测试 gate 阈值为宽松的 &lt;12%，两口径不可混写）。</li>
+      <li>扭矩—推力一致性：T/R = 4.3→11.2 N，全程 ≥ DP，差值即运动阻力。</li>
+      <li>自由前进交叉验证：轻 carriage 静止起步，约 1.6 s 行进 0.287 m，稳态 0.190 m/s（ωR=0.232 → 自由滑转 ≈0.18），与定滑转扫掠的 DP=0 点自洽。</li>
+      <li>合并前 GPU gate：test_mbd_coupling 4/4 ＋ test_showcase_wheel 3/3 真 CUDA 零 segfault；step 1 全量门禁 313 passed / 1 skipped。</li>
+    </ul>
+    <p class="src">数据：origin/feat/mbd 分支 docs/showcase_case3_wheel.md（对标锚与数据表）、scripts/showcase/case3_wheel.py（FULL_GPU 配置：slips=0.10/0.20/0.35/0.50/0.65/0.75，t_run=1.2 s / t_skip=0.5 s，v_x=0.10 m/s，static_sliders=0.5/1.5/4.0/9.0 kg）；commit 7d6371e（11.3k grains，~36 min）、56484dc。</p>
+    <div class="figrow">
+      <figure>
+        <img src="assets/case3_curves.png" alt="case3 curves">
+        <figcaption>图 6　轮-颗粒地面交互四联图：牵引比 DP/W-滑转率、驱动扭矩-滑转率、动态沉陷-滑转率，以及静态承压-沉陷的 Bekker 幂律拟合（z∝W^0.62）。</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/case3_panels.png" alt="case3 panels">
+        <figcaption>图 7　自由滚动带齿轮在颗粒床面行进的四个时刻侧视图（t=0.04–1.57 s，x=0.110–0.392 m），接触粒子按接触力大小着色。</figcaption>
+      </figure>
+    </div>
+    <div class="cap"><b>该案例验证：</b>MBD 机构与 DEM 颗粒在同一时间步内的双向闭环（转速由 driver 给定、行进速度由颗粒反力决定），四条经典 terramechanics 趋势命中；上行 wrench 链全程无 atomic，f_ext / t_ext / 刚体位姿 / 颗粒态双跑逐位一致（origin/feat/mbd:tests/test_showcase_wheel.py；main 等价断言见 tests/test_mbd_coupling.py:218）。</div>
+  </section>
+
+  <section class="card" id="sec4-4">
+    <h3>4.4　案例 4a：休止角反演——端到端可微标定</h3>
+    <p><b>设置。</b>350 球锥体弛豫（Hertz＋EPSD，μ<sub>s</sub>=0.5 已知），4,000 步；目标休止角 24.2°（JSON 原值 24.187631087002973°，由真值 μ<sub>r</sub>*=0.20 用同一求解器自洽生成），容差 ±0.3°；初值取错误的 μ<sub>r</sub>=0.32（偏离 1.6 倍）。梯度链路：wp.Tape reverse-mode（自动化的离散伴随）对整段离散求解器求导；tape 窗取后 60% 耗散相（2,400/4,000 步）＋ soft Coulomb/EPSD clamp（q=8），以规避混沌相伴随发散（finding E-14，基于已验绿的 PoC-2）。全脚本 CPU 约 3 分钟。</p>
+    <table>
+      <thead><tr><th style="width:26%">方法</th><th style="width:18%">仿真次数</th><th>结果</th></tr></thead>
+      <tbody>
+        <tr><td>autodiff 梯度下降</td><td>5（3 步迭代）</td><td>μ<sub>r</sub>=0.200，abs_err=0.0；路径 0.32 → 0.26 → 0.20</td></tr>
+        <tr><td>bisection</td><td>5</td><td>μ<sub>r</sub>=0.18125；单参数下与梯度法步数持平（文档自述）</td></tr>
+        <tr><td>16 点网格扫描</td><td>16</td><td>首次落入 ±0.3° 容差在第 7 次（μ<sub>r</sub>=0.19，误差 0.223°）</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>敏感性谱为同一次反向传播的副产品（3 seed 系综 42/7/123）：∂α/∂μ<sub>r</sub> = 26.63 ± 10.90 deg，∂α/∂μ<sub>s</sub> = 7.56 ± 2.34 deg；文档据此表述"滚动摩擦对休止角的影响约为滑动摩擦的 4 倍"（表述口径差异见 §6.2）。</li>
+      <li>多参数扩展实证（引 PoC-3 gate C）：Ergun 双系数 (150, 1.75) 经 Gauss-Newton 一步收敛，tape Jacobian 与解析线性系数相对偏差 &lt;3×10⁻⁷。成本标度：autodiff O(K) 次反向、与参数数 P 无关；有限差分 O(K·P)；网格扫描 O(分辨率<sup>P</sup>)。</li>
+    </ul>
+    <p class="src">数据：docs/showcase/case4a_calibration.md、docs/showcase/case4a_results.json（target / calibration / sensitivity_spectrum / scene / scaling_note 字段）、scripts/showcase/case4a_calibrate.py docstring。</p>
+    <div class="figrow">
+      <figure>
+        <img src="assets/case4a_calibration.png" alt="case4a calibration">
+        <figcaption>图 8　休止角逆向标定：给定目标休止角 24.2°，autodiff 梯度下降沿 α(μr) 响应曲线收敛，恢复滚动摩擦 μr=0.200（与真值重合）。</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/case4a_sensitivity.png" alt="case4a sensitivity">
+        <figcaption>图 9　单次反向传播得到的参数敏感度（3 堆平均）：|∂α/∂μr|≈27 deg、|∂α/∂μs|≈8 deg，滚动摩擦对休止角的影响约为滑动摩擦的 4 倍。</figcaption>
+      </figure>
+    </div>
+    <div class="cap"><b>该案例验证：</b>DEM 求解器整段离散程序的端到端可微（wp.Tape 离散伴随，非外挂代理模型）：标定从盲采样变为定向梯度下降，且单次反向附带参数可辨识性谱；多参数情形的成本标度差异有 PoC-3 实证。自洽性边界与口径限制见 §6.2。</div>
+  </section>
+
+  <!-- ===================== 5 V&V 与工程化纪律 ===================== -->
+  <section class="card" id="sec5">
+    <h2>5　V&amp;V 与工程化纪律</h2>
+    <p><b>分级门禁。</b>main 为唯一真相；合并前全量门禁须绿、一次只合一个流、合并仅由架构会话执行。门禁通过数随合并推进增长（187 → 211 → 229 → 232 → 288 → 310，COORDINATION 合并日志各次快照）；门禁数字为时点快照，引用须带 commit（如 279/279 @ 35b84e3）。GPU 专项 gate 示例：案例 3 合并前耦合/台架测试 4/4＋3/3 在真 CUDA 上零 segfault。</p>
+    <p><b>T0 基准体系。</b>编号基准定义于 docs/vv_benchmark_cases.md：T0-16 位级确定性（双跑断言＋checkpoint restart 位级续算，tests/test_couplers.py、test_checkpoint.py 等）；T0-17 流化床动量闭合（2048 球，实测闭合 0.8%，gate 容差 10%）。案例层另设行为级断言，如案例 2 的封闭床颗粒数守恒测试（开放 outflow 面会静默移除颗粒，showcase 配置显式 open_faces=WALLS_ALL 并被测试锁定）。</p>
+    <p><b>解析与文献锚。</b>每项能力挂解析解或经典文献：休止角 6 工况 17.28–32.74°（R²≥0.986）；RCP 堆积率 φ=0.6425（文献带 0.63–0.65）；Beverloo 流量系数 C=0.591–0.631；腔流对标 Ghia 1982；液桥力 Willett 2000；斜碰恢复系数对标 Kharaz 实验数据（经 Chung &amp; Ooi 2011 数字化，DIGITIZED 级）；流化闭合 Ergun 1952 / Wen &amp; Yu 1966 / Gidaspow 1994；轮土对标 Bekker 压沉带与 Wong 曲线形态（§4.3）。</p>
+    <p><b>溯源 clean-room 登记。</b>docs/provenance_register.md 共 32 条，全部 PUBLIC、0 条 LEGACY-NO-PUBLIC-REF。分级制：L1 知识级（默认）——既往工程经验只以特性清单/参数语义入规格文档、不入代码；L2 算法级——详读→消化→独立重写＋登记＋代码注释标注；红线禁止代码文本级翻译、禁照搬标识符与文件格式布局。全表仅 #24（热传导）走 L2（Warp 实现独立重写，归约结构与参考实现不同）；#25（GMG）注明纯公开多重网格理论的 clean-room 实现。</p>
+    <p class="src">来源：COORDINATION.md；docs/vv_benchmark_cases.md 第 46 行（T0-16）；tests/test_coupling_fluid_dem.py；README.md 能力表；docs/provenance_register.md。</p>
+  </section>
+
+  <!-- ===================== 6 能力边界与当前限制 ===================== -->
+  <section class="card limits" id="sec6">
+    <h2>6　能力边界与当前限制</h2>
+    <p>以下各条来自案例文档 caveats 与架构状态文件的自报内容，按主题归并；这一节与第 4 节同等重要。</p>
+
+    <h3>6.1　确定性边界</h3>
+    <ul>
+      <li><b>全耦合流体的 GPU 端到端位级未达成：</b>变系数 GMG 的残差归约使用 float atomic（非定序），全耦合 GPU 双跑可能末位不一致。现状分层：CPU 全耦合双跑位级已被门禁断言（tiny 规模、2,500 步）；GPU 上 P2G 耦合自身 atomic-free、位级可复现（T0-17 已在 GPU 验证）；GMG 树形归约为已登记 follow-up（case2 文档原话："A deterministic (tree) GMG reduction is the follow-up if GPU bit-determinism is needed end-to-end"）。</li>
+      <li><b>测试覆盖盲点（状态文件自报）：</b>纯流体测试（poisson3d / cavity3d / poisson_var3d / twophase_bed）hardcode device="cpu"，standalone GMG3D/MAC2D/MAC3D 的 GPU 路径未被门禁直接覆盖。DEM 主路径的 GPU 位级确定性（50 万颗粒×3000 步双跑 max=0）不受此影响。</li>
+    </ul>
+
+    <h3>6.2　可微性边界</h3>
+    <ul>
+      <li><b>接触参数是可微的难端：</b>力律非光滑（摩擦锥、接触集变化）叠加颗粒混沌，全程 tape 梯度不可用；可用配方为耗散相窗口（60%）＋软化 clamp＋大步长有限差分抽查（PoC-1/2 量化）。光滑闭合参数（如曳力系数）是易端：PoC-3 的 tape 与 FD 相对偏差 1e-5、无需窗口。</li>
+      <li><b>流体迭代解的伴随尚未实现：</b>poisson_gmg.py / mac2d.py docstring 明文声明迭代 V-cycle 不应被 tape 展开，正确做法是收敛点伴随（adjoint-at-convergence，隐函数定理）——这是已声明的设计意图，未实现；穿两相求解器本体的反演（案例 4b）未启动。</li>
+      <li><b>案例 4a 是自洽验证：</b>目标由同一求解器生成再反解（abs_err=0.0 属 self-consistent 口径），未对接真实实验数据；绝对休止角依赖观测量定义（矩锥估计器在小规模锥上偏低），对接实验时观测量口径对齐将是主误差源。</li>
+      <li><b>敏感度谱噪声与表述口径：</b>μ<sub>r</sub> 梯度 std=10.90 对 mean=26.63，误差棒大（文档自述其"诚实反映窗口化接触梯度的噪声"）；比值在两处文档表述不一致——md 写"约 4 倍"、脚本 docstring 写 ~5x，原始均值之比 ≈3.5。</li>
+      <li><b>单参数无步数优势：</b>autodiff 与 bisection 同为 5 次仿真（文档主动声明）；差距体现在对 16 次盲扫描、敏感度副产品与多参数标度。</li>
+    </ul>
+
+    <h3>6.3　验证锚边界</h3>
+    <ul>
+      <li>验证锚以解析解、经典文献与 code-to-code 为主，<b>尚无工业实验数据集的定量对标</b>；"真实实验数据接入"在可微会话状态文件中列为待触发项。T3 螺旋输送是 EDEM deck 导入＋吞吐基线，不是与工业实测数据的定量对标。</li>
+      <li>showcase 案例层（案例 2）的断言只查 logic-level 容差，精度由 T0-17 在 medium 规模钉住（文档自述分工）。</li>
+      <li>案例 2 亚 U<sub>mf</sub> 两点实测高于其 Ergun 参考列（+34.5% / +22.2%，计算值）：参考线由初始点阵 as-built 孔隙率（≈0.548）计算，而床在测量前已沉降压实（床顶 ≈7.34 mm，远低于 as-built 12.6 mm）——参考线口径与实际床孔隙率不一致是文件可证事实，偏差归因属解释、文档未明示。</li>
+      <li>案例 2 文档标题"Gas–Solid"与脚本物性不符（水/玻璃珠：ρ<sub>f</sub>=1000、μ=1e-3、ρ<sub>p</sub>=2500），实际为液固流化；对外表述应据实写液固或通用流化床。</li>
+      <li>案例 3 静载闭合的 gate 阈值宽松（&lt;12%）；99.1–100.2% 为 GPU campaign 实测值，两口径不可混写。</li>
+    </ul>
+
+    <h3>6.4　物理与数值近似（自报）</h3>
+    <ul>
+      <li>PBC v1 仅位置回卷，跨周期面的接触对不生效（ghost 机制在 BACKLOG）。</li>
+      <li>主计算路径 fp32；GMG 为 fp64 verification-grade，fp32 production 变体属后续优化。</li>
+      <li>hertz_md v1 为集总单 θ 近似：小角度斜碰（2–4°）仍高估切向恢复系数 e<sub>t</sub> 约 +0.08。</li>
+      <li>MeshReactionProbe 串行 gather 标注仅适用 ≤~10k 颗粒；production 规模需两段式 staging＋reduce（设计文档 §3 已给出方案）。</li>
+      <li>案例 2 颗粒无摩擦（μ=0）是为全局动量审计而设；含摩擦窄床的壁面分担（μ=0.3 实测 ~35%）是真实物理，但本锚不覆盖。</li>
+      <li>案例 1 的 CPU 运行为进料端子集，GPU 才是全规模 300k；PSD 换径后需带阻尼 settle 3,000 步吸收 overlap。</li>
+    </ul>
+
+    <h3>6.5　数字口径须知</h3>
+    <ul>
+      <li>案例 1 脚本 docstring 中"303M particle-steps/s（4090D）"是其引用的另一 baseline 脚本的数字；showcase 实测为 96–101M（RTX 4090），两处口径不同、不可互替。各场景吞吐（405M / 300.85M / 96–101M）分属不同场景与测量窗，引用须带场景。</li>
+      <li>案例 1 sweep 各点物理时长未直录（result.json 仅 wall_s 与 pps）：按 pps 反推约 10 万步 ≈0.4 s 物理时间（反推值，非文件原文）；确定性双跑 3,000 步对应物理时长 0.012 s（反推）。脚本自述快速 sweep 口径：测量对 ω 在几百步内响应，完整吞吐结论需 GPU 全规模＋多转。</li>
+      <li>案例 2 的拐点 20.946 mm/s 与 U<sub>mf</sub>(Ergun)=22.535 mm/s 均为对 CSV 的规则复算/还原值，非 CSV 直接列；big 规模的硬件归属（RTX 4090）来自任务方陈述，输出目录无运行环境日志；颗粒数 12,288 为预设算术结果（文档写 ~12k）；测试内两处陈旧表述（行内注释＋模块 docstring 的 "512 spheres"）与实际 2048 不符。</li>
+      <li>案例 3 墙钟双口径：commit 实测 ~36 min，文档与脚本预算 ~40 min。</li>
+      <li>门禁通过数随时间增长且不同文件快照不同（279/279 @ 35b84e3；310/1 @ hertz_md 合并；"CPU 322 绿" @ 06-12 GPU-gate 修复语境），引用必须带 commit；279/279 的证据文件位于仓库 worktree 之外的协调目录（progress/）。</li>
+      <li>commit 流前缀分布仅覆盖 148 中的 98 个；开发时长 ~2.27 天为墙钟口径（跨 4 个日历日），任何"3 天/4 天"表述需注明口径。</li>
+    </ul>
+
+    <h3>6.6　工程化已知问题与文档债务</h3>
+    <ul>
+      <li><b>README 滞后于 main：</b>能力表仍写"93 项测试；最近战报 82/82"，"当前限制"称 CFD-DEM/热传导不属于已实现闭环——与已合入的 fluid/、coupling/fluid_dem.py 及 provenance #24–#32 矛盾。平台自述应以 README 定位句＋docs/PLAYGROUND.md（2026-06-11，区分已合/在做/设计中）＋docs/ARCHITECTURE.md 为准。</li>
+      <li>ARCHITECTURE.md 目标包结构（particles/ thermal/ solid/ scene/ io/ server/ 等）尚未迁移；现状为顶层扁平模块＋4 子包（其自述"当前代码是其 particles 子集的扁平形态"）。</li>
+      <li>同进程串建多个 DemSim＋MbdSystem 台架曾出现一次静默死亡（无 traceback、未根因、未再复现，疑 CPU 端跨实例 mesh/BVH 终结器累积）——campaign 因此强制分相子进程执行（BACKLOG 已登记）。</li>
+      <li>跨设备 launch 在 CUDA 上硬 segfault——台架强制 sim 与 MBD 同设备，Coupler.register 设护栏。</li>
+      <li>DemSim 箱面默认全开放（OPEN_ALL outflow 语义）：不显式 open_faces=WALLS_ALL 则颗粒静默流出、零报错；packer 在小箱会 jam 在名义半径之下，下游必须以返回的实际半径建模，否则注入重叠发散。两者均已登记并有行为级测试/文档防护。</li>
+      <li>案例 3 为单轮台架（既定红线：单轮跑通对标后再扩双轮整车）；其规模取 ~11k 颗粒 @~36 min 而非 35k @~4h——grouser-mesh BVH query 而非颗粒数主导每步开销，属以分辨率换周转的权衡（脚本自述）。</li>
+    </ul>
+    <p class="src">来源：progress/SESSION_C_status.md 第 19/22/25 行；demcore/fluid/poisson_gmg.py:38-43、mac2d.py:26-31；docs/showcase/case4a_calibration.md caveats；docs/provenance_register.md；BACKLOG.md；origin/feat/mbd:docs/showcase_case3_wheel.md；scripts/showcase/wheel_rig.py docstring；README.md。</p>
+  </section>
+
+  <!-- ===================== 7 展望 ===================== -->
+  <section class="card" id="sec7">
+    <h2>7　技术路线展望</h2>
+    <p><b>近期（均为仓库内已登记事项）：</b></p>
+    <ol>
+      <li><b>曳力闭合反解（案例 4b）：</b>穿两相求解器本体，由流化床 Δp / U<sub>mf</sub> 观测反解 Gidaspow/Ergun 闭合系数；前置条件为两相 kernel 的参数共享约定（INFO-1/2）落位。PoC-3 已在镜像 coupling kernel 上完成同类反解（两系数 Gauss-Newton 一步收敛），4b 的增量是穿过隐式投影步——依赖下一条。</li>
+      <li><b>GMG 树形归约与收敛点伴随：</b>以确定性树形归约替换残差 float atomic，达成全耦合 GPU 端到端位级一致，并补齐纯流体 GPU 门禁覆盖；实现 adjoint-at-convergence，使梯度链穿过迭代 Poisson 解。</li>
+      <li><b>工业规模验证：</b>真实实验数据集接入（状态文件中的待触发项）与既有解析/文献锚互补；双轮整车台架（按既定推进规则，在单轮对标之后展开）；PBC ghost 接触、fp32 GMG production 变体、MeshReactionProbe 两段式 staging。</li>
+    </ol>
+    <p><b>中期（方向陈述，不做超出已验证范围的承诺）：</b>AI+CAE——把可微、位级确定的物理引擎作为 agent 工作流的"环境"。三个已验证组件构成基础：声明式 Scene JSON 是 agent 的生成接口；MCP 六工具构成生成→校验→运行→查询→渲染→门禁的闭环（已可用）；位级确定性使 agent 发起的数值实验可审计、可复现，autodiff 把标定、反演与敏感性分析变成 agent 可调用的梯度原语（案例 4a 的"目标→梯度→回收"流程即雏形）。该方向的推进以 4b 与 GPU 端到端位级补全为先决条件；本平台当前的合理定位是：一个以确定性与可微性为架构前提、面向 agent 工作流的 DEM 核心多物理实验平台，其精度边界如 §6 所列。</p>
+  </section>
+
+  <div class="foot">—— 报告完 ——<br>全文数字均取自仓库文档/结果文件/状态文件原值或其明示换算；门禁与战报数字为时点快照，引用须带 commit。</div>
+
+</div>
+</body>
+</html>
