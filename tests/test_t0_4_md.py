@@ -29,7 +29,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from demcore.sim import DemSim, MODEL_HERTZ_MD
+from demcore.sim import DemSim, MODEL_HERTZ_MD, MD_TH3_FLOOR
 from scripts.kharaz_oblique import run_oblique, load_reference, _dt
 
 BETA = 0.0144         # calibrated for e_n = 0.98 (same as test_t0_4)
@@ -201,6 +201,39 @@ def test_md_gross_sliding_analytic(dt4):
         sim = run_oblique(theta, BETA, model="hertz_md", dt=dt4)[0]
         assert abs(sim - analytic) < 0.02, (
             f"theta={theta}: MD e_t={sim:.4f} analytic={analytic:.4f}")
+
+
+def test_md_th3_floor_present_and_forward_harmless():
+    """th3 floor (E-13 reverse-AD guard): theta = th3^(1/3) has an unbounded
+    adjoint as th3 -> 0, so th3 is floored (not at 0). The floor must sit
+    above the fp32 ulp(1.0) noise yet far below the working range, and be
+    forward-harmless: in deep gross sliding |T| saturates EXACTLY at the
+    Coulomb limit mu*N (the floored residual stiffness is absorbed by the
+    cap). The bounded-adjoint check itself is E's G-review (diff_feasibility).
+    """
+    assert 1.2e-7 < MD_TH3_FLOOR < 1e-4
+
+    R, RHO = 0.01, 2500.0
+    M = RHO * 4.0 / 3.0 * math.pi * R ** 3
+    E, NU, MU = 1e8, 0.3, 0.5
+    delta0 = 1e-5 * R
+    y0 = R - delta0
+    sim = DemSim(n=1, radius=R, mass=M, box_lo=(0, 0, 0),
+                 box_hi=(0.2, 0.2, 0.2), model="hertz_md",
+                 materials=[{"E": E, "nu": NU, "mu": MU, "ct": 0.0}],
+                 mat=[0], wall_material=0, open_faces=(False,) * 6,
+                 gravity=(0.0, 0.0, 0.0))
+    sim.set_state(x=[[0.1, y0, 0.1]], v=[[0.0, 0.0, 0.0]])
+    V, dt = 1.0, 1e-6                 # ds per step >> stick range -> slides
+    for _ in range(30):
+        x = sim.get_state()[0]
+        sim.set_state(x=[[float(x[0][0]), y0, 0.1]], v=[[V, 0.0, 0.0]])
+        sim.step(dt)
+    fx = float(sim.f.numpy()[0][0])
+    n_el = float(sim.md_aux.numpy()[0][0][2])
+    assert math.isfinite(fx)
+    assert abs(abs(fx) - MU * n_el) < 1e-4 * MU * n_el, \
+        f"gross-sliding |T| must saturate at mu*N: {abs(fx):.4e} vs {MU*n_el:.4e}"
 
 
 def test_md_negative_rebound_window():

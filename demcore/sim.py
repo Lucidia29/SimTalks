@@ -36,6 +36,16 @@ MODEL_HERTZ = 1
 MODEL_HERTZ_MD = 2    # Hertz normal + Mindlin-Deresiewicz partial-slip
                       # tangential (Thornton-Randall 1988 incremental form)
 
+# Reverse-mode AD guard (E-13, diff_feasibility): theta = th3^(1/3) has an
+# unbounded adjoint d(theta)/d(th3) = (1/3) th3^(-2/3) -> inf as th3 -> 0
+# (gross sliding). th3 is a bare scalar, so unlike vector norms it gets no
+# Warp length() guard and the singularity really fires under MD calibration.
+# Floor th3 at 1e-6: that is above fp32 ulp(1.0) ~ 1.2e-7, so the floor only
+# bites in the absolute gross-sliding band already lost to rounding (and the
+# residual stiffness is swallowed by the Coulomb cap) -> forward force shifts
+# by < 1 ulp; the adjoint stays bounded (<= 1/3 * (1e-6)^(-2/3) ~ 3.3e3).
+MD_TH3_FLOOR = 1.0e-6
+
 FIX_TRANSLATION = 1
 FIX_ROTATION = 2
 INACTIVE = 4          # parked outside the domain; no contacts, no integration
@@ -252,7 +262,9 @@ def contact_response(
                         th3 = 1.0 - (tau - t_rev) / (2.0 * limit)
                 else:                                      # unloading
                     th3 = 1.0 - (t_peak - tau) / (2.0 * limit)
-                theta = wp.pow(wp.clamp(th3, 0.0, 1.0), 1.0 / 3.0)
+                # floor at MD_TH3_FLOOR (not 0) so the cube-root adjoint stays
+                # finite at gross sliding; upper clamp guards reload overshoot
+                theta = wp.pow(wp.clamp(th3, MD_TH3_FLOOR, 1.0), 1.0 / 3.0)
 
         sgn = float(1.0)
         if ds < 0.0:
