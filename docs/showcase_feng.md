@@ -121,7 +121,68 @@ EDEM/商业 DEM 绝对做不到。**对冯教授最有说服力**（他近年做
 
 ---
 
+## 任务分配（可带话派单包）
+
+**关键判断：不必等 MVP 全合。** 依赖已在 main 的案例可并行启动——
+- **现在可启动**：案例 1（F，螺旋现成）、案例 3（D MBD M0.3 已合 main）、案例 4a（E PoC-2 已绿）
+- **等 C 流化床合并**：案例 2、案例 4b（+ 等 C 落 E-INFO-1/2 闭合 params 一致）
+
+### 派单 1 — 螺旋输送（F 主导，现在可启动）
+```
+showcase 案例 1（给冯云田教授）：300k 螺旋输送。基于你已有案例（303M pps）增强：
+① 加 lognormal PSD（真实物料级配）② 输送率-转速扫掠（3-4 点，单调+饱和曲线）
+③ 确定性双跑断言（同 case bitwise 一致——EDEM atomic 做不到）。
+交付：scripts/showcase/case1_screw.py + 画面（颗粒沿螺旋上升，颜色=速度）+
+输送率-转速曲线 PNG + 双跑一致截图 + 一页说明（体现：规模 + CPU/GPU 同源 + 位级确定）。
+模型 Opus。无前置，现在可做。
+```
+
+### 派单 2 — 流化床双向（C 主导 + F，等 C 流化床合并）
+```
+showcase 案例 2：流化床双向耦合。T0-17 放大到 GPU 规模（数万球，3D 床）+ 跑完整 Δp-u_s 曲线
+（固定床线性段 → Umf 拐点 → 流化平台）。对标：固定床 Δp vs Ergun 解析、Umf 拐点、
+流化平台=床浮重/面积、sub-Umf 对照静止。交付：scripts/showcase/case2_fluidbed.py +
+Δp-u_s 曲线（叠 Ergun 线）+ sub/super-Umf 两态可视化（床抬升+颗粒循环，颜色=速度）+
+一页说明（体现：CFD-DEM 双向护城河）。模型 C Fable 5（放大+曲线）+ F 对标。
+前置：C 流化床合并完成（当前卡 GPU gate 设备自适应修复）。
+```
+
+### 派单 3 — terramechanics 单轮（D 主导 + F，现在可启动）
+```
+showcase 案例 3：MBD+DEM 车辆-沙地。**从单轮起步**：grouser wheel（带齿圆柱 mesh，绑定
+MBD body，revolute joint + angle driver 驱动旋转）压入 DEM 沙床（packed bed），自由度=
+前进+沉陷，颗粒接触反力经 M0.3 上行回馈轮体 → 牵引+沉陷平衡。对标：Bekker/Wong
+terramechanics（牵引力-滑转率曲线、沉陷-载荷）。红线：单轮跑通对标再扩双轮车；M0.3 双向
+接线（你的 ParticleMbdCoupling）+ 设备自适应测试（吸取 C 流化床那条 GPU 设备教训）。
+交付：scripts/showcase/case3_wheel.py + 轮转推沙画面（颜色=接触力）+ 牵引力-滑转率曲线 +
+一页说明（体现：MBD-DEM 双向，对口 FDEM）。模型 D Fable 5。F 配合沙床生成 + 对标。
+前置：D MBD M0.3 已合 main（现在可开始组装单轮）。
+```
+
+### 派单 4 — 可微标定（E 主导 + F，4a 现在 / 4b 等 C）
+```
+showcase 案例 4：可微标定（皇冠，对口冯教授 ML/data-driven 方向）。
+4a（现在可做，PoC-2 已绿）：给目标休止角（如 30°），autodiff 梯度反解滑动/滚动摩擦 μ/μ_r。
+4b（等 C 落 E-INFO-1/2 闭合 params 一致后）：给目标终端速度/压降曲线，autodiff 反解
+SN/Ergun 闭合系数（"可微×多物理"护城河交点）。对标：① autodiff 梯度下降 vs 传统
+bisection/试错收敛步数对比（快一个量级）② 梯度=敏感性（免费副产品）③ 反解参数 vs 真值。
+交付：scripts/showcase/case4_calibrate.py + 收敛曲线对比图（autodiff N 步 vs bisection M 步）+
+参数敏感性谱 + 端到端"给目标→反解参数"demo + 一页说明（体现：端到端可微护城河，EDEM 做不到）。
+模型 E Opus（PoC 包装）+ F 集成。前置：4a 无；4b 等 C INFO-1/2。
+```
+
+### 前置依赖矩阵
+| 案例 | 主导 | 前置 | 可启动时机 |
+|---|---|---|---|
+| 1 螺旋 | F | 无 | **现在** |
+| 3 terramech 单轮 | D | D M0.3（已合）| **现在** |
+| 4a 接触标定 | E | PoC-2（已绿）| **现在** |
+| 2 流化床 | C | C 流化床合并 | 等 GPU gate 绿 |
+| 4b 曳力反解 | E | C 合并 + INFO-1/2 | 等 C |
+
+---
+
 ## 备注
-- 全部在 MVP 多物理闭环合并完成后启动（当前 MVP 收尾中）。
+- 案例 2/4b 在 C 流化床合并完成后启动；案例 1/3/4a 现在即可并行（不被 C 阻塞）。
 - 案例数据/几何不进 git（CLAUDE 约定）；大规模跑用云 GPU（遵守 GPU 仲裁 + cloud_run 教训）。
 - 位级确定性可作为**每个案例的统一附加断言**（双跑 bitwise），低成本强卖点。
