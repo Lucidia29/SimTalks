@@ -111,6 +111,7 @@ def build(case, n=None, omega_scale=1.0, psd_seed=0, device=None,
         global_damping=global_damping,
         device=device, k_slots=k_slots)
     sim.set_state(x=pos, v=vel, w=angv)
+    sim.mesh_advance_every = 5           # screw BVH refit cadence (GPU perf)
 
     for _ in range(settle_steps):        # absorb the radius-swap overlap
         sim.step(DT)
