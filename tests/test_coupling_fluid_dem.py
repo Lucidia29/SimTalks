@@ -36,6 +36,16 @@ RHO_P = 2500.0
 G = 9.81
 
 
+def _device():
+    """Run on the GPU when present (so the GPU gate actually exercises the
+    P2G / G2P / two-phase kernels), else CPU.  Two-way coupling requires
+    sim and fluid on the SAME device (FluidDEMCoupling.register_fields
+    guards this), so every constructor here takes the same value -- the
+    same device-adaptive pattern as tests/test_mbd_coupling.py."""
+    wp.init()
+    return "cuda" if wp.is_cuda_available() else "cpu"
+
+
 def _mass(r, rho=RHO_P):
     return 4.0 / 3.0 * math.pi * r ** 3 * rho
 
@@ -55,14 +65,15 @@ def _lattice_setup():
             for k in range(16):
                 xs.append([(i + 0.5) * 1e-3, (j + 0.5) * 1e-3,
                            (k + 0.5) * 1e-3])
+    dev = _device()
     sim = DemSim(n=len(xs), radius=r, mass=_mass(r),
                  box_lo=(0, 0, 0), box_hi=(L, L, L),
                  model="linear", kn=1e3, cn=0.0, mu=0.0,
-                 open_faces=WALLS_ALL, gravity=(0.0, 0.0, 0.0))
+                 open_faces=WALLS_ALL, gravity=(0.0, 0.0, 0.0), device=dev)
     sim.set_state(x=xs, v=[[0.0, 0.0, 0.0]] * len(xs),
                   flags=[FIX_TRANSLATION | FIX_ROTATION] * len(xs))
     fluid = TwoPhaseFluid3D(n, L, RHO_F, MU_F, 2 * r, u_superficial=0.0,
-                            g=G)
+                            g=G, device=dev)
     coup = FluidDEMCoupling(fluid, n_sub=1)
     sim.attach_plugin(coup)
     sim.step(1e-5)                              # one step -> one P2G+CFD
@@ -114,8 +125,9 @@ def test_t0_17_single_sphere_suspension():
     v_t = _sn_terminal_bisection(r, RHO_P, RHO_F, MU_F)   # ~0.023 m/s
 
     n, L = 8, 0.02
+    dev = _device()
     fluid = TwoPhaseFluid3D(n, L, RHO_F, MU_F, 2 * r, u_superficial=v_t,
-                            g=G)
+                            g=G, device=dev)
     # spin the fluid up to its steady upflow before coupling
     info = fluid.run_to_steady(steady_tol=1e-7, max_steps=20000,
                                check_every=50)
@@ -124,7 +136,7 @@ def test_t0_17_single_sphere_suspension():
     sim = DemSim(n=1, radius=r, mass=_mass(r),
                  box_lo=(0, 0, 0), box_hi=(L, L, L),
                  model="linear", kn=1e3, cn=0.0, mu=0.0,
-                 open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0))
+                 open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0), device=dev)
     y0 = 0.5 * L
     sim.set_state(x=[[0.5 * L, y0, 0.5 * L]], v=[[0.0, 0.0, 0.0]])
     coup = FluidDEMCoupling(fluid, n_sub=20)
@@ -185,8 +197,9 @@ def test_t0_17_small_bed_fluidises():
     umf = 0.5 * (lo_u + hi_u)
     u_s = 2.0 * umf
 
+    dev = _device()
     fluid = TwoPhaseFluid3D(n, L, RHO_F, MU_F, 2 * r, u_superficial=u_s,
-                            g=G)
+                            g=G, device=dev)
     # frictionless particles: in a column only ~16 d wide, friction routes
     # a Janssen-style share of the bed weight into the side walls (measured
     # ~35% at mu=0.3), which is real physics but contaminates THIS anchor's
@@ -195,7 +208,7 @@ def test_t0_17_small_bed_fluidises():
     sim = DemSim(n=n_p, radius=r, mass=_mass(r),
                  box_lo=(0, 0, 0), box_hi=(L, L, L),
                  model="linear", kn=1e3, cn=0.02, mu=0.0,
-                 open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0))
+                 open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0), device=dev)
     sim.set_state(x=xs, v=[[0.0, 0.0, 0.0]] * n_p)
     coup = FluidDEMCoupling(fluid, n_sub=40, eps_min=0.30)
     sim.attach_plugin(coup)
@@ -254,11 +267,11 @@ def test_t0_17_small_bed_fluidises():
 
     # ---- control: the same bed BELOW Umf stays packed -------------------
     fluid2 = TwoPhaseFluid3D(n, L, RHO_F, MU_F, 2 * r,
-                             u_superficial=0.4 * umf, g=G)
+                             u_superficial=0.4 * umf, g=G, device=dev)
     sim2 = DemSim(n=n_p, radius=r, mass=_mass(r),
                   box_lo=(0, 0, 0), box_hi=(L, L, L),
                   model="linear", kn=1e3, cn=0.02, mu=0.0,
-                  open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0))
+                  open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0), device=dev)
     sim2.set_state(x=xs, v=[[0.0, 0.0, 0.0]] * n_p)
     coup2 = FluidDEMCoupling(fluid2, n_sub=40, eps_min=0.30)
     sim2.attach_plugin(coup2)
