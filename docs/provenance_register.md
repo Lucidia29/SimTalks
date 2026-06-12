@@ -41,16 +41,22 @@
 | 17 | 多分散指定半径填充（比例尺度生长 s·r_i → s=1，jamming 时响亮失败） | demcore/generate.py `pack_poly` | PUBLIC | Lubachevsky & Stillinger 1990 生长法天然支持任意尺寸混合；He, Ekere & Cai 1999；与 #10 同族，绝对半径语义为本实现独立设计 | 06-10 |
 | 18 | 工厂持续生成（质量流率配额逐颗粒扣减、[start,end] 调度窗口、own-source 出域回收 REMOVED 位） | demcore/generate.py `DiskInjector`、demcore/sim.py REMOVED | PUBLIC | 工程常规设计；质量流率/调度需求语义来自 feature_inventory §2.1（L1 知识级）；回收语义为稳态输送的标准做法，own-source 限制为本实现独立设计（保出生无重叠+不碰键合） | 06-10 |
 | 19 | 简化 Willett 液桥毛细力（无量纲力拟合 F*=cosθ/(1+2.1S⁺+10S⁺²)、Willett 有效半径 R=2rᵢrⱼ/(rᵢ+rⱼ)、断裂距离 S_c=(1+θ/2)(V*^⅓+V*^⅔/10)R） | demcore/sim.py `capillary_willett` | PUBLIC | 力拟合：Willett, Adams, Johnson & Seville, Langmuir 16 (2000) 9396；断裂距离：Lian, Thornton & Adams, JCIS 161 (1993) 138。两公式经两个独立公开源交叉核对（MercuryDPM arXiv:2411.02042 实现 + 文献检索一致）。v1 限制：无状态 pendular 正则（每对 S_c 内近邻均视为已成桥，不追踪成桥-断裂滞回）、仅 particle-particle（不含颗粒-壁/网格毛细）、energy() 不含毛细势能——均为本实现 v1 范围，已在代码与 BACKLOG 注明 | 06-11 |
+| 20 | Mindlin-Deresiewicz 部分滑移切向（`model="hertz_md"`：恒 N 三分支粘滞因子 θ_L³=1−τ/μN、θ_U³=1−(T*−τ)/(2μN)、θ_R³=1−(τ−T_rev)/(2μN)（Masing 倍二）；变 N 力增量项 ±μ(1−θ)ΔN；全粘守卫 kt·\|ds\|≤μΔN→θ=1（守卫边界与分支式解析连续，dτ 两侧均 = kt·ds）；峰/谷转折点连续追踪；带符号标量骨架 + 锁定加载方向 e₀） | demcore/sim.py `contact_response` MD 分支 | PUBLIC | 分支理论：Mindlin & Deresiewicz 1953；Cattaneo-Mindlin 加载闭式 + Masing 倍二卸载（教科书结果，V&V 以闭式曲线为解析锚，test_t0_4_md 含分母判别测试）；DEM 增量形态：Thornton & Randall 1988（经 DEM 接触模型综述 arXiv:2509.07461 Eqs.2-4 转述）；力增量 ±μ(1−θ)ΔN 自 TR 位移式反解（滑移环 traction∝μp 论证自洽）。**θ³ 内的 μΔN 修正项省略**：O(dt) 小量（dt→0 消失，V&V dt 收敛研究确认），其符号语境无法跨源锁死——诚实取瞬时 N 形式。对标：Kharaz 2001（Chung & Ooi 2011 数字化）全角域，见已知限制 | 06-11 |
 
 - **PBC v1 限制**（T0-15）：仅位置回卷；**跨周期面的接触对不生效**（hash-grid 不跨界搜索，
   需 ghost 颗粒机制，已入 BACKLOG）。当前适用：稀疏流/单颗粒回卷场景；不适用：跨界密集接触。
 
 ## 已知模型限制（非溯源，供后续改进）
 
-- **HM no-slip 在近法向入射高估切向恢复系数**（T0-4，入射角<9°）：当前 Mindlin 切向模型为
-  增量 no-slip 弹簧，缺少完整 Mindlin-Deresiewicz 部分滑移加载历史。表现：θ≈2-4° 时 e_t≈1.0
-  而 Kharaz 实验≈0.79。gross-sliding 区（θ≥9°）吻合 RMS≈1%。文献（arXiv:2509.07461 综述）确认
-  各接触模型仅在 gross-sliding 区一致。改进项：实现完整 MD 模型或 Tsuji 积分型切向律 →
-  [[BACKLOG]] 已记。Kharaz 数据来源：Kratos benchmark4（Chung & Ooi 2011 数字化），DIGITIZED 级。
+- **HM no-slip 在近法向入射高估切向恢复系数**（T0-4，入射角<9°）→ **已修 06-11**：
+  `model="hertz_md"`（provenance #20，opt-in，默认 hertz/linear 路径不变）。
+  修后（dt/4）：θ=2.24° e_t 1.0→0.878（Kharaz 0.7965，no-slip 误差修掉 62%）；
+  θ=4.22° 1.0→0.819（0.7463，修掉 72%）；θ≥9° 全曲线 RMS 0.017（优于 no-slip gate 0.03）；
+  gross-sliding 解析、负回弹窗均保持。
+  **残余限制（hertz_md v1）**：①集总单 θ 近似分布式微滑环带（Maw 理论）→ 2-4° 仍高估
+  ~+0.08（文献注明 <20° 实验散布本身强，材料瑕疵所致）；②单层转折点记忆（无嵌套环栈，
+  TR1988 同款近似）；③方向快速旋转时分支因子退化为加载近似（锁定 e₀ 设计）；
+  ④energy() 不计 MD 切向弹性能（路径依赖，同 bond PE 口径）。
+  Kharaz 数据来源：Kratos benchmark4（Chung & Ooi 2011 数字化），DIGITIZED 级。
 
 （后续条目按合并顺序追加；`LEGACY-NO-PUBLIC-REF` 条目每周汇总给 Rui。）
