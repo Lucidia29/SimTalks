@@ -93,7 +93,7 @@ def main():
             log(f"power on {uuid} (status={st[0]})")
             power_on(uuid)
             powered_here = True
-            if not wait_status(uuid, "running"):
+            if not wait_status(uuid, "running", timeout=600):
                 log("power on timeout"); sys.exit(2)
         snap = snapshot(uuid).get("data", {})
         host, port = snap["proxy_host"], int(snap["ssh_port"])
