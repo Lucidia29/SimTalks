@@ -132,6 +132,10 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
     **`--ref <branch>`**:跑 premerge 分支不切换工作树(不干扰本地门禁)。
   - **AutoDL API 偶发抖动**(SSL EOF / RemoteDisconnected):`wait_status` 已加重试;若 API 持续不稳,
     power-on 在 300s 内拿不到 running 会自动 timeout 关机(健康失败,不烧钱)。重试或等 API 恢复。
+  - **SSH 抖根因(2026-06-12 Rui 定位)**:cloud_run 自动 `power_on` 撞实例开机初始化的不稳窗口
+    导致 SSL/SSH 抖。**正确做法:Rui 手动开机 + 等稳 → cloud_run `--host <host> --port <port>`
+    直连(跳过 power_on/status/snapshot 全部 API,`--host` 隐含不关机由 Rui 管)**。实测 nmb1/cqa1
+    直连稳定跑通(GPU 验证 8/8)。`--host` + `deploy_key.py <host> <port> root <pwd>` 授权 key 一次即可。
 
 ## 流状态板
 
@@ -139,12 +143,12 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 
 | 流 | 当前任务 | 阻塞项 | 分支 | 最近更新 |
 |----|---------|--------|------|---------|
-| A | ✅ **大合并:D M0.3(995eef3)+ B hertz_md/energy(0fe6666)+ §6 写窗口(55d3a79)**;cloud_run 加固(--ref/--timeout)。下一步:C 流化床合并(等双向收口)+ B 云 GPU 补跑(API 稳定) | 无 | main | 06-12 |
-| B | ✅ **hertz_md + energy 全合 main(0fe6666,310/1)** — 修 T0-4(接触模型完备)+ 能量审计完整。核心交付完成。**待命**(MVP 收口);云 GPU defer 待 API 稳定补 | 无 | feat/particle | 06-12 |
-| C | ✅ **sprint-3 四级全收官**(GMG3D/MAC3D/变系数GMG/两相瞬态,Umf 6.69 vs 6.44,269/1)。**进行中(Fable 5)**:移动颗粒全双向(T0-17,MVP 收尾最后一块)。③a/③b 待 A 合 | 无 | feat/fields | 06-12 |
-| D | ✅ **M0.3 双向 MBD 已合 main(995eef3,CUDA 288/1)** — 上行力回馈 atomic-free。核心交付完成。待命/下一优先级 | 无 | feat/mbd | 06-12 |
-| E | ✅ **PoC-1/2/3 全绿** + D/B 两轮 G-review 完成。**standby**:等 C 两相 kernel(rung#4)G-review 触发 | 无 | feat/diff | 06-12 |
-| F | ✅ T1-9 Phase 1+2 闭环 + T1-10/T1-12(physics 66.7%)。**待命/进行中**:T2 benchmark 或下一案例 | 等 Rui 案例 | feat/vv | 06-12 |
+| A | ✅ **🎉 MVP 多物理闭环完整**:D M0.3 + B hertz_md/energy + **C 流化床双向(128f517,GPU 8/8)** 全合 main;case4a 入 main(63efa47);cloud_run 直连加固。下一步:showcase 大图(case2/screw/terramech 云 GPU)+ B 云 GPU 补跑 | 无 | main | 06-12 |
+| B | ✅ hertz_md + energy 全合 main(0fe6666)。核心完成。**待命**;云 GPU defer 待补(手动开机端点直连,纯确认) | 无 | feat/particle | 06-12 |
+| C | ✅ **流化床双向已合 main(128f517,MVP 完整,GPU cuda 8/8)**。**进行中**:案例 2 流化床 showcase 本地层(待提交① case2_fluidbed.py)→ A 用 nmb1 跑 presentable 大图 | 无 | feat/fields | 06-12 |
+| D | ✅ M0.3 双向 MBD 已合 main(995eef3,CUDA 288/1)。**进行中**:案例 3 terramech 单轮 campaign 跑数中→回填图 | 无 | feat/mbd | 06-12 |
+| E | ✅ PoC-1/2/3 全绿 + **案例 4a 可微标定 showcase 入 main(63efa47,自包含,4图+文档)**。**standby**:案例 4b 等 C INFO-1/2(已落)→可启 | 无 | feat/diff | 06-12 |
+| F | ✅ T1-9 + T1-10/12 + **案例 1 螺旋 showcase CPU 层(760903b)**。**进行中**:300k 大图待云 GPU / T2 benchmark | 无 | feat/vv | 06-12 |
 
 ## 共享约定(全流强制)
 - Clean-room:实现自公开文献;旧代码只经知识级/算法级(登记)通道(DECISIONS D0b);
