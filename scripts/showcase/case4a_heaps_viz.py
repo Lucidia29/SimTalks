@@ -18,13 +18,9 @@ import time
 
 import numpy as np
 
-try:
-    import poc2_repose_mur as p2
-except ImportError:
-    _HERE = os.path.dirname(os.path.abspath(__file__))
-    _ROOT = os.path.abspath(os.path.join(_HERE, "..", ".."))
-    sys.path.insert(0, os.path.join(_ROOT, "experiments", "diff"))
-    import poc2_repose_mur as p2
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+import _repose_sim as p2          # noqa: E402  (path set above)
 
 import matplotlib
 matplotlib.use("Agg")

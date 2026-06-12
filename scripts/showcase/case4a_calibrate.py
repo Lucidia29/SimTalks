@@ -9,7 +9,7 @@ every other commercial DEM cannot do this: their solvers are not differentiable.
 This packages E-stream PoC-2 (docs/diff_feasibility.md sec 5, green) into a
 self-contained demonstration for Prof. Feng (ML / data-driven granular). It
 reuses PoC-2's *validated* differentiable kernel and gradient recipe verbatim
-(experiments/diff/poc2_repose_mur.py): step-double-buffered Hertz + EPSD rolling
+(_repose_sim.py, extracted from poc2_repose_mur.py): step-double-buffered Hertz + EPSD rolling
 resistance, device-side moment-cone repose-angle observable, and the recipe that
 makes contact gradients usable — a dissipative-phase tape window (60%) plus a
 soft Coulomb/EPSD clamp (q=8). See PoC-2 for why the raw full-trajectory
@@ -55,11 +55,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# reuse PoC-2's validated differentiable kernel + recipe (do not reimplement)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, "..", ".."))
-sys.path.insert(0, os.path.join(_ROOT, "experiments", "diff"))
-import poc2_repose_mur as p2     # noqa: E402  (path set above)
+sys.path.insert(0, _HERE)
+import _repose_sim as p2          # noqa: E402  (path set above)
 
 # -- configuration -----------------------------------------------------------
 MU_S_TRUE = p2.MU_S            # sliding friction (fixed/known here) = 0.5
