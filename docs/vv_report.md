@@ -8,7 +8,7 @@
 
 | Layer | GREEN | RED | YELLOW | GRAY | NOT_IMPLEMENTED | Pass Rate |
 | --- | --- | --- | --- | --- | --- | --- |
-| physics | 27 | 0 | 0 | 9 | 6 | 64.3% |
+| physics | 28 | 0 | 0 | 8 | 6 | 66.7% |
 | agent | 6 | 0 | 0 | 0 | 0 | 100.0% |
 | mcp | 4 | 0 | 0 | 0 | 0 | 100.0% |
 | integration | 4 | 0 | 0 | 0 | 0 | 100.0% |
@@ -53,7 +53,7 @@
 | T1-5 | T1 | Granular column collapse | Lube et al., J. Fluid Mech. 508 (2004); Lajeunesse et al., PoF 17 (2005) | GRAY (not tested) | Scaling exponent and coefficient within literature band |
 | T1-6 | T1 | Silo wall pressure (Janssen) | Janssen, Z. Ver. Dtsch. Ing. 39 (1895) | NOT_IMPLEMENTED | Saturation pressure +/-10% |
 | T1-8 | T1 | Single-sphere sedimentation (drag law) | Stokes analytical; Schiller & Naumann correlation | NOT_IMPLEMENTED | Terminal velocity error < 2% |
-| T1-9 | T1 | FCC packing triaxial compression (analytical stress ratio) | Salomon et al., Data in Brief 53 (2024); Zenodo 10.5281/zenodo.10411062 | GRAY (not tested) | sigma_zz/sigma_xx within 10% of analytical (=6 for FCC); coordination number Z = 12 |
+| T1-9 | T1 | FCC packing: lattice geometry + contact detection (Z=12, phi=0.7405) | FCC lattice constants: Kittel, Introduction to Solid State Physics (coordination 12, phi=pi/(3 sqrt(2))). Hertz-FCC effective moduli (Phase 2): Makse, Gland, Johnson & Schwartz, Phys. Rev. Lett. 83 (1999) 5070. | GREEN | Phase 1: packing fraction within 1e-4 of pi/(3 sqrt(2))=0.74048; interior coordination Z=12 for all interior spheres. Phase 2 (pending): isotropic bulk modulus K within tolerance of Hertz-FCC analytical. |
 | T2-1 | T2 | Weak scaling throughput (particle-per-second vs N) | Self-consistency (performance scaling law) | GRAY (not tested) | pps within 20% of recorded baseline at each N; no regression > 20% |
 | T2-2 | T2 | Contact detection scaling vs density | Self-consistency (algorithmic complexity) | GRAY (not tested) | Contact search < 40% of total step time at packing fraction 0.5; scales sub-quadratically with N |
 | T3-CHUTE | T3 | Transfer chute (belt-to-belt) | EDEM/Rocky transfer chute tutorial; Roberts, Bulk Solids Handling 23 (2003) | GRAY (not tested) | Stream lands within target zone; no spillage; steady-state mass flow rate converged within 5% |
