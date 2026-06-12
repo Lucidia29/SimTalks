@@ -198,7 +198,11 @@ def _wheel_outline(cfg, theta, center):
 def render_visual(cfg, rig, rec, frames):
     os.makedirs(FIGS, exist_ok=True)
     lo, hi = cfg["box_lo"], cfg["box_hi"]
-    cf_max = max(np.percentile(f["cf"], 99.5) for f in frames[len(frames)//4:])
+    # color scale from grains ACTUALLY in contact (the bed is mostly force-free;
+    # scaling over all grains would crush the contact band to one dark bin)
+    hot_all = np.concatenate([f["cf"][f["cf"] > 1e-9] for f in
+                              frames[len(frames) // 4:] if (f["cf"] > 1e-9).any()])
+    cf_max = float(np.percentile(hot_all, 95)) if hot_all.size else 1.0
 
     def draw(ax, f):
         ax.set_aspect("equal")
@@ -206,12 +210,19 @@ def render_visual(cfg, rig, rec, frames):
         ax.set_ylim(lo[1], cfg["bed_top"] + 3.2 * rig["r_lug"])
         track = np.abs(f["x"][:, 2]) < cfg["wheel"]["wheel_width"] / 2 + \
             2 * cfg["r_p"]
-        sc = ax.scatter(f["x"][track, 0], f["x"][track, 1], s=14,
-                        c=f["cf"][track], cmap="inferno", vmin=0.0,
-                        vmax=cf_max, edgecolors="none")
+        xt, cft = f["x"][track], f["cf"][track]
+        hot = cft > 1e-9
+        # quiescent bed as a light-grey backdrop; grains pressing on the wheel
+        # drawn larger and colored on top so the contact band under/behind the
+        # lugs (the thrust-generating zone) is what the eye reads
+        ax.scatter(xt[~hot, 0], xt[~hot, 1], s=5, c="0.80", edgecolors="none")
+        sc = ax.scatter(xt[hot, 0], xt[hot, 1], s=24, c=cft[hot], cmap="inferno",
+                        vmin=0.0, vmax=cf_max, edgecolors="none", zorder=3)
         outline = _wheel_outline(cfg, f["theta"], f["wx"])
-        ax.add_patch(Polygon(outline, fill=False, ec="tab:blue", lw=1.6))
-        ax.plot([f["wx"][0]], [f["wx"][1]], "+", color="tab:blue", ms=8)
+        ax.add_patch(Polygon(outline, fill=False, ec="tab:blue", lw=1.6,
+                             zorder=4))
+        ax.plot([f["wx"][0]], [f["wx"][1]], "+", color="tab:blue", ms=8,
+                zorder=5)
         return sc
 
     pick = [int(round(p * (len(frames) - 1))) for p in (0.02, 0.35, 0.65, 0.98)]
