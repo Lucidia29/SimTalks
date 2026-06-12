@@ -98,3 +98,14 @@
   等 A 跑云实例（AutoDL），D 流 GPU bug 闭环慢（如 025f63f 那次跨设备 segfault：CPU
   本地不复现，只有云上才暴露，来回一轮 30-60 分钟 + 排队）。本地有 GPU 能即时验耦合/
   kernel 的设备路径，把"写→验"从小时级压到分钟级。参 memory: GPU segfault≈设备不匹配。
+- **showcase 共用提醒：DemSim 箱面默认全开放**（D 流提，2026-06-12，做案例 3 踩到）。
+  `open_faces=None` → OPEN_ALL（EDEM outflow 语义：出域即删），需要容器的场景必须显式
+  `open_faces=WALLS_ALL`，否则"床"静默漏光、零接触零报错（pack_box 内部自己传了闭箱，
+  所以 pack 正常、settle 蒸发，症状诡异）。案例 1/2/4 组装时检查一遍。另一坑同源：
+  pack_box 在小箱可能 jam 在 target_radius 之下，下游 sim 必须用它**返回的实际半径**
+  建（用名义半径会注入巨量重叠 → 爆炸）。
+- **同进程串建多个 DemSim+MbdSystem 台架一次静默死亡**（D 流，2026-06-12，案例 3
+  `all --quick`：statics 3 台架跑完 → sweep 第 1 台架中途进程无声退出，无 traceback；
+  单相重跑（sweep-only，3 台架）干净复跑通过，未再复现。疑 warp CPU 跨实例累积
+  （mesh/BVH 终结器？），未根因。规避：长 campaign 分相子进程隔离（case3_wheel.py
+  本就支持分相调用）。若其他流多台架串跑也撞到，升优先级查 warp 实例生命周期。
