@@ -124,12 +124,12 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 
 | 流 | 当前任务 | 阻塞项 | 分支 | 最近更新 |
 |----|---------|--------|------|---------|
-| A | **大合并夜完成**:D MBD(228f1b9,CUDA 212/1)+ B 团簇(fd2af39)+ B 共旋(4495cec,232/1);plugins.py docstring 收 own-index RMW 规则 + G-4 推论入 COORDINATION(f2736ac);各流连夜布置任务(B 质量基 PSD/C 热模块迁移/D M0.3 设计/E G-4 入档/F T1-12 旋转筒) | 无 | main | 06-11 |
-| B | ✅ 液桥+团簇+slot 可见性+bond 共旋全合 main(至 4495cec,232/1)。**进行中**:质量基 PSD(review_d6 BACKLOG 第三项) | 无 | feat/particle | 06-11 |
-| C | sprint-2 三硬核全绿(方腔/沉降/Ergun)+ E review G-2/G-4 已落(33a3e3b)。**进行中**:热模块迁移 FieldPlugin(阶段一收口) | 无 | feat/fields | 06-11 |
-| D | ✅ MBD M0 已合 main(228f1b9);CUDA 回归绿(212/1,首个跨设备护栏 025f63f)。**进行中**:M0.3 设计文档(等 A 落 sim.py §6 写窗口) | 无(等 A 写窗口) | feat/mbd | 06-11 |
-| E | G-review C 曳力 kernel 完成。**进行中**:G-4 推论入档 diff_feasibility.md(半小时活,做完回 standby) | 无 | feat/diff | 06-11 |
-| F | T1-10 滚动 clump 已完成(e9925dd,149/149 + physics 61.9%)。**进行中**:T1-12 旋转筒分选(首个用 D 新交付的 MBD revolute joint 的 case) | 无 | feat/vv | 06-11 |
+| A | ✅ 三轮合并(C sprint-2 739653e/B 质量基 PSD 9c1e75a)+ **sim.py §6 写窗口已 push(55d3a79,281/1)**:Coupler ABC+MeshReactionProbe+driven-mask+反作用 staging,atomic-free 位级确定。D M0.3 解锁,F Phase 2 解锁 | 无 | main | 06-11 |
+| B | ✅ 液桥+团簇+slot 可见性+bond 共旋+质量基 PSD 全合 main(9c1e75a,268/1)。review_d6 SPRINT 三项全清。**待派**(候选:Mindlin-Deresiewicz 部分滑移切向 修 T0-4) | 无 | feat/particle | 06-11 |
+| C | ✅ sprint-2 三硬核全绿+thermal 三段化已合 main(739653e,255/1)。**待派**(候选:3D 升级/支援 E PoC-3) | 无 | feat/fields | 06-11 |
+| D | ✅ MBD M0 已合 main(228f1b9,CUDA 212/1)+M0.3 设计草稿(886f8b2)。**A §6 已落,可开 M0.3 机械实现**(钩点迁移+上行 staging/reduce+T0-M6) | 无(§6 已解锁) | feat/mbd | 06-11 |
+| E | ✅ G-review C 曳力完成+G-4 推论入档(db14d55)。**standby**:等 D M0.3 kernel 触发下一轮 G-review,或 C rung#3 后触发 PoC-3 | 无 | feat/diff | 06-11 |
+| F | ✅ T1-10/T1-12/T1-9 Phase 1 全绿(9d3baf4,257/1,physics 66.7%)。**进行中**:T1-9 Phase 2(MeshReactionProbe 测 σ→体模量 K vs Hertz-FCC,§6 已解锁) | 无(Phase 2 已解锁) | feat/vv | 06-11 |
 
 ## 共享约定(全流强制)
 - Clean-room:实现自公开文献;旧代码只经知识级/算法级(登记)通道(DECISIONS D0b);
