@@ -109,16 +109,29 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
   追加、STL 行尾未传播。
 - ✅ **B 流团簇模板合并完成(fd2af39,门禁 229/1)** + **B 流 bond 共旋合并(4495cec,232/1)**。
   60dbae8 + 95876c8 + f647d37 + dcdaade 四笔全部合入。
-- **下一轮合并候选(按到达顺序排队;合并协议:一次只合一个流)**:
-  - C 流热模块迁移 FieldPlugin(进行中)
-  - B 流质量基 PSD(进行中)
-  - F 流 T1-12 旋转筒分选(进行中,首个跨流功能联动 case)
+- ✅ **D 流 M0.3 双向 MBD 合并(995eef3,本地 288/1 + CUDA 288/1)** — MVP 双向 MBD 闭环。
+- ✅ **B 流 hertz_md + energy 合并(0fe6666,本地 310/1)** — 接触模型完备(修 T0-4)+ 能量审计完整。
+  ⚠️ **云 GPU 验证 defer**:AutoDL API 连续 3 次 SSL 抖动 power-on timeout(健康失败,自动关机不烧钱);
+  hertz_md 是同源 contact_response kernel(无跨设备/无原子/per-slot 读旧写新),GPU 风险低,
+  **API 稳定后补跑 hertz_md GPU 确认**(post-merge confirmation,别忘)。
+- **待合:C 流化床 ③a/③b(6b9c681+6775921,Umf 6.69 vs 6.44 mm/s)** — MVP 最后一块。
+  等 C 移动颗粒全双向(T0-17,worktree 开发中)收口,流化床 + 双向**一起合**(A review + E G-review
+  两相 kernel rung#4:G-6 voidage (1-ε) 除数预警 + G-4)。
 - **永久 recipe**:各流 worktree 内 tasks/docs/scripts 清理性删除**不传播 main**
   (`git checkout main -- tasks docs scripts` 合并后兜底)。
 
 ## GPU 仲裁
 - 主实例 pro-7810da586e4d(4090D)。用前 `python scripts/autodl_power.py status pro-7810da586e4d`;
   被占用则 `create` 第二实例(用完 `release`);长跑一律 nohup 脱挂+日志落盘+完成即关机。
+- **cloud_run 用法(2026-06-11 教训,血泪)**:
+  - **单 cloud_run,绝不并发** — 两个 cloud_run race 操作同一实例,一个的 finally `power_off`
+    会关掉另一个刚 `power_on` 的 live run(实测一次卡 1h47m + race 互关)。启动前确认无其他 cloud_run。
+  - **不用 `| Out-String`** — PowerShell cmdlet 缓冲全部输出到进程退出才写,运行中看不到进度、
+    异常时丢日志。直接 `python -u scripts\cloud_run.py ...`(log flush 实时写文件)。
+  - **`--timeout 1800`**(默认):gate hang 不烧实例,超时 abort + finally 关机。
+    **`--ref <branch>`**:跑 premerge 分支不切换工作树(不干扰本地门禁)。
+  - **AutoDL API 偶发抖动**(SSL EOF / RemoteDisconnected):`wait_status` 已加重试;若 API 持续不稳,
+    power-on 在 300s 内拿不到 running 会自动 timeout 关机(健康失败,不烧钱)。重试或等 API 恢复。
 
 ## 流状态板
 
@@ -126,12 +139,12 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 
 | 流 | 当前任务 | 阻塞项 | 分支 | 最近更新 |
 |----|---------|--------|------|---------|
-| A | ✅ 三轮合并(C sprint-2 739653e/B 质量基 PSD 9c1e75a)+ **sim.py §6 写窗口已 push(55d3a79,281/1)**:Coupler ABC+MeshReactionProbe+driven-mask+反作用 staging,atomic-free 位级确定。D M0.3 解锁,F Phase 2 解锁 | 无 | main | 06-11 |
-| B | ✅ review_d6 全清(9c1e75a,268/1)。**进行中(Fable 5)**:完整 Mindlin-Deresiewicz 部分滑移切向(MODEL_HERTZ_MD=2,A 已拍板 + 写窗口登记);修 T0-4 唯一已知物理缺陷 | 无 | feat/particle | 06-11 |
-| C | ✅ sprint-2 三硬核全绿(739653e,255/1)。**进行中(Fable 5)**:sprint-3 3D 升级(GMG 3D→MAC 3D→两相瞬态→流化床 Umf),从 GMG 3D 起步 | 无 | feat/fields | 06-11 |
-| D | ✅ MBD M0 已合 main(228f1b9,CUDA 212/1)+M0.3 设计草稿(886f8b2)。**A §6 已落,可开 M0.3 机械实现**(钩点迁移+上行 staging/reduce+T0-M6) | 无(§6 已解锁) | feat/mbd | 06-11 |
-| E | ✅ G-review C 曳力完成+G-4 推论入档(db14d55)。**standby**:等 D M0.3 kernel 触发下一轮 G-review,或 C rung#3 后触发 PoC-3 | 无 | feat/diff | 06-11 |
-| F | ✅ T1-10/T1-12/T1-9 Phase 1 全绿(9d3baf4,257/1,physics 66.7%)。**进行中**:T1-9 Phase 2(MeshReactionProbe 测 σ→体模量 K vs Hertz-FCC,§6 已解锁) | 无(Phase 2 已解锁) | feat/vv | 06-11 |
+| A | ✅ **大合并:D M0.3(995eef3)+ B hertz_md/energy(0fe6666)+ §6 写窗口(55d3a79)**;cloud_run 加固(--ref/--timeout)。下一步:C 流化床合并(等双向收口)+ B 云 GPU 补跑(API 稳定) | 无 | main | 06-12 |
+| B | ✅ **hertz_md + energy 全合 main(0fe6666,310/1)** — 修 T0-4(接触模型完备)+ 能量审计完整。核心交付完成。**待命**(MVP 收口);云 GPU defer 待 API 稳定补 | 无 | feat/particle | 06-12 |
+| C | ✅ **sprint-3 四级全收官**(GMG3D/MAC3D/变系数GMG/两相瞬态,Umf 6.69 vs 6.44,269/1)。**进行中(Fable 5)**:移动颗粒全双向(T0-17,MVP 收尾最后一块)。③a/③b 待 A 合 | 无 | feat/fields | 06-12 |
+| D | ✅ **M0.3 双向 MBD 已合 main(995eef3,CUDA 288/1)** — 上行力回馈 atomic-free。核心交付完成。待命/下一优先级 | 无 | feat/mbd | 06-12 |
+| E | ✅ **PoC-1/2/3 全绿** + D/B 两轮 G-review 完成。**standby**:等 C 两相 kernel(rung#4)G-review 触发 | 无 | feat/diff | 06-12 |
+| F | ✅ T1-9 Phase 1+2 闭环 + T1-10/T1-12(physics 66.7%)。**待命/进行中**:T2 benchmark 或下一案例 | 等 Rui 案例 | feat/vv | 06-12 |
 
 ## 共享约定(全流强制)
 - Clean-room:实现自公开文献;旧代码只经知识级/算法级(登记)通道(DECISIONS D0b);
