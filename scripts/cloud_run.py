@@ -70,6 +70,12 @@ def main():
     ap.add_argument("--fetch", default=None,
                     help="repo-relative dir to scp back after the run")
     ap.add_argument("--keep-on", action="store_true")
+    ap.add_argument("--ref", default="HEAD",
+                    help="git ref/branch to deploy (default HEAD); lets you "
+                         "run a premerge branch without checking it out")
+    ap.add_argument("--timeout", type=int, default=1800,
+                    help="seconds before aborting the remote command (default "
+                         "1800); a hung gate must not burn the instance for hours")
     args = ap.parse_args()
 
     uuid = args.uuid
@@ -91,10 +97,10 @@ def main():
         if not wait_ssh(host, port):
             log("ssh unreachable"); sys.exit(2)
 
-        log("deploy repo (git archive HEAD — committed state only)")
+        log(f"deploy repo (git archive {args.ref} — committed state only)")
         tgz = os.path.join(tempfile.gettempdir(), "demcore.tgz")
         subprocess.run(["git", "archive", "--format=tar.gz",
-                        "--prefix=demcore/", "-o", tgz, "HEAD"],
+                        "--prefix=demcore/", "-o", tgz, args.ref],
                        cwd=REPO, check=True)
         subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes", tgz,
                         f"root@{host}:/root/"], check=True)
@@ -106,7 +112,13 @@ def main():
                   "conda activate dem && pip install -q -e . && "
                   + args.cmd)
         log(f"run: {args.cmd}")
-        rc = subprocess.run(ssh_args(host, port) + [remote]).returncode
+        try:
+            rc = subprocess.run(ssh_args(host, port) + [remote],
+                                timeout=args.timeout).returncode
+        except subprocess.TimeoutExpired:
+            log(f"REMOTE TIMEOUT (>{args.timeout}s) — aborting, instance will "
+                f"power off in finally. A gate this slow means a hung test.")
+            rc = 124
         log(f"remote exit code {rc}")
 
         if args.fetch:
