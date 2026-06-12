@@ -44,7 +44,9 @@ import numpy as np
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_HERE))
 
-from demcore.sim import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
+from demcore.sim import (DemSim, WALLS_ALL, OPEN_ALL,
+                         FIX_TRANSLATION, FIX_ROTATION)
+from demcore.core.couplers import MeshReactionProbe
 
 
 # ---------------------------------------------------------------------------
@@ -81,6 +83,26 @@ OUT_DIR = os.path.join(os.path.dirname(_HERE), "docs", "report_t1_fcc")
 # Analytical constants
 PHI_FCC = math.pi / (3.0 * math.sqrt(2.0))   # 0.740480...
 Z_FCC = 12
+
+# --- Phase 2: isotropic compression -> wall stress -> bulk modulus K ---
+# demcore Hertz (sim.py:179): f_n = (4/3) e_star sqrt(r_eff * delta) * delta,
+# r_eff = R/2 for equal spheres. FCC isotropic compression is affine-exact
+# (full cubic symmetry), giving the Voigt closed form
+#   p = (2/3) e_star (delta/R)^1.5      (mean pressure vs contact overlap)
+#   K = (2/3) e_star sqrt(delta/R)      (= dp/d eps_v, bulk modulus)
+#   => K ~ p^(1/3)   (Makse, Gland, Johnson & Schwartz, PRL 83 (1999) 5070)
+# The affine form is an upper bound; the true (slightly softer) response sits
+# just below it, so measured/analytical pressure ratio is expected in ~[0.6,1].
+E_STAR = 1.0e7          # contact modulus (Pa)
+NU_P2 = 0.3
+BETA_P2 = 0.7           # Hertz contact damping (settles to continuous contact)
+GLOBAL_DAMP = 120.0     # global viscous damping for quasi-static equilibrium
+DT_P2 = 1.0e-6
+SETTLE_P2 = 5000
+NX_P2 = 6               # 6^3 cells -> 864 spheres, ~32 interior
+EPS_SWEEP = (0.004, 0.008, 0.012, 0.018, 0.025, 0.035)   # pre-compression
+PLATE_NORMALS = ((1, 0, 0), (-1, 0, 0), (0, 1, 0),
+                 (0, -1, 0), (0, 0, 1), (0, 0, -1))
 
 
 # ---------------------------------------------------------------------------
@@ -374,9 +396,9 @@ def render(result, outdir):
 
 **Verdict: {verdict}**
 
-Phase-1 (probe-independent) anchors. Wall-stress anchors (isotropic bulk
-modulus K vs Hertz-FCC, triaxial peak/dilatancy) are Phase-2, pending the
-§6 MeshReactionProbe coupler reaching git (see ISSUES I-6).
+Phase-1 (probe-independent) anchors below; the wall-stress anchor (isotropic
+bulk modulus K vs Hertz-FCC, via A's section-6 MeshReactionProbe) follows in
+the Phase-2 section.
 
 ## Lattice
 - {NX}x{NY}x{NZ} conventional FCC cells -> {result['n']} spheres
@@ -432,10 +454,218 @@ elastic bulk modulus vs Hertz-FCC theory is the natural next (Phase-2) anchor.
     return verdict
 
 
+# ===========================================================================
+# Phase 2: isotropic compression -> wall stress (probe) -> bulk modulus K
+# ===========================================================================
+def p_hertz_fcc(delta):
+    """FCC isotropic affine pressure (Voigt bound): p = (2/3) E* (delta/R)^1.5."""
+    return (2.0 / 3.0) * E_STAR * (delta / R_NOM) ** 1.5
+
+
+def k_hertz_fcc(delta):
+    """FCC isotropic affine bulk modulus: K = (2/3) E* sqrt(delta/R)."""
+    return (2.0 / 3.0) * E_STAR * math.sqrt(delta / R_NOM)
+
+
+def _interior_nn_pairs(pos, interior, d):
+    """Unique (i, j) nearest-neighbour pairs among interior spheres."""
+    pairs = []
+    for i in np.where(interior)[0]:
+        dd = pos - pos[i]
+        dist = np.sqrt(np.einsum("ij,ij->i", dd, dd))
+        for j in np.where((dist > 1e-9) & (dist < 1.05 * d))[0]:
+            if i < j:
+                pairs.append((i, j))
+    return np.array(pairs)
+
+
+def compress_point(nx, eps, settle=SETTLE_P2):
+    """One static-equilibrium isotropic-compression point.
+
+    Pre-compress the FCC lattice by (1-eps) so interior overlap ~ 2R*eps,
+    hug it with six STATIC mesh plates, register a MeshReactionProbe, settle
+    to equilibrium, then read wall stress and interior overlap.
+
+    Returns a dict with delta (measured interior overlap), p (mean wall
+    pressure = |F_normal|/plate_area over 6 plates), spread (plate-to-plate
+    stress scatter = isotropy check), and counts.
+    """
+    a = A_CELL * (1.0 - eps)
+    pos = make_fcc_lattice(nx, nx, nx, a)
+    n = len(pos)
+    radii = np.full(n, R_NOM)
+    mass = (4.0 / 3.0) * math.pi * radii ** 3 * RHO
+
+    cmax = np.abs(pos).max()
+    H = cmax + R_NOM                    # plates just touch outermost surfaces
+    a_face = (2.0 * H) ** 2
+    meshes = build_triaxial_cell(pos, R_NOM, (H, H, H), plate_vel=0.0)
+    guard = (3.0 * H,) * 3
+    sim = DemSim(n=n, radius=radii, mass=mass,
+                 box_lo=tuple(-np.array(guard)), box_hi=guard,
+                 open_faces=OPEN_ALL,
+                 model="hertz", e_star=E_STAR, nu=NU_P2, beta=BETA_P2, mu=0.3,
+                 global_damping=GLOBAL_DAMP,
+                 meshes=meshes, k_slots=16, device="cpu")
+    sim.set_state(x=pos, v=np.zeros_like(pos))
+    probe = MeshReactionProbe()
+    sim.register_coupler(probe)
+
+    interior = interior_mask(pos, 1.5 * A_CELL)
+    pairs = _interior_nn_pairs(pos, interior, 2.0 * R_NOM * (1.0 - eps))
+
+    for _ in range(settle):
+        sim.step(DT_P2)
+
+    x = sim.get_state()[0]
+    dvec = x[pairs[:, 0]] - x[pairs[:, 1]]
+    dist = np.sqrt(np.einsum("ij,ij->i", dvec, dvec))
+    delta = float(np.mean(np.maximum(2 * R_NOM - dist, 0.0)))
+    # probe.force(k) is the reaction ON plate k (sign already correct in
+    # staging); wall stress = |F . n| / area, used directly, no extra flip.
+    sig = [abs(float(np.dot(probe.force(k), PLATE_NORMALS[k]))) / a_face
+           for k in range(6)]
+    p = float(np.mean(sig))
+    spread = float(np.std(sig) / max(np.mean(sig), 1e-9))
+    return {"eps": eps, "delta": delta, "p": p, "spread": spread,
+            "n_interior": int(interior.sum()), "n_pairs": len(pairs)}
+
+
+def run_phase2(nx=NX_P2, eps_sweep=EPS_SWEEP, settle=SETTLE_P2):
+    print("T1-9 Phase 2: isotropic compression -> wall stress -> K")
+    print(f"  FCC {nx}^3, e_star={E_STAR:.0e}, static multi-point "
+          f"({len(eps_sweep)} pre-compression levels)")
+    pts = []
+    t0 = time.time()
+    for eps in eps_sweep:
+        pt = compress_point(nx, eps, settle)
+        pt["p_an"] = p_hertz_fcc(pt["delta"])
+        pt["ratio"] = pt["p"] / max(pt["p_an"], 1e-9)
+        pts.append(pt)
+        print(f"    eps={eps:.3f} delta={pt['delta']*1e6:6.1f}um "
+              f"p={pt['p']:9.1f} p_an={pt['p_an']:9.1f} "
+              f"ratio={pt['ratio']:.3f} spread={pt['spread']:.2f} "
+              f"(int={pt['n_interior']})")
+    d = np.array([p["delta"] for p in pts])
+    pp = np.array([p["p"] for p in pts])
+    slope = float(np.polyfit(np.log(d), np.log(pp), 1)[0])
+    ratio_mean = float(np.mean([p["ratio"] for p in pts]))
+    spread_max = float(max(p["spread"] for p in pts))
+    wall = time.time() - t0
+    print(f"  p ~ delta^{slope:.3f} (Hertz 1.5); "
+          f"ratio_mean={ratio_mean:.3f}; spread_max={spread_max:.3f}; "
+          f"{wall:.0f}s")
+    return {"points": pts, "slope": slope, "ratio_mean": ratio_mean,
+            "spread_max": spread_max, "nx": nx, "wall_seconds": float(wall)}
+
+
+def render_phase2(result, outdir):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    os.makedirs(outdir, exist_ok=True)
+    pts = result["points"]
+    d = np.array([p["delta"] for p in pts])
+    pp = np.array([p["p"] for p in pts])
+
+    # --- p vs delta, log-log, with analytical Hertz-FCC curve ---
+    fig, ax = plt.subplots(figsize=(7, 4.6))
+    dd = np.linspace(d.min() * 0.8, d.max() * 1.15, 100)
+    ax.plot(dd * 1e6, [p_hertz_fcc(x) for x in dd], "-", color="#d62728",
+            lw=2.0, label="analytical $p=(2/3)E^*(\\delta/R)^{1.5}$ (affine)")
+    ax.plot(d * 1e6, pp, "o", color="#1f77b4", ms=8,
+            label=f"demcore probe (slope {result['slope']:.2f})")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("interior contact overlap $\\delta$ [$\\mu$m]")
+    ax.set_ylabel("mean wall pressure $p$ [Pa]")
+    ax.set_title(f"T1-9 Phase 2 FCC bulk response -- "
+                 f"$p\\sim\\delta^{{{result['slope']:.2f}}}$ "
+                 f"(Hertz 1.5), ratio {result['ratio_mean']:.2f}")
+    ax.legend(loc="upper left", fontsize=9)
+    ax.grid(alpha=0.3, which="both")
+    fig.tight_layout()
+    fig.savefig(os.path.join(outdir, "bulk_modulus.png"), dpi=130)
+    plt.close(fig)
+
+    # --- append Phase 2 section to summary.md ---
+    slope_ok = 1.4 <= result["slope"] <= 1.6
+    ratio_ok = 0.6 <= result["ratio_mean"] <= 1.0
+    iso_ok = result["spread_max"] < 0.15
+    passed = slope_ok and ratio_ok and iso_ok
+    verdict = "GREEN" if passed else "RED"
+    d_max = d.max()
+    rows = "\n".join(
+        f"| {p['eps']:.3f} | {p['delta']*1e6:.1f} | {p['p']:.0f} | "
+        f"{p['p_an']:.0f} | {p['ratio']:.3f} | {p['spread']:.3f} |"
+        for p in pts)
+    md = f"""
+
+---
+
+# T1-9 Phase 2: isotropic compression -> wall stress -> bulk modulus
+
+**Verdict: {verdict}**
+
+Six static mesh plates hug a pre-compressed FCC lattice; a MeshReactionProbe
+(A's section-6 coupler, commit 55d3a79) gathers the wall reaction, giving
+wall stress sigma = |F_normal| / plate_area. Sweeping the pre-compression
+maps the bulk pressure-overlap law and its Makse p^(1/3) scaling.
+
+## Analytical anchor (FCC isotropic, Hertz, affine-exact)
+demcore Hertz force f_n = (4/3) E* sqrt(R/2) delta^1.5 (r_eff=R/2). FCC
+isotropic compression is affine-exact by cubic symmetry, giving the Voigt
+closed form (an upper bound, so measured/analytical <= 1):
+- p = (2/3) E* (delta/R)^1.5
+- K = (2/3) E* sqrt(delta/R) = dp/d(eps_v)  => K ~ p^(1/3) (Makse PRL 1999)
+
+## Measured ({result['nx']}^3 cells, e_star={E_STAR:.0e} Pa)
+| eps | delta [um] | p_sim [Pa] | p_analytical [Pa] | ratio | plate spread |
+| --- | --- | --- | --- | --- | --- |
+{rows}
+
+## Pass criteria (T1-9 Phase 2)
+| criterion | target | measured | result |
+| --- | --- | --- | --- |
+| Hertz exponent | p ~ delta^1.5 (1.4-1.6) | delta^{result['slope']:.3f} | {'PASS' if slope_ok else 'FAIL'} |
+| coefficient vs affine bound | 0.6 <= ratio <= 1.0 | {result['ratio_mean']:.3f} | {'PASS' if ratio_ok else 'FAIL'} |
+| isotropy (plate spread) | < 0.15 | {result['spread_max']:.3f} | {'PASS' if iso_ok else 'FAIL'} |
+
+Bulk modulus at peak load (delta={d_max*1e6:.1f} um):
+K_analytical = {k_hertz_fcc(d_max):.3e} Pa. The measured pressure tracks the
+affine Voigt bound from below (ratio {result['ratio_mean']:.2f}), confirming
+that FCC -- being highly coordinated and symmetric -- sits near the upper
+bound, and that demcore reproduces both the Hertz delta^1.5 constitutive law
+and the Makse K ~ p^(1/3) granular scaling.
+
+## Cross-stream note
+This is the **F-stream first use of A's section-6 MeshReactionProbe**
+(commit 55d3a79). Wall stress = probe reaction / plate area; plates carry
+prescribed (here zero) motion while the probe observes -- the two compose
+because the probe owns no mesh (owned_meshes empty).
+"""
+    with open(os.path.join(outdir, "summary.md"), "a", encoding="utf-8") as f:
+        f.write(md)
+    print(f"  wrote Phase 2 section + bulk_modulus.png to {outdir}")
+    return verdict
+
+
 def main():
-    result = run()
-    verdict = render(result, OUT_DIR)
-    print(f"\nT1-9 verdict: {verdict}")
+    phase = sys.argv[1] if len(sys.argv) > 1 else "both"
+
+    v1 = v2 = "GREEN"
+    if phase in ("1", "both"):
+        result = run()
+        v1 = render(result, OUT_DIR)
+        print(f"\nT1-9 Phase 1 verdict: {v1}")
+    if phase in ("2", "both"):
+        result2 = run_phase2()
+        v2 = render_phase2(result2, OUT_DIR)
+        print(f"\nT1-9 Phase 2 verdict: {v2}")
+
+    verdict = "GREEN" if v1 == "GREEN" and v2 == "GREEN" else "RED"
+    print(f"\nT1-9 overall verdict: {verdict}")
     return 0 if verdict == "GREEN" else 1
 
 

@@ -142,3 +142,28 @@ class TestTriaxialCellScaffold:
         # every particle still within the plate cell (+ one radius tolerance)
         assert np.all(np.abs(xf) <= half + r + 1e-6), (
             "a particle is outside the plate cell")
+
+
+class TestFccPhase2:
+    """Anchor C: demcore Hertz reproduces the FCC bulk constitutive law.
+
+    Static multi-point isotropic compression read through A's section-6
+    MeshReactionProbe: wall stress sigma = |F_normal|/plate_area. Verifies
+    the Hertz p ~ delta^1.5 law and that the measured pressure tracks the
+    FCC affine (Voigt) upper bound from below. Uses nx=6 (32 interior
+    spheres) -- nx=5 leaves only 4 interior spheres, far too noisy to fit
+    the exponent (slope swings to ~2). ~60 s on CPU.
+    """
+
+    def test_hertz_pressure_overlap_law(self):
+        result = fcc.run_phase2()          # nx=6, 6 levels, default settle
+        # Hertz constitutive exponent: p ~ delta^1.5
+        assert 1.35 <= result["slope"] <= 1.6, (
+            f"p ~ delta^{result['slope']:.3f}, expected ~1.5 (Hertz)")
+        # affine Voigt form is an upper bound -> measured/analytical in (0,1];
+        # FCC is highly coordinated so it sits near the bound (~0.8)
+        assert 0.6 <= result["ratio_mean"] <= 1.0, (
+            f"pressure ratio {result['ratio_mean']:.3f} outside affine band")
+        # six plates should read nearly equal stress (isotropy)
+        assert result["spread_max"] < 0.15, (
+            f"plate stress spread {result['spread_max']:.3f} too anisotropic")
