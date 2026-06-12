@@ -97,23 +97,24 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | 日期 | 流 | 改动范围 | 状态 |
 |------|----|---------|------|
 | 06-11 | A | FieldPlugin 钩子(post_force/post_integrate 注册点) | **已完成** |
-| 06-11 | D | mesh 接触 kernel 内反作用 wrench 回收(力回馈接口) | **已设计,scope 改定**(docs/coupling_mesh_feedback.md §6):非 atomic;compute_forces +3 参 + mesh 分支 2 写、prune_slots +1 行清零、step 插 coupler 循环、register_coupler、设备速度表 kernel。A 在 D 到 M2 时落地 |
+| 06-11 | A | Coupler 钩点 + mesh 反作用 staging(§6 写窗口) | **✅ 已完成**(55d3a79) |
+| 06-11 | D | mesh 接触 kernel 内反作用 wrench 回收(力回馈接口) | **✅ A 已落地**(55d3a79):compute_forces +3 参(couple_on/mw_force/mw_point) + mesh 分支 staging 2 写 + 槽满计数;prune_slots 活槽清零;register_coupler + driven-mask(显式,规定运动冲突响亮拒绝);core/couplers.py Coupler ABC(设备护栏入 base) + MeshReactionProbe 参考消费者(定序 gather,T0-16 合规)。静载锚点 V&V:反力=-mg rel 5e-5,力矩=(cp-piv)×F rel 5e-5,位级确定性双跑钉死。D 可开 M0.3 机械实现 |
+| 06-11 | **B** | **contact_response/compute_forces 加 MODEL_HERTZ_MD=2 切向分支**(完整 Mindlin-Deresiewicz 部分滑移,Thornton-Randall 1988) | **🔨 进行中**(A 已拍板 hertz_md 枚举方案):新 MD per-slot 状态(转折点记忆)惰性分配 + checkpoint fmt5→fmt6;默认 linear/hertz 路径字节不变;乘法等价守 G-6。当前无其他流占 sim.py,B 独占此窗口。提交后 E G-review + A 独立 review + 云 GPU 回归 |
 
 ## 合并待办提醒(A 流)
 - ✅ **B 流液桥合并完成(f1eda25,门禁 187/1)**。
-- **D 流合并(feat/mbd @ a424b2d)** 合并前置:① Rui 物理验收 ✅ ② GPU 回归 **⛔ FAULT**
-  ③ D 测试硬化 ✅(a424b2d) ④ 合并时不传播 037a6f5 删除 + STL 行尾 ✅(已恢复)。
-  **GPU SEGFAULT** 在 particle_mbd.py:114 `wp.launch(_surface_motion_update)`,
-  test_t0_m5_drum_equivalence 触发。CPU 端 gpu-test/d-mbd-premerge 211/1 全绿,云端 fault。
-  详情见 progress/SESSION_D_status.md;复现分支 origin/gpu-test/d-mbd-premerge。
-  **等 D 修复后 A 重测云回归 → 绿后合并。**
-- ✅ **B 流团簇模板第二轮可合并**(feat/particle @ 95876c8,门禁 191/1):60dbae8 + 95876c8,
-  A 已粗审 generate.py 结构(ClumpTemplate + stamp_clumps + assemble_clump_sources),
-  待 D 合并完成后续合此轮(避免合并队列乱序)。
-- **D 流合并时**:feat/mbd 的隔离清理提交 12cadb5 删除了 tasks/docs/scripts 中 D 流无关文件;
-  这些删除**不得传播到 main**(main 是总编排,保留全量)。合并前 revert 12cadb5 或合并后
-  `git checkout main -- tasks docs scripts`。(F/feat/vv 的 3454985、C/feat/fields 的 934dbd1 同理:
-  各 worktree 内的 tasks/ 清理是其本地视图,勿带入 main。)
+- ✅ **D 流 MBD M0 合并完成(228f1b9,CUDA 212/1)**。CPU 211/1 + 云端 GPU gate 绿
+  (吞吐 487M/291M pps on 4090D);D 修复 025f63f(强制 mbd.device==sim.device)
+  + 测试硬化 a424b2d 全部合入。Recipe 全过:037a6f5 删除已恢复、provenance #20-23
+  追加、STL 行尾未传播。
+- ✅ **B 流团簇模板合并完成(fd2af39,门禁 229/1)** + **B 流 bond 共旋合并(4495cec,232/1)**。
+  60dbae8 + 95876c8 + f647d37 + dcdaade 四笔全部合入。
+- **下一轮合并候选(按到达顺序排队;合并协议:一次只合一个流)**:
+  - C 流热模块迁移 FieldPlugin(进行中)
+  - B 流质量基 PSD(进行中)
+  - F 流 T1-12 旋转筒分选(进行中,首个跨流功能联动 case)
+- **永久 recipe**:各流 worktree 内 tasks/docs/scripts 清理性删除**不传播 main**
+  (`git checkout main -- tasks docs scripts` 合并后兜底)。
 
 ## GPU 仲裁
 - 主实例 pro-7810da586e4d(4090D)。用前 `python scripts/autodl_power.py status pro-7810da586e4d`;
@@ -125,12 +126,12 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 
 | 流 | 当前任务 | 阻塞项 | 分支 | 最近更新 |
 |----|---------|--------|------|---------|
-| A | 液桥已合(f1eda25);D GPU 回归启动→**FAULT**(particle_mbd.py:114 SEGFAULT,已转 D);E G-review 已转 C(G-2/G-4 整改建议) | 无 | main | 06-11 |
-| B | **P2 团簇模板第二轮就绪**(60dbae8 + 95876c8,191/1),等 A 在 D 合并后合此轮 | 无 | feat/particle | 06-11 |
-| C | rung#2 单球沉降 T0-13 五测全绿(a37539d,169/169);E G-review 给出 G-2/G-4 fix 建议(15 行,rung#3 前合);下一步 rung#3 Ergun | 无 | feat/fields | 06-11 |
-| D | feat/mbd @ a424b2d 测试硬化全闭环(160/1 CPU);**GPU 回归 FAULT**(particle_mbd.py:114 wp.launch SEGFAULT)。合并 blocker | **⛔ GPU SEGFAULT 待修** | feat/mbd | 06-11 |
-| E | **G-review C 曳力 kernel 已完成**(2 过/2 不过/1 N.A.,详 SESSION_C status)。等 D M0.3 触发下一轮 | 无 | feat/diff | 06-11 |
-| F | V&V registry 扩到 56 cases(EDEM/Rocky/Zenodo 新增 10);报告生成器已验收(e428ede,7c66c39) | 等 Rui 案例 | feat/vv | 06-11 |
+| A | ✅ 三轮合并(C sprint-2 739653e/B 质量基 PSD 9c1e75a)+ **sim.py §6 写窗口已 push(55d3a79,281/1)**:Coupler ABC+MeshReactionProbe+driven-mask+反作用 staging,atomic-free 位级确定。D M0.3 解锁,F Phase 2 解锁 | 无 | main | 06-11 |
+| B | ✅ review_d6 全清(9c1e75a,268/1)。**进行中(Fable 5)**:完整 Mindlin-Deresiewicz 部分滑移切向(MODEL_HERTZ_MD=2,A 已拍板 + 写窗口登记);修 T0-4 唯一已知物理缺陷 | 无 | feat/particle | 06-11 |
+| C | ✅ sprint-2 三硬核全绿(739653e,255/1)。**进行中(Fable 5)**:sprint-3 3D 升级(GMG 3D→MAC 3D→两相瞬态→流化床 Umf),从 GMG 3D 起步 | 无 | feat/fields | 06-11 |
+| D | ✅ MBD M0 已合 main(228f1b9,CUDA 212/1)+M0.3 设计草稿(886f8b2)。**A §6 已落,可开 M0.3 机械实现**(钩点迁移+上行 staging/reduce+T0-M6) | 无(§6 已解锁) | feat/mbd | 06-11 |
+| E | ✅ G-review C 曳力完成+G-4 推论入档(db14d55)。**standby**:等 D M0.3 kernel 触发下一轮 G-review,或 C rung#3 后触发 PoC-3 | 无 | feat/diff | 06-11 |
+| F | ✅ T1-10/T1-12/T1-9 Phase 1 全绿(9d3baf4,257/1,physics 66.7%)。**进行中**:T1-9 Phase 2(MeshReactionProbe 测 σ→体模量 K vs Hertz-FCC,§6 已解锁) | 无(Phase 2 已解锁) | feat/vv | 06-11 |
 
 ## 共享约定(全流强制)
 - Clean-room:实现自公开文献;旧代码只经知识级/算法级(登记)通道(DECISIONS D0b);
@@ -150,7 +151,18 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 - **G-3 读旧写新**:更新跨步状态的 kernel 倾向双缓冲,不原地 read-modify-write 同一数组(E-1/E-2)。
 - **G-4 力对状态连续**:新力模型要么保证力对状态 C0 连续(投影式写法),要么**显式标注**为不连续
   (标定时需平滑化)。判据有实证(G-4 二次确认)。
+- **G-4 推论 — 反向数值稳定 ≠ 前向 C¹**(E 流 2026-06-11 review C 曳力 kernel 时新增):
+  函数物理上 C¹ 不代表 reverse-mode autodiff 数值稳定。逐项链式可能产生 `inf*0=NaN`,极限消去不会发生。
+  双例:**√δ**(PoC-2 接触起止,d(√δ)/dδ=1/(2√δ)→∞ at δ=0);
+  **|u|^0.687**(C 曳力 a37539d,d(|u|^0.687)/d|u|=0.687·|u|^(-0.313)→∞ at |u|=0)。
+  整改 = 平滑地板(DELTA_FLOOR / SPEED_FLOOR ~ 1e-9),前向 < 1 ulp,反向不爆。
 - **G-6 乘法等价、忌除法重构**:切向/滚阻等"由力反解位移"处用乘法等价形式,**不用 `−ft/kt` 除法重构**——
   分离接触瞬间伴随爆炸(E-12,实测梯度 −80 vs 真值 +0.96)。
 - (diff 模式专项,建该模式时再查:G-2 可标定参数存 wp.array;G-5 dtype 参数化 fp64 选项;
-  G-7 √δ 起止 1e-3·R 地板;G-8 tBPTT 窗口选梯度正确性——窗口是正确性选择器非省内存技巧。)
+  G-7 标定观测量定义在耗散相;G-8 tBPTT 窗口选梯度正确性;G-9 workspace 复用必须显式清 grad。
+  **√δ / |u|^0.687 等"分数次幂地板"统一在 G-4 推论下,不另设 G 号**——
+  编号真相源:diff_feasibility.md §3。)
+
+> **编号校正 06-11**(E 流提醒,无静默截断):此前 A 误将"√δ 地板""tBPTT 窗口"分别写作 G-7/G-8,
+> 与 diff_feasibility.md §3 不一致。已订正:diff_feasibility.md §3 是编号真相源;
+> COORDINATION 复述时如有矛盾以 diff_feasibility.md 为准。

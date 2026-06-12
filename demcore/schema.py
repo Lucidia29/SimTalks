@@ -23,6 +23,11 @@ from .psd import truncation_bounds
 Vec3 = Tuple[float, float, float]
 Vec4 = Tuple[float, float, float, float]
 PositiveFloat = Annotated[float, Field(gt=0)]
+SizeBasis = Literal["number", "mass", "volume"]
+SIZE_BASIS_DESCRIPTION = (
+    "PSD basis. Default 'number' samples the number distribution directly; "
+    "'mass'/'volume' sample from g(r)/r^3 so the r^3-weighted output "
+    "distribution follows the spec.")
 
 
 class Material(BaseModel):
@@ -95,6 +100,7 @@ class UniformSize(BaseModel):
     type: Literal["uniform"] = "uniform"
     r_min: float = Field(..., gt=0, description="m")
     r_max: float = Field(..., gt=0, description="m")
+    basis: SizeBasis = Field("number", description=SIZE_BASIS_DESCRIPTION)
 
     @model_validator(mode="after")
     def _check_bounds(self):
@@ -113,6 +119,7 @@ class NormalSize(BaseModel):
                                    description="m; default mean - 3*std")
     r_max: Optional[float] = Field(None, gt=0,
                                    description="m; default mean + 3*std")
+    basis: SizeBasis = Field("number", description=SIZE_BASIS_DESCRIPTION)
 
     @model_validator(mode="after")
     def _check_bounds(self):
@@ -137,6 +144,7 @@ class LognormalSize(BaseModel):
                                    description="m; default median/sigma_g^3")
     r_max: Optional[float] = Field(None, gt=0,
                                    description="m; default median*sigma_g^3")
+    basis: SizeBasis = Field("number", description=SIZE_BASIS_DESCRIPTION)
 
     @model_validator(mode="after")
     def _check_bounds(self):

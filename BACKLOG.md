@@ -42,7 +42,13 @@
   现状：单侧降级（牛顿第三定律在极端配位有小违反），但**不再静默**，可经 report 看见并提示扩 k_slots。
 - 网格边界单历史槽在最近点跳变（凹角）时切向弹簧错误延续 → 按 face id 分槽
 - fp32 增量 bond 应力在准静态加载下被吸收（增量 < ulp）→ fp64 选项的实证依据之一
-- bond 剪切/弯曲矢量只做平面投影未随 n 共旋（大转动慢漂移）→ 共旋修正
+- ~~bond 剪切/弯曲矢量只做平面投影未随 n 共旋（大转动慢漂移）→ 共旋修正~~
+  → 已修复 06-11（B 流）：bond_forces 对存储的剪切力/弯曲矩先按增量旋转
+  θ=cross(n,v_cen)/dist·dt + n·(w_mean·n)·dt 共旋，再投影+增量。关键是 n·(w_mean·n)
+  扭转项——旧的纯平面投影对绕 n 的扭转完全无作用（剪切矢量已在平面内，投影不改它）；
+  轴倾转那部分投影本来就近似对了（仅 O(ωdt)）。θ 在 i↔j 互换下不变，保持反对称。
+  V&V（test_bond_corotation.py，已确认关掉共旋即失败）：x-bond 扭 90° 把 y-剪切搬到 +z；
+  弯曲矩同理；自由对动量守恒（反对称）。provenance #13 BPM 共旋更新。
 - ~~注入器多源停泊位重叠 + bond_particles 会键合停泊颗粒~~ → 已修复 06-10（B 流 factory v1：runner 按源错位停泊锚点；bond_particles 自动扫描跳过 INACTIVE）
 - schema 校验缺口：PackedBed 区域不验 hi>lo/域内含、ExplicitParticles velocities 长度、注入可行性预检
 - runner 多源初始位置重叠无检查 → 构建时重叠扫描告警
@@ -52,12 +58,20 @@
 - run_vv_gate 假定源码树布局（安装包场景失效）→ 用 importlib 定位
 
 - 液桥力 v1 → v2 遗留（简化 Willett，provenance #19）：①成桥-断裂滞回（当前无状态 pendular：每对 S_c 内近邻即视为已成桥；应改为接触时成桥、S_c 处断裂、断后液体再分配，需 per-pair wet 状态入槽位）；②颗粒-壁/网格毛细（当前仅 particle-particle）；③energy() 加毛细势能 PE=∫F dS（与 bond PE 同口径）；④per-material-pair 液桥参数（当前单一全局液体）；⑤经典 Willett（lnF* 多项式，含 θ/V 全耦合）作为高精度选项
-- 粒径分布质量/体积加权基（psd.py 当前仅数量基；质量基需按 r^3 加权采样，feature_inventory §2.3）
+- ~~粒径分布质量/体积加权基（psd.py 当前仅数量基；质量基需按 r^3 加权采样，feature_inventory §2.3）~~
+  → 已修复 06-11（B 流）：psd.sample_radii 读分布 spec 的 `basis`(number/mass/volume)；
+  mass/volume 基从 g(r)/r³ 采样（接受概率 (lo/r)³），使输出的 r³ 加权分布 = spec；
+  等密度球 volume≡mass。过宽 spec 拒绝接受率 starve 时响亮失败。数量基路径字节不变。
+  V&V（test_psd_basis.py，dict-level，已确认数量基质量加权 KS=0.38 vs 质量基 0.002）。provenance #16。
+  schema `basis` 字段接线（UniformSize/NormalSize/LognormalSize）+ 往返/示例 = codex_B03。
 - 完整 Mindlin-Deresiewicz 部分滑移切向模型（或 Tsuji 积分型）——修正 HM no-slip 在近法向入射对 e_t 的高估（见 provenance_register 已知限制）
 - 多面体颗粒接触（GJK/EPA 路线）
 - CFD-DEM（笛卡尔网格 + 显式投影 + 几何多重网格，见 docs/sprint_plan.md 战略章节）
 - SPH / MPM 自由表面流
-- 接触热传导（T0-11/12 已在 V&V 清单中占位）
+- ~~接触热传导~~（T0-11/12 绿，fields_thermal.py，[C] 流）；后续增量：
+  墙/网格热边界（Dirichlet/Neumann/Cauchy）、力反算接触半径（a³=3FR_eff/4E*，
+  降刚度跑法下几何 a=√(R_eff·δ) 高估热导）、Feng 完整管网粒内热阻（高 Bi/大接触斑
+  时才需要）、摩擦生热、气相导热/辐射、FieldPlugin 钩子接入（等 A 流）
 - 磨损模型
 - 多 GPU 域分解
 - rerun.io / Web 遥测流可视化

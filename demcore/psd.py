@@ -14,10 +14,13 @@ probability mass inside [r_min, r_max] is computed analytically first (erf)
 and sampling refuses to run when that mass is negligible, so a mis-specified
 spec fails loudly instead of looping forever.
 
-Only the number basis is implemented; volume/mass-weighted bases are a
-BACKLOG conversion. Distribution theory is standard statistics; lognormal
-PSD for granular media is textbook practice (e.g. Allen, "Particle Size
-Measurement"). provenance: see docs/provenance_register.md #16.
+Basis (`basis` field, default "number"): "number" samples the spec directly;
+"mass"/"volume" treat the spec as the r^3-weighted distribution — radii are
+sampled from g(r)/r^3 so the output's mass (= volume, single density)
+distribution follows the spec. Distribution theory is standard statistics;
+lognormal PSD for granular media and the r^3 number<->mass basis conversion are
+textbook practice (e.g. Allen, "Particle Size Measurement"; Hatch-Choate).
+provenance: see docs/provenance_register.md #16.
 """
 
 import math
@@ -83,6 +86,73 @@ def _rejection_sample(draw, in_window_mass, count, rng):
     return out[:count]
 
 
+def _mass_basis_window_mass(t, dist, lo, hi):
+    """Number-basis probability mass inside [lo, hi] for type `t` (no basis)."""
+    if t == "uniform":
+        return 1.0
+    if t == "normal":
+        mean, std = float(_get(dist, "mean")), float(_get(dist, "std"))
+        return _normal_cdf((hi - mean) / std) - _normal_cdf((lo - mean) / std)
+    if t == "lognormal":
+        med, sg = float(_get(dist, "median")), float(_get(dist, "sigma_g"))
+        mu, s = math.log(med), math.log(sg)
+        if s <= 0:
+            raise ValueError("lognormal sigma_g must exceed 1")
+        return (_normal_cdf((math.log(hi) - mu) / s)
+                - _normal_cdf((math.log(lo) - mu) / s))
+    raise ValueError(f"unknown size distribution type '{t}'")   # pragma: no cover
+
+
+def _mass_basis_draw(t, dist, lo, hi):
+    """A number-basis, in-window draw(rng, m) -> radii, for type `t`."""
+    if t == "uniform":
+        return lambda g, m: g.uniform(lo, hi, m)
+    if t == "normal":
+        mean, std = float(_get(dist, "mean")), float(_get(dist, "std"))
+
+        def draw(g, m):
+            d = g.normal(mean, std, m)
+            return d[(d >= lo) & (d <= hi)]
+        return draw
+    med, sg = float(_get(dist, "median")), float(_get(dist, "sigma_g"))
+    mu, s = math.log(med), math.log(sg)
+    llo, lhi = math.log(lo), math.log(hi)
+
+    def draw(g, m):
+        d = g.normal(mu, s, m)
+        return np.exp(d[(d >= llo) & (d <= lhi)])
+    return draw
+
+
+def _sample_mass_basis(dist, t, lo, hi, count, rng):
+    """Sample radii whose r^3-weighted (mass/volume) distribution follows the
+    spec g. Draw number-basis g in [lo, hi], then accept each r with
+    probability (lo/r)^3: the accepted number density is g(r)/r^3, so the mass
+    density is g(r). Loud failure if the r^3 reweight makes acceptance tiny."""
+    window = _mass_basis_window_mass(t, dist, lo, hi)
+    if window < MIN_ACCEPT_MASS:
+        raise ValueError(f"{t} keeps only {window:.2e} probability mass inside "
+                         f"[{lo:.4g}, {hi:.4g}] — widen the bounds")
+    base = _mass_basis_draw(t, dist, lo, hi)
+    # pilot (deterministic in the rng stream) estimates the r^3 acceptance so
+    # batch sizing is right and an over-wide spec fails loudly, not slowly
+    pilot = base(rng, 1 << 14)
+    if len(pilot) == 0:
+        raise ValueError(f"{t}: empty in-window draw, check the bounds")
+    a3 = float(np.mean(np.minimum((lo / pilot) ** 3, 1.0)))
+    eff = window * a3
+    if eff < MIN_ACCEPT_MASS:
+        raise ValueError(
+            f"mass-basis {t} keeps only {eff:.2e} acceptance after the r^3 "
+            f"reweight (r_max/r_min = {hi / lo:.1f} too wide) — narrow the "
+            "bounds or use number basis")
+
+    def draw(g, m):
+        r = base(g, m)
+        return r[g.random(len(r)) < (lo / r) ** 3]
+    return _rejection_sample(draw, eff, count, rng)
+
+
 def sample_radii(dist, count, seed=None, rng=None):
     """Sample `count` radii (float64, metres) from a distribution spec.
 
@@ -100,9 +170,15 @@ def sample_radii(dist, count, seed=None, rng=None):
         raise ValueError(f"size distribution lower bound {lo:.4g} must be "
                          "positive (give an explicit r_min > 0)")
     if t == "fixed":
-        return np.full(count, lo, dtype=np.float64)
+        return np.full(count, lo, dtype=np.float64)   # basis is irrelevant
     if hi <= lo:
         raise ValueError("size distribution r_max must exceed r_min")
+    basis = _get(dist, "basis", "number")
+    if basis not in ("number", "mass", "volume"):
+        raise ValueError(f"size distribution basis '{basis}' must be "
+                         "'number', 'mass' or 'volume'")
+    if basis != "number":
+        return _sample_mass_basis(dist, t, lo, hi, count, rng)
     if t == "uniform":
         return rng.uniform(lo, hi, count)
     if t == "normal":

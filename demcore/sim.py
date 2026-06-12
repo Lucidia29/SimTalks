@@ -108,6 +108,8 @@ def prune_slots(
     mesh_ids: wp.array(dtype=wp.uint64),
     box_lo: wp.vec3,
     box_hi: wp.vec3,
+    couple_on: int,
+    mw_force: wp.array2d(dtype=wp.vec3),
 ):
     """Free history slots whose contact no longer overlaps."""
     i = wp.tid()
@@ -116,6 +118,12 @@ def prune_slots(
     for k in range(k_slots):
         partner = ids[i, k]
         if partner != EMPTY_SLOT:
+            # clear last step's reaction staging for every live slot, so a
+            # slot compute_forces does not re-stage this step (separated, or
+            # the rare dm<=1e-9 degenerate hit) gathers as zero, never stale.
+            # Empty slots are zero by the allocation invariant.
+            if couple_on != 0:
+                mw_force[i, k] = wp.vec3(0.0, 0.0, 0.0)
             alive = False
             if partner >= 0:
                 alive = wp.length(pi - x[partner]) < ri + radius[partner]
@@ -292,6 +300,9 @@ def compute_forces(
     box_lo: wp.vec3, box_hi: wp.vec3,
     lb_gamma: float, lb_vol: float, lb_theta: float, lb_scmax: float,
     overflow: wp.array(dtype=wp.int32),
+    couple_on: int,
+    mw_force: wp.array2d(dtype=wp.vec3),
+    mw_point: wp.array2d(dtype=wp.vec3),
 ):
     tid = wp.tid()
     i = wp.hash_grid_point_id(grid, tid)
@@ -401,6 +412,19 @@ def compute_forces(
                     mus_t[mati, mmat], mur_t[mati, mmat], dt)
                 ti += wp.spatial_top(ft)
                 fi += wp.spatial_bottom(ft)
+                if couple_on != 0:
+                    if k >= 0:
+                        # stage the reaction wrench for coupler gathers:
+                        # force ON the mesh (Newton 3rd) + world contact
+                        # point. Own (i,k) cell — no atomics (T0-16/E-1).
+                        mw_force[i, k] = -wp.spatial_bottom(ft)
+                        mw_point[i, k] = cp
+                    else:
+                        # slot table full: this contact's reaction cannot be
+                        # staged and is lost to the coupler. Count it (no
+                        # silent truncation); only counted with coupling on
+                        # so the pp-overflow metric is unchanged otherwise.
+                        wp.atomic_add(overflow, 0, 1)
 
     f[i] = fi
     tq[i] = ti
@@ -609,15 +633,30 @@ def bond_forces(
                 wn = wp.dot(w_rel, n)           # twist rate
                 wb = w_rel - wn * n             # bending rate
 
+                # corotate the stored shear force and bending moment with the
+                # bond's incremental rotation BEFORE updating, so they track the
+                # bond axis under large rotation instead of merely projecting
+                # onto the current plane (the old projection let them lag -> slow
+                # drift). theta = bond-axis tilt (centres' perpendicular relative
+                # velocity) + mean twist about n. theta is invariant under the
+                # i<->j swap (n->-n, v_cen->-v_cen), so the antisymmetric pair
+                # copies stay consistent. axial fn and twist mt are scalars
+                # rebuilt along the current n each step, so they need no rotation.
+                v_cen = v[i] - v[j]
+                w_mean = 0.5 * (w[i] + w[j])
+                theta = (wp.cross(n, v_cen) / dist
+                         + n * wp.dot(w_mean, n)) * dt
+
                 # incremental updates: accumulate with minus sign so each
-                # spring RESISTS the motion (restoring); stored vectors are
-                # rotated into the current bond plane first
+                # spring RESISTS the motion (restoring)
                 fn = b_fn[i, k] + knb * area * vn * dt
                 fs = b_fs[i, k]
-                fs = fs - wp.dot(fs, n) * n
+                fs = fs + wp.cross(theta, fs)        # corotate
+                fs = fs - wp.dot(fs, n) * n          # numerical re-projection
                 fs = fs - ksb * area * vt * dt
                 mt = b_mt[i, k] - ksb * j_mom * wn * dt
                 mb = b_mb[i, k]
+                mb = mb + wp.cross(theta, mb)        # corotate
                 mb = mb - wp.dot(mb, n) * n
                 mb = mb - knb * i_mom * wb * dt
 
@@ -1037,6 +1076,16 @@ class DemSim:
         self._plugins = []   # FieldPlugin instances (core/plugins.py)
         self._field_names = []
 
+        # mesh<->external-solver couplers (core/couplers.py). The reaction
+        # staging arrays mw_force/mw_point (n, k_slots) are lazily allocated
+        # by register_coupler; until then kernels receive a 1x1 dummy guarded
+        # by couple_on=0 (zero memory / zero writes when coupling is off).
+        self._couplers = []
+        self.mw_force = None
+        self.mw_point = None
+        self._mw_dummy = wp.zeros((1, 1), dtype=wp.vec3, device=dev)
+        self._mesh_driven = [False] * self.n_mesh   # True: a coupler moves it
+
         # outflow faces, order x-lo, x-hi, y-lo, y-hi, z-lo, z-hi.
         # DEFAULT = all open (industry semantics: the domain is computational
         # bounds, leaving it deletes the particle; EDEM-style). Containment
@@ -1064,6 +1113,48 @@ class DemSim:
         """Allocate a per-particle field array (convenience wrapper)."""
         from .core.plugins import add_field
         return add_field(self, name, dtype=dtype, dim=dim, default=default)
+
+    # -- couplers ------------------------------------------------------------
+    def register_coupler(self, coupler):
+        """Attach a Coupler (mesh<->external-solver bridge, core/couplers.py).
+
+        First registration allocates the reaction staging arrays
+        sim.mw_force / sim.mw_point (n, k_slots); compute_forces then stages
+        the per-contact reaction wrench on mesh boundaries each step.
+        Meshes in coupler.owned_meshes are marked driven: _advance_meshes
+        skips them (the coupler moves their points itself), and they must
+        not carry prescribed motion (loud double-write guard).
+
+        Runtime attachment like attach_plugin: not persisted by save();
+        re-register after load().
+        """
+        from .core.couplers import Coupler
+        if not isinstance(coupler, Coupler):
+            raise TypeError(f"expected Coupler, got {type(coupler).__name__}")
+        for mi in coupler.owned_meshes:
+            mi = int(mi)
+            if not (0 <= mi < self.n_mesh):
+                raise ValueError(f"coupler '{coupler.name}' owns mesh {mi}; "
+                                 f"sim has {self.n_mesh} mesh boundaries")
+            if self._mesh_driven[mi]:
+                raise ValueError(f"mesh {mi} is already driven by another "
+                                 f"coupler")
+            vel, om, _ = self._mesh_motion[mi]
+            if vel.any() or om.any():
+                raise ValueError(
+                    f"mesh {mi} has prescribed motion and cannot also be "
+                    f"coupler-driven (double-write); give the mesh zero "
+                    f"velocity/omega and let the coupler move it")
+        if self.mw_force is None:
+            self.mw_force = wp.zeros((self.n, self.k_slots), dtype=wp.vec3,
+                                     device=self.device)
+            self.mw_point = wp.zeros((self.n, self.k_slots), dtype=wp.vec3,
+                                     device=self.device)
+        coupler.register(self)
+        self._couplers.append(coupler)
+        for mi in coupler.owned_meshes:
+            self._mesh_driven[int(mi)] = True
+        return self
 
     # -- state I/O ---------------------------------------------------------
     def set_state(self, x, v, w=None, flags=None):
@@ -1267,6 +1358,18 @@ class DemSim:
             ids[i] = msh.id
             mats[i] = self._mesh_mats_np[i]
             vels[i], oms[i], pivs[i] = self._mesh_motion[i]
+        # coupler-driven meshes: the coupler maintains their velocity-table
+        # rows on device (e.g. body pose -> surface motion); carry the live
+        # values through the rebuild instead of resetting to the zero host
+        # entries. (hasattr: __init__ syncs before _mesh_driven exists.)
+        if hasattr(self, "_mesh_driven") and any(self._mesh_driven) \
+                and getattr(self, "_mesh_vels", None) is not None:
+            old_v = self._mesh_vels.numpy()
+            old_o = self._mesh_omegas.numpy()
+            old_p = self._mesh_pivots.numpy()
+            for i in range(self.n_mesh):
+                if self._mesh_driven[i]:
+                    vels[i], oms[i], pivs[i] = old_v[i], old_o[i], old_p[i]
         self._mesh_ids = wp.array(ids, dtype=wp.uint64, device=dev)
         self._mesh_mats = wp.array(mats, dtype=wp.int32, device=dev)
         self._mesh_vels = wp.array(vels, dtype=wp.vec3, device=dev)
@@ -1307,6 +1410,12 @@ class DemSim:
         """Prescribe rigid-body motion of mesh boundary `index` (translation
         velocity + rotation omega about pivot). Applied during step().
         Restarts that mesh's motion clock from its CURRENT vertex positions."""
+        if self._mesh_driven[index]:
+            # other half of the register_coupler double-write guard: also
+            # blocks _sync_mesh_arrays from clobbering the device velocity
+            # tables a coupler maintains for its meshes.
+            raise ValueError(f"mesh {index} is coupler-driven; it cannot "
+                             f"take prescribed motion")
         self._mesh_motion[index] = [
             np.array(velocity, dtype=np.float64),
             np.array(omega, dtype=np.float64),
@@ -1329,6 +1438,8 @@ class DemSim:
         self._mesh_pending = 0.0
         moved_pivot = False
         for i, msh in enumerate(self.meshes):
+            if self._mesh_driven[i]:
+                continue        # a coupler moves this mesh (driven-mask)
             vel, om, piv0 = self._mesh_motion[i]
             if not (vel.any() or om.any()):
                 continue
@@ -1353,6 +1464,8 @@ class DemSim:
             # with translation; motion list keeps pivot0 (closed form needs it)
             pivs = self._mesh_pivots.numpy()
             for i in range(self.n_mesh):
+                if self._mesh_driven[i]:
+                    continue
                 vel = self._mesh_motion[i][0]
                 if vel.any() and self._mesh_base[i] is not None:
                     pivs[i] = (self._mesh_motion[i][2]
@@ -1396,10 +1509,14 @@ class DemSim:
     def step(self, dt):
         self.grid.build(points=self.x, radius=self._grid_radius)
         self._slot_overflow.zero_()
+        couple_on = 1 if self._couplers else 0
+        mwf = self.mw_force if couple_on else self._mw_dummy
+        mwp = self.mw_point if couple_on else self._mw_dummy
         wp.launch(prune_slots, dim=self.n,
                   inputs=[self.x, self.radius, self.ids, self.xi_t, self.th_r,
                           self.k_slots, self.n_mesh, self._mesh_ids,
-                          self.box_lo, self.box_hi],
+                          self.box_lo, self.box_hi,
+                          couple_on, mwf],
                   device=self.device)
         t = self._tab
         wp.launch(compute_forces, dim=self.n,
@@ -1417,7 +1534,8 @@ class DemSim:
                           self.periodic, self.open_mask,
                           float(dt), self.box_lo, self.box_hi,
                           self.lb_gamma, self.lb_vol, self.lb_theta,
-                          self.lb_scmax, self._slot_overflow],
+                          self.lb_scmax, self._slot_overflow,
+                          couple_on, mwf, mwp],
                   device=self.device)
         if self.has_bonds:
             wp.launch(bond_forces, dim=self.n,
@@ -1459,6 +1577,11 @@ class DemSim:
                       device=self.device)
         for p in self._plugins:
             p.post_integrate(self, dt)
+        # couplers: gather staged reaction wrenches -> advance the external
+        # solver -> move owned meshes. Before _advance_meshes so prescribed
+        # and coupler-driven meshes update in the same step cycle.
+        for c in self._couplers:
+            c.update(self, dt)
         if self.n_mesh:
             self._advance_meshes(dt)
         self.time += float(dt)
