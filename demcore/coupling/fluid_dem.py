@@ -220,15 +220,19 @@ def _g2p_drag(
 
     # Gidaspow betaF = beta/(1-eps), multiplicative form (G-6: no (1-eps)
     # denominator; both branches carry the factor analytically)
-    betaf = 0.0
+    betaf = float(0.0)
     if e < 0.8:
         betaf = (params[0] * (1.0 - e) * mu_f / (e * d * d)
                  + params[1] * rho_f * speed / d)
+    elif re < 1000.0:
+        # pre-cancelled Wen-Yu (E-INFO-2): 0.75*(24/re)*rho_f*speed/d folds
+        # to 18 mu/d^2, so the 24/re * speed cancellation never forms in
+        # fp32 -> no catastrophic adjoint cancellation for the 4b inversion
+        betaf = (18.0 * mu_f / (d * d)
+                 * (1.0 + params[2] * wp.pow(re, params[3]))
+                 * wp.pow(e, -params[4]))
     else:
-        cd = params[5]
-        if re < 1000.0:
-            cd = 24.0 / re * (1.0 + params[2] * wp.pow(re, params[3]))
-        betaf = 0.75 * cd * e * rho_f * speed / d * wp.pow(e, -params[4])
+        betaf = 0.75 * params[5] * e * rho_f * speed / d * wp.pow(e, -params[4])
 
     vol = (4.0 / 3.0) * 3.14159265358979 * r * r * r
     fd = betaf * vol * urel - vol * wp.vec3(gx, gy, gz)
@@ -264,11 +268,11 @@ class FluidDEMCoupling(FieldPlugin):
         self.eps_min = float(eps_min)
         self._dt_dem = None
         self._count = 0
-        # G-2 calibration leaves: Gidaspow closure constants + fluid props
-        self.params = wp.array(
-            [150.0, 1.75, 0.15, 0.687, 2.65, 0.44,
-             fluid.mu_f, fluid.rho_f],
-            dtype=float, device=fluid.device)
+        # G-2 calibration leaves: share the fluid solver's OWN params block
+        # so the G2P particle force and the fluid-side beta read identical
+        # Gidaspow constants -- recalibrating a leaf (case 4b drag inversion)
+        # stays consistent across both phases (E-INFO-1).
+        self.params = fluid.params
         self._clamped = wp.zeros(1, dtype=wp.int32, device=fluid.device)
 
     def register_fields(self, sim):
