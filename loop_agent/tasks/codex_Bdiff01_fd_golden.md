@@ -64,3 +64,4 @@ L = r["L"]   # 标量观测量（休止角 [rad]，多 seed 系综平均）
 
 ## 完成动作
 写完在本文件末尾追加一行：`<!-- codex_Bdiff01 done -->`
+<!-- codex_Bdiff01 done -->
