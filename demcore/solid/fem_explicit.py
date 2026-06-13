@@ -378,6 +378,7 @@ class FemSolid:
         if np.any(m_node <= 0.0):
             raise ValueError("node with zero lumped mass (orphan node?)")
         m_inv = 1.0 / m_node
+        self._m_node_min = float(m_node.min())
 
         # --- node -> element CSR incidence (ascending node, ascending e) --
         counts = np.zeros(n_node, dtype=np.int64)
@@ -438,6 +439,7 @@ class FemSolid:
         self.f_int = wp.zeros(n_node, dtype=wp.vec3, device=dev)
         self.fe = wp.zeros((n_elem, 4), dtype=wp.vec3, device=dev)
         self._f_ext_zero = wp.zeros(n_node, dtype=wp.vec3, device=dev)
+        self.f_ext = self._f_ext_zero   # last external force applied by step()
 
         self.conn = wp.array(conn.astype(np.int32), dtype=wp.int32, device=dev)
         self.grad_N = wp.array(grad_N.astype(f32), dtype=wp.vec3, device=dev)
@@ -462,6 +464,7 @@ class FemSolid:
     def step(self, dt, f_ext=None):
         """Advance one explicit central-difference step (all on device)."""
         fext = self._resolve_f_ext(f_ext)
+        self.f_ext = fext               # expose for diagnostics / coupling V&V
         wp.launch(_element_internal_force, dim=self.n_elem,
                   inputs=[self.x, self.X, self.conn, self.grad_N, self.vol,
                           float(self.lam), float(self.mu), self.fe],
@@ -489,10 +492,19 @@ class FemSolid:
         return wp.array(arr, dtype=wp.vec3, device=self.device)
 
     def stable_dt(self, safety=0.5):
-        """Stable explicit step: safety * min_e dt_crit,e, where dt_crit,e is
-        the exact element central-difference bound 2/omega_max,e (see
-        _element_critical_dt). safety must be < 1; the spec default is 0.5."""
-        return safety * self._dt_crit
+        """Stable explicit step: safety * min(elastic CFL, damping limit).
+
+        The elastic bound is min_e dt_crit,e = 2/omega_max,e (exact element
+        central-difference bound, _element_critical_dt). Mass-proportional
+        viscous damping (the `-damping*v` term, damping in force/velocity)
+        adds its own explicit bound: the per-node velocity decay factor
+        (1 - dt*damping/m_node) must stay in (-1,1), i.e. dt < 2*m_node/damping.
+        Without folding damping in, a high global_damping at 0.5*elastic_CFL
+        blows up. safety must be < 1; the spec default is 0.5."""
+        crit = self._dt_crit
+        if self.damping > 0.0:
+            crit = min(crit, 2.0 * self._m_node_min / self.damping)
+        return safety * crit
 
     # ----------------------------------------------------------------------
     # boundary conditions
@@ -548,6 +560,12 @@ class FemSolid:
 
     def displacements(self):
         return self.x.numpy() - self.X.numpy()
+
+    @property
+    def displacement(self):
+        """Nodal displacement field u = x - X, shape (n_node, 3). Frame-
+        independent (both x and X are stored in the same centroid frame)."""
+        return self.displacements()
 
     def node_disp(self, i):
         return self.x.numpy()[i] - self.X.numpy()[i]
