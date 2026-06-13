@@ -72,4 +72,25 @@
 
 | 30 | 势能审计补全：①bond 弹性 PE ½F²/k(轴/剪/扭/弯，线弹性精确)②液桥毛细 PE U=−∫_S^{Sc}F dS(简化 Willett 力的解析原函数，∫dS⁺/(1+2.1S⁺+10S⁺²)=(2/√D)atan((20S⁺+2.1)/√D)、D=4·10−2.1²=35.59；保守单值精确)③MD 切向 PE ½\|T\|²/kt(no-slip 极限精确，部分滑移近似) | demcore/sim.py `compute_bond_energy`/`capillary_pe`/`contact_elastic_pe`、`energy()` | PUBLIC | ½F²/k 与保守势 U=−∫F dS 为经典力学（线弹簧储能、势能定义）；液桥力溯源见 #19，其解析积分为标准 arctan 型不定积分；MD 见 #29。诚实标注：bond/液桥精确、MD 切向为部分滑移近似（energy() docstring + 代码注明）。**只动诊断路径(energy/compute_energy/新 PE kernel)，前向力计算零改动**。V&V test_energy_audit.py 8 项：每项独立解析锚（bond ke+pe=KE₀ 守恒 + ½fn²/k 公式；液桥 PE vs 力梯形积分 + F=−dU/dS + 释放 KE=−ΔU；MD no-slip 极限）。仅 particle-particle 液桥（同 #19 v1 范围） | 06-11 |
 
+### F0/F1 — 显式动力学 FEM + DEM→FEM 耦合（solid 线，feat/solid 分支）
+
+> ⚠️ **暂用编号 #33-#38，待主线 A 合并 feat/solid 时统一编号**（避免与主线并行条目撞号）。
+> 代码内 `# provenance: see register #NN` 注释随之更新。均为公开教科书，状态 `PUBLIC`。
+> #33-#36 = F0（Tet4/Hooke/lumped mass/central diff）；#37 = F1（FemCoupler 单向）；
+> #38 = F2（FemCoupler 双向，owned-mesh 写回，零 sim.py）。
+
+| # | 算法/技巧 | 所在模块 | 状态 | 公开文献 / 备注 | 登记日 |
+|---|----------|---------|------|----------------|--------|
+| 33 | Tet4 线性四面体（常应变 B：常量形函数梯度 ∇N_a，由参考坐标解出；正体积 V_e=\|det\|/6；张量形态内力 f_a=V_e·σ·∇N_a，避 Voigt） | demcore/solid/fem_explicit.py | PUBLIC | Hughes《The Finite Element Method》1987；Zienkiewicz & Taylor；Cook《Concepts and Applications of FEA》。∇N 由 Je⁻¹（重心映射）独立推导；金标准（scripts/fem_ref.py）以插值矩阵 [1,x,y,z] 解逆独立复算，patch test 双实现 fp64 机器精度（~1e-15）+ fp32 机器精度（~3e-6）交叉验证 | 06-13 |
+| 34 | 各向同性线弹性 Hooke（Lamé μ=E/2(1+ν)、λ=Eν/((1+ν)(1−2ν))；σ=λtr(ε)I+2μ ε 张量形态） | demcore/solid/fem_explicit.py | PUBLIC | 标准连续介质力学（教科书）；C² 连续无屈服面（G-4） | 06-13 |
+| 35 | lumped mass（体积均分对角化 m_node=Σ ρV_e/4） | demcore/solid/fem_explicit.py | PUBLIC | Hughes 1987 ch.7；Belytschko《Nonlinear FE》ch.6 | 06-13 |
+| 36 | central difference 显式积分（leapfrog：v+=dt·a，x+=dt·v；m_inv 预存只乘 G-6；双缓冲读旧写新 G-3）+ CFL 稳定界（元素特征值真界 2/√(λ_max(M⁻¹K)) + 阻尼限 2·m_node/c） | demcore/solid/fem_explicit.py | PUBLIC | Belytschko ch.6；Hughes ch.9；Courant-Friedrichs-Lewy；Fried（元素谱半径界全局界）。V&V F0：弹性杆纵波速 ν=0 c=√(E/ρ) 实测 2.07%（lumped 偏低，收敛）；同步速度能量漂移 <1e-3 | 06-13 |
+| 37 | DEM→FEM 单向耦合一致节点载荷（颗粒-面接触力按三角重心坐标分配到 FEM 表面 3 节点，Σw=1 力守恒精确；atomic-free per-particle stage→per-node 定序 reduce；FEM/DEM 时标错位子循环；单向不写 DEM mesh） | demcore/coupling/particle_fem.py `FemCoupler` | PUBLIC | 一致节点载荷/面载荷形函数加权为标准 FEM 做法（Hughes）；重心坐标插值为标准几何；最近点查询 Warp mesh_query_point_no_sign（Apache 2.0，同 #8）；atomic-free staging+定序 reduce 镜像 #20/coupling_mesh_feedback（本实现独立设计）；子循环为 CFD-DEM 通行（Tsuji 1993，#32）。V&V F1：力守恒精确(Σ节点力=Σ接触反作用)、重心分配 vs 独立 numpy fp64 逐节点 3.6e-8、压缩沉降 FEM-only vs δ=FH/(EA) <5%、单向 DEM mesh 字节不变。**双盲交叉腿修正**：原误用 Warp mesh_query (u,v) 当 (1-u-v,u,v) 重心（约定不符），改为 cp+顶点显式算重心 | 06-13 |
+| 38 | DEM⇄FEM 双向耦合（FEM 变形后表面顶点写回 DEM mesh + BVH refit，下一步接触变形几何；owned-mesh 机制，零 sim.py 改动） | demcore/coupling/particle_fem.py `FemCoupler(bidirectional=True)` `_fem_to_skin` | PUBLIC | 可变形网格边界=顶点驱动 DEM mesh（mesh #8/9 + owned-mesh 机制 #20 的复用）；coupler 写 msh.points+refit 镜像 ParticleMbdCoupling skin（已合并机制）；F2 复用此机制零 sim.py 核心改动。V&V F2：颗粒骑变形面下沉(F2−F1 沉降=表面挠度 δ rel 0、力=mg)、mesh 回写 vs FEM 节点 <1e-5、F1(mesh 字节不变) vs F2(变形>5e-5)差异、力守恒、bidirectional=False 回退 F1、**git diff sim.py 零改动**。v1 限制：表面变形速度反馈近似 0（DEM 接触只支持刚体 mesh 速度，per-vertex 速度需改 sim.py，backlog） | 06-13 |
+
+> **本实现独立设计点**（非借鉴，登记备案）：①张量形态内力 f_a=V_e·σ·∇N_a（非 Voigt B 矩阵）；
+> ②atomic-free node-centric gather 装配（per-element 出力 → per-node 经 CSR 关联表定序累加，
+> 位级确定，同 thermal #24「per-particle 免原子」风格）；③构造时坐标重心化消 fp32 远原点抵消
+> （∇N/体积/质量平移不变，positions() 还原绝对，同 mw_point 相对坐标技巧 #8）。
+
 （后续条目按合并顺序追加；`LEGACY-NO-PUBLIC-REF` 条目每周汇总给 Rui。）
