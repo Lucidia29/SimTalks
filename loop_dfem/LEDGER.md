@@ -19,5 +19,19 @@
   ③ 阻尼 run_to_rest ρ<1 解析成立,证它用 harness 非 FD。
 - **诚实**：spike 在报 Rui 前自查（无阻尼控制失败）即识别为 artifact,未当结论上报。已删 spike 文件。
 
+## D1 — 前向环闭合（S1+S4）　🟢 merge 2692449，2026-06-13
+- FEM-S 交付 + A merge：`demcore/solid/fem_diff.py`（fp64 可微前向，(E,ν) params-leaf + run_to_rest）+
+  Codex `golden_D1.json`（双盲 FD）+ `dL/dE=−L/E` 线弹性解析恒等式自检。F3 coupler 同批 merge（接 sim.py hook）。
+- gatekeeper：26 测绿（D1/F3/coupling）；全量回归确认。**E 解锁接 S2 不动点伴随。**
+- 待：E 的伴随 dL/dE vs golden_D1.json **rel<1e-3**（A 的 check_D1 gate）= D1 验收。
+
+## D2 预研（ultracode Workflow + 对抗审）　🟢 备忘交付，2026-06-13
+- `wf_044105d3`（6 agents，4 并行分析 + 合成 + 对抗审）→ `loop_dfem/spec/D2_preresearch.md`。
+- **中心裁定（对抗审 holds=TRUE，逐条对码）**：D2 走 **θ=E + observable_probe + 一向刚性网格 + fp64 DiffFemForward
+  + f_ext detached 常量** ⇒ frozen-set dL/dE **数学上恒精确**（∂A/∂E=∂f_ext/∂E=0，与 marginality 无关）。
+- 修正：θ=E 下 face-switch/stick-slip 对 dL/dE **恒 0**（非二阶）；triple-freeze 对 E 非正确性必需（determinism 用）。
+- 最大风险=工程：从零实现 face-freeze + **确认求解器接缝绑 fp64 DiffFemForward 非 fp32 FemSolid**（E 先核）。
+- 提案 D2 验收门 G1–G6（G6 路径纯净才真正守中心主张，G1 点积只验 K 对称）。供 E 接 D2 直接用。
+
 ## 待启
-- D1 可微 FEM-only（dL/dE vs Codex FD **rel<1e-3，fp32 限**）· D2 梯度穿耦合 · D3 反解 demo + 挂 G-line。
+- E 接 D1 伴随（验收门）· D2（按预研备忘）· D3 反解 demo + 挂 G-line 第二 family。
