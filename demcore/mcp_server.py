@@ -1,12 +1,16 @@
 """demcore MCP server — the agent-facing control surface.
 
-Six tools (FastMCP, stdio transport):
-  get_scene_schema   learn the full declarative input space (JSON Schema)
-  validate_scene     field-addressed validation without running
-  run_scene          execute a Scene JSON -> machine-readable report
-  query_state        inspect the last run (summary / energy / bounds)
-  render_snapshot    render the last run's final state to PNG
-  run_vv_gate        run the V&V test gate (fast subset or full)
+Forward tools:
+  get_scene_schema       learn the full declarative input space (JSON Schema)
+  validate_scene         field-addressed validation without running
+  run_scene              execute a Scene JSON -> machine-readable report
+  query_state            inspect the last run (summary / energy / bounds)
+  render_snapshot        render the last run's final state to PNG
+  run_vv_gate            run the V&V test gate (fast subset or full)
+Differentiable / inverse tools (G-line):
+  get_calibration_schema learn the inverse-problem input space (JSON Schema)
+  compute_gradient       exact d(observable)/d(parameter) via fixed-point adjoint
+  run_calibration        fit unknown parameters to measured targets (Gauss-Newton)
 
 Launch:  python -m demcore.mcp_server
 Register (Claude Code):  claude mcp add demcore -- python -m demcore.mcp_server
@@ -140,6 +144,50 @@ def run_vv_gate(scope: str = "fast") -> dict:
     tail = (p.stdout or "").strip().splitlines()[-3:]
     return {"green": p.returncode == 0, "exit_code": p.returncode,
             "summary": tail}
+
+
+@mcp.tool()
+def get_calibration_schema() -> dict:
+    """JSON Schema of the CalibrationSpec format — the declarative inverse-problem
+    surface (which parameters are unknown, which observables they must reproduce,
+    measured targets).  Read this to learn how to pose a calibration; feed the
+    resulting JSON to compute_gradient / run_calibration."""
+    from .calibration import json_schema as _cal_schema
+    return _cal_schema()
+
+
+@mcp.tool()
+def compute_gradient(calibration_json: str) -> dict:
+    """Given a CalibrationSpec JSON, return the observed values AND the exact
+    Jacobian d(observable)/d(parameter) at the current parameter values,
+    computed by the fixed-point adjoint (NOT finite differencing). This is the
+    differentiable control surface: an agent can request exact gradients to
+    drive calibration, sensitivity analysis or design — instead of black-box
+    search. Honest scope: gradients are validated for the fluidised-bed
+    (Gidaspow) family at the validated bed geometry; other geometries raise."""
+    from .calibration import CalibrationSpec, compute_jacobian
+    spec = CalibrationSpec.model_validate_json(calibration_json)
+    try:
+        return compute_jacobian(spec)
+    except NotImplementedError as exc:
+        return {"error": str(exc)}
+
+
+@mcp.tool()
+def run_calibration(calibration_json: str) -> dict:
+    """Fit a CalibrationSpec's unknown parameters to its measured targets,
+    end to end, by gradient-driven Gauss-Newton over the fixed-point adjoint
+    Jacobian. Every operating point must carry a `target`. Returns the fitted
+    parameters, convergence flag, iteration count and residual history. This is
+    the closed loop: measured observations in, calibrated coefficients out — the
+    differentiable inverse solve an agent would otherwise approximate with many
+    black-box forward runs."""
+    from .calibration import CalibrationSpec, run_calibration as _run
+    spec = CalibrationSpec.model_validate_json(calibration_json)
+    try:
+        return _run(spec)
+    except (NotImplementedError, ValueError) as exc:
+        return {"error": str(exc)}
 
 
 if __name__ == "__main__":

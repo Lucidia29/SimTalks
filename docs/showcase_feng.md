@@ -22,7 +22,8 @@
 | **CPU/GPU 同源 + 位级确定** | ●规模 | ○ | ○ | ○ |
 
 贯穿全部的三句话（对学者）：① 位级确定（双跑 bitwise 一致，atomic-free，EDEM 做不到）；
-② 端到端可微（求解器本身可微，非外挂 ML）；③ agent-native（一份 JSON Scene 描述全部）。
+② 端到端可微（求解器本身可微，非外挂 ML）；③ agent-native（不止描述前向：agent 经 MCP
+直接请求**精确梯度**、跑**端到端可微标定**——见"案例 4 延伸"）。
 
 ---
 
@@ -113,6 +114,38 @@ EDEM/商业 DEM 绝对做不到。**对冯教授最有说服力**（他近年做
 "给目标行为→自动反解微观参数"的端到端 demo（这是方法论新范式，学者最买账）。
 
 **派单**：E 流（PoC-2/3 成果包装成清晰 demo）+ F 流（demo 集成 + 对比图）。**工作量小-中**（PoC 已绿）。
+
+---
+
+## 案例 4 延伸 — Agent-native 可微标定闭环（已实现，2026-06-13，A+Codex loop）
+
+**定位**：把 4b 的可微能力从"一段脚本"升级为 **agent 可直接调用的控制面**。此前 MCP 工具
+只能 run/query/render（前向黑盒）、Scene schema 只能描述前向——agent 拿不到梯度，只能黑盒
+搜索，可微护城河在顶层不可见。本闭环补上这条缝：**可微能力第一次对 agent 可见可调**。
+
+**新增声明式反问题 + 3 个 MCP 工具**（`demcore/calibration.py` + `demcore/mcp_server.py`）：
+- `CalibrationSpec`：声明"标定什么"——未知参数 / 观测量 / 实测目标，与前向 Scene schema 同风格
+  （pydantic、SI 单位、字段级报错、JSON Schema 可发现）。
+- `get_calibration_schema`：agent 学习反问题输入空间。
+- `compute_gradient`：给 CalibrationSpec，返回**精确** d(observable)/d(parameter)（不动点伴随，非有限差分）。
+- `run_calibration`：端到端 Gauss-Newton 反解（实测进、标定系数出）。
+
+**端到端 demo**（`loop_agent/work/demo_calibration.py`，走真 MCP 工具层）：自然语言标定请求 →
+agent 生成 CalibrationSpec → `compute_gradient` 拿灵敏度谱 → `run_calibration` 反解 → 前向校核。
+错初值 (120, 2.2) 反解回 Gidaspow (150, 1.75)，3 工况收敛，前向重算压降与实测**逐位一致**。
+
+**验证（G-line gate 全绿，双盲承自 L2b）**：
+- **G0** 前向观测：声明式 forward 与已证 L2b 代码（独立代码路径）逐位一致 **rel 0**。
+- **G1** 梯度（keystone）：agent 面梯度 vs 独立中心差分 3 工况 **rel 1e-9~1e-6**；vs Codex L2b
+  双盲金标准 @u_s=0.025 **rel ~1e-6**。
+- **G2** 反解：错初值 → 真值 **abs_err ~1e-6**，converged。
+- **G3** 端到端：MCP 工具层 demo 复现闭环；并入 V&V 回归（`tests/test_calibration_tools.py`，4 测全绿）。
+
+**诚实边界**：梯度当前只覆盖流化床 Gidaspow 族 + 已验证床几何（forward 任意几何可跑，adjoint 限
+验证床，越界**显式报错不静默**）；几何泛化的伴随、纯 GPU BiCGStab 是 follow-up。不夸大。
+
+**这体现什么**：agent 不再黑盒试错，而是"声明目标 → 拿精确梯度 → 一步反解"——这是
+agent-native CAE 与传统求解器最本质的差别。governance 见 `loop_agent/{CHARTER,STATE,LEDGER}.md`。
 
 ---
 

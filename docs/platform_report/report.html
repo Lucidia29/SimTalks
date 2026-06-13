@@ -111,6 +111,7 @@
         <tr><td>3　轮—颗粒地面</td><td>11.3k 颗粒，MBD+DEM 双向，RTX 4090D</td><td>机构—颗粒双向力回馈：四条经典 terramechanics 趋势命中（含 z∝W<sup>0.62</sup>）</td></tr>
         <tr><td>4a　休止角反演</td><td>350 球，wp.Tape reverse-mode autodiff</td><td>求解器端到端可微：3 步梯度下降回收 μ<sub>r</sub>=0.200（abs_err=0.0）</td></tr>
         <tr><td>4b　闭合系数反解</td><td>冻结床 n=4–16，稳态不动点伴随</td><td>梯度穿迭代 GMG 流体求解器：双盲 rel ~1e-6、GN 一步反解 (150,1.75)、GPU/CPU parity</td></tr>
+        <tr><td>4c　agent 可微闭环</td><td>3 个 MCP 工具 + 声明式 CalibrationSpec</td><td>可微能力进入 agent 控制面：自然语言目标 → 取精确梯度 → 端到端反解，G0–G3 gate 全绿</td></tr>
       </tbody>
     </table>
     <p class="src">来源：feat/vv:docs/showcase/case1_screw.md 及 result.json；out/case2_big/dp_vs_us.csv；origin/feat/mbd:docs/showcase_case3_wheel.md；docs/showcase/case4a_results.json。</p>
@@ -156,8 +157,9 @@
 
         <!-- Agent 接口层 -->
         <rect x="14" y="10" width="732" height="44" rx="8" fill="#f0f6fc" stroke="#9fbcd8" stroke-width="1"/>
-        <text x="380" y="28" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#16324f">Agent 接口层：声明式 Scene JSON（JSON Schema 校验）＋ MCP 6 工具</text>
-        <text x="380" y="44" text-anchor="middle" font-size="8" fill="#5b6b7d">get_scene_schema · validate_scene · run_scene · query_state · render_snapshot · run_vv_gate</text>
+        <text x="380" y="27" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#16324f">Agent 接口层：声明式 Scene / CalibrationSpec JSON（JSON Schema 校验）＋ MCP 9 工具</text>
+        <text x="380" y="40" text-anchor="middle" font-size="7" fill="#5b6b7d">前向 6：get_scene_schema · validate_scene · run_scene · query_state · render_snapshot · run_vv_gate</text>
+        <text x="380" y="50" text-anchor="middle" font-size="7" fill="#1d4f7c">可微反解 3：get_calibration_schema · compute_gradient · run_calibration</text>
         <line x1="389" y1="54" x2="389" y2="74" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
         <text x="398" y="68" font-size="7.5" fill="#5b6b7d">Scene → 构建 / 运行 / 查询</text>
 
@@ -394,6 +396,24 @@
     </ul>
     <p class="src">数据：loop/LEDGER.md（L2 段）、work/adjoint_steady.py、gate/check_L2b.py。</p>
     <div class="cap"><b>该案例验证：</b>梯度可穿过隐式迭代变系数 GMG 流体求解器（稳态不动点伴随，非外挂代理模型）：双盲对照 Codex 独立有限差分金标准 rel ~10⁻⁶、Gauss-Newton 一步从错初值反解出真闭合系数 (150,1.75)、GPU/CPU parity，能力从 n=4 标度到 n=16。性能口径与 GPU follow-up 如上（不夸大 GPU 速度）。</div>
+
+    <p><b>4c　可微能力进入 agent 控制面——agent-native 可微标定闭环。</b></p>
+    <p><b>动机。</b>4a/4b 证明了求解器可微，但能力此前只存在于专用脚本：agent 接口层（MCP）仅有 run/query/render 等前向工具、Scene schema 仅描述前向，<b>agent 请求不到梯度</b>，对参数标定只能黑盒搜索——可微护城河在顶层不可见。本节把 4b 的可微能力暴露为声明式反问题 + 三个 agent 可直接调用的 MCP 工具，闭合"声明目标 → 取精确梯度 → 反解"的端到端链路。</p>
+    <table>
+      <thead><tr><th style="width:30%">接口</th><th>职责</th></tr></thead>
+      <tbody>
+        <tr><td>CalibrationSpec（声明式反问题）</td><td>声明未知参数 / 观测量 / 实测目标；与前向 Scene schema 同风格（pydantic、SI 单位、字段级报错、JSON Schema 机器可发现）</td></tr>
+        <tr><td>get_calibration_schema</td><td>agent 学习反问题输入空间（导出 JSON Schema）</td></tr>
+        <tr><td>compute_gradient</td><td>给 CalibrationSpec，返回<b>精确</b> d(observable)/d(parameter)——不动点伴随，非有限差分</td></tr>
+        <tr><td>run_calibration</td><td>端到端 Gauss-Newton 反解：实测进、标定系数出</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><b>端到端验证（G-line，gate 全绿，双盲承自 4b/L2b）。</b>G0 声明式前向与已证伴随代码（独立路径）逐位一致 rel 0；G1 agent 面梯度 vs 独立中心差分 3 工况 rel 10⁻⁹–10⁻⁶、vs Codex 双盲金标准 rel ~10⁻⁶；G2 错初值 (120,2.2) 反解回 (150,1.75) abs_err ~10⁻⁶；G3 经真 MCP 工具层跑通自然语言 → CalibrationSpec → 梯度 → 反解 → 前向校核，且并入 V&amp;V 回归。</li>
+      <li><b>诚实边界。</b>梯度当前只覆盖流化床 Gidaspow 族 + 已验证床几何（前向任意几何可跑，伴随限验证床，越界<b>显式报错不静默</b>）；几何泛化伴随、纯 GPU BiCGStab 为 follow-up。</li>
+    </ul>
+    <p class="src">数据：demcore/calibration.py、demcore/mcp_server.py（compute_gradient/run_calibration）、loop_agent/{CHARTER,STATE,LEDGER}.md、loop_agent/gate/check_G0–G3.py、tests/test_calibration_tools.py。</p>
+    <div class="cap"><b>该案例验证：</b>可微能力第一次对 agent 可见可调——agent 不再黑盒试错，而是声明目标后直接取精确梯度并一步反解。这是 agent-native CAE 与传统不可微求解器在交互范式上的本质差别。</div>
   </section>
 
   <!-- ===================== 5 V&V 与工程化纪律 ===================== -->

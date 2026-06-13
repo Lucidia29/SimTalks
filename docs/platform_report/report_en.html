@@ -111,6 +111,7 @@
         <tr><td>3　Wheel–soil</td><td>11.3k particles, two-way MBD+DEM, RTX 4090D</td><td>Mechanism–particle two-way force feedback: four classical terramechanics trends recovered (incl. z∝W<sup>0.62</sup>)</td></tr>
         <tr><td>4a　Angle-of-repose inversion</td><td>350 spheres, wp.Tape reverse-mode autodiff</td><td>End-to-end differentiable solver: 3-step gradient descent recovers μ<sub>r</sub>=0.200 (abs_err=0.0)</td></tr>
         <tr><td>4b　Closure-coefficient inversion</td><td>frozen bed n=4–16, fixed-point adjoint</td><td>Gradient through the iterative GMG fluid solver: double-blind rel ~1e-6, one-step GN recovery of (150,1.75), GPU/CPU parity</td></tr>
+        <tr><td>4c　agent differentiable loop</td><td>3 MCP tools + declarative CalibrationSpec</td><td>The differentiable capability enters the agent control surface: natural-language target → exact gradient → end-to-end inversion; G0–G3 gates all green</td></tr>
       </tbody>
     </table>
     <p class="src">Source: feat/vv:docs/showcase/case1_screw.md and result.json; out/case2_big/dp_vs_us.csv; origin/feat/mbd:docs/showcase_case3_wheel.md; docs/showcase/case4a_results.json.</p>
@@ -156,8 +157,9 @@
 
         <!-- Agent interface layer -->
         <rect x="14" y="10" width="732" height="44" rx="8" fill="#f0f6fc" stroke="#9fbcd8" stroke-width="1"/>
-        <text x="380" y="28" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#16324f">Agent interface: declarative Scene JSON (schema-validated) + 6 MCP tools</text>
-        <text x="380" y="44" text-anchor="middle" font-size="8" fill="#5b6b7d">get_scene_schema · validate_scene · run_scene · query_state · render_snapshot · run_vv_gate</text>
+        <text x="380" y="27" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#16324f">Agent interface: declarative Scene / CalibrationSpec JSON (schema-validated) + 9 MCP tools</text>
+        <text x="380" y="40" text-anchor="middle" font-size="7" fill="#5b6b7d">forward 6: get_scene_schema · validate_scene · run_scene · query_state · render_snapshot · run_vv_gate</text>
+        <text x="380" y="50" text-anchor="middle" font-size="7" fill="#1d4f7c">differentiable 3: get_calibration_schema · compute_gradient · run_calibration</text>
         <line x1="389" y1="54" x2="389" y2="74" stroke="#1d4f7c" stroke-width="1.5" marker-end="url(#ar)"/>
         <text x="398" y="68" font-size="7.5" fill="#5b6b7d">Scene → build / run / query</text>
 
@@ -394,6 +396,24 @@
     </ul>
     <p class="src">Data: loop/LEDGER.md (L2 section), work/adjoint_steady.py, gate/check_L2b.py.</p>
     <div class="cap"><b>This case verifies:</b> the gradient can pass through the implicit iterative variable-coefficient GMG fluid solver (a steady-state fixed-point adjoint, not a bolt-on surrogate): double-blind against the Codex independent finite-difference gold standard at rel ~10⁻⁶, one Gauss–Newton step recovers the true closure coefficients (150,1.75) from a wrong initial guess, GPU/CPU parity, and the capability scales from n=4 to n=16. The performance convention and GPU follow-up are as above (the GPU speed is not overstated).</div>
+
+    <p><b>4c　The differentiable capability enters the agent's control surface — an agent-native differentiable calibration loop.</b></p>
+    <p><b>Motivation.</b> 4a/4b proved the solver is differentiable, but the capability lived only in dedicated scripts: the agent interface (MCP) exposed only forward run/query/render tools, and the Scene schema described only the forward problem, so <b>an agent could not request a gradient</b> — it could only search the parameter space black-box, and the differentiability moat was invisible at the top. This section exposes 4b's differentiable capability as a declarative inverse problem plus three agent-callable MCP tools, closing the end-to-end chain "declare target → obtain exact gradient → invert".</p>
+    <table>
+      <thead><tr><th style="width:30%">Interface</th><th>Role</th></tr></thead>
+      <tbody>
+        <tr><td>CalibrationSpec (declarative inverse problem)</td><td>declares unknown parameters / observables / measured targets; same style as the forward Scene schema (pydantic, SI units, field-addressed errors, machine-discoverable JSON Schema)</td></tr>
+        <tr><td>get_calibration_schema</td><td>the agent learns the inverse-problem input space (exports the JSON Schema)</td></tr>
+        <tr><td>compute_gradient</td><td>given a CalibrationSpec, returns the <b>exact</b> d(observable)/d(parameter) — fixed-point adjoint, not finite differences</td></tr>
+        <tr><td>run_calibration</td><td>end-to-end Gauss–Newton inversion: measurements in, calibrated coefficients out</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><b>End-to-end verification (the G-line, all gates green, double-blind inherited from 4b/L2b).</b> G0: the declarative forward is bitwise-identical (rel 0) to the proven adjoint code via an independent path; G1: the agent-surface gradient vs independent central differences at 3 operating points rel 10⁻⁹–10⁻⁶, and vs the Codex double-blind gold standard rel ~10⁻⁶; G2: a wrong init (120,2.2) inverts back to (150,1.75) at abs_err ~10⁻⁶; G3: through the real MCP tool layer a natural-language request → CalibrationSpec → gradient → inversion → forward check, added to the V&amp;V regression.</li>
+      <li><b>Honest scope.</b> gradients currently cover only the fluidised-bed Gidaspow family at the validated bed geometry (the forward runs at any geometry; the adjoint is restricted to the validated bed and <b>raises explicitly rather than returning a silent wrong gradient</b> out of scope); a geometry-general adjoint and a pure-GPU BiCGStab are follow-ups.</li>
+    </ul>
+    <p class="src">Data: demcore/calibration.py, demcore/mcp_server.py (compute_gradient/run_calibration), loop_agent/{CHARTER,STATE,LEDGER}.md, loop_agent/gate/check_G0–G3.py, tests/test_calibration_tools.py.</p>
+    <div class="cap"><b>This case verifies:</b> the differentiable capability is, for the first time, visible and callable at the agent layer — the agent no longer searches black-box but declares a target and then directly obtains exact gradients and inverts in one step. This is the essential interaction-paradigm difference between agent-native CAE and a traditional non-differentiable solver.</div>
   </section>
 
   <!-- ===================== 5 V&V ===================== -->
