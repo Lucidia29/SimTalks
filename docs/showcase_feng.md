@@ -17,8 +17,8 @@
 ### 三护城河 × 四案例映射
 | 护城河 | 案例 1 螺旋 | 案例 2 流化床 | 案例 3 terramech | 案例 4 可微 |
 |---|---|---|---|---|
-| **可微**（autodiff） | — | ○（曳力系数可微） | — | ●**旗舰** |
-| **多场耦合**（coupling 一等公民） | — | ●CFD-DEM | ●MBD-DEM | — |
+| **可微**（autodiff） | — | ●（曳力系数 4b 已反解） | — | ●**旗舰：4a 接触标定 + 4b 穿两相求解器反解** |
+| **多场耦合**（coupling 一等公民） | — | ●CFD-DEM | ●MBD-DEM | ●**4b = 可微 × CFD-DEM 交点** |
 | **CPU/GPU 同源 + 位级确定** | ●规模 | ○ | ○ | ○ |
 
 贯穿全部的三句话（对学者）：① 位级确定（双跑 bitwise 一致，atomic-free，EDEM 做不到）；
@@ -92,8 +92,17 @@ EDEM/商业 DEM 绝对做不到。**对冯教授最有说服力**（他近年做
   **E 实测（case4a 已完成）**：autodiff 5 / 单参数 bisection 5（**持平，诚实不夸大**）/ 网格 16。
   真护城河是**敏感性谱**（∂α/∂μ_r≈4×∂α/∂μ_s，一次 backward 免费，bisection 给不出）+ 多参数
   O(K) 反向。真实数字见 docs/showcase/case4a_calibration.md（E 交付，待 cherry-pick 入 main）。
-- **4b 曳力闭合反解**（与案例 2 联动）：给"实测"终端速度/压降曲线，autodiff 反解 Schiller-Naumann /
-  Ergun 闭合系数。E 的 PoC-3 已证（一步 Gauss-Newton 收敛）。
+- **4b 曳力闭合反解（已完成 ★旗舰中的旗舰）**：从流化床**稳态压降**，autodiff **穿过迭代 GMG 流体
+  求解器**（adjoint-at-convergence——稳态不动点伴随，在收敛态线性化、不展开迭代）反解 Gidaspow
+  Ergun 闭合系数。**这比 4a 更硬**：4a 是接触链可微，4b 是**梯度穿过隐式流体解**——EDEM/Abaqus
+  的求解器不可微，绝对做不到。**实测（A+Codex 双模型对抗 loop 交付，全程双盲）**：
+  - 梯度 vs Codex 独立有限差分金标准**双盲对账 rel ~1e-6**（dL/dp0、dp1，CPU）
+  - 列缩放 Gauss-Newton **一步**从错初值 (120,2.2) 反解出 Gidaspow (150,1.75)，**abs_err ~1e-6**
+  - 能力 scale：n=4（304 维）→ **n=16（17152 维）**，BiCGStab matrix-free 解不动点伴随线性系统
+  - **GPU(RTX 4090) vs CPU parity rel ~1e-6**（梯度链首次在 GPU 跑通 + 位级量化）
+  - **技术诚实**：n=16 当前混合架构（GPU 跑 step、BiCGStab/装配在 CPU + D2H）GPU 暂无速度优势，
+    纯 GPU BiCGStab + 树形归约消 float-atomic 漂移是 follow-up——不夸大。
+  实现路线 docs/...（loop/LEDGER.md L2 段：L2a 单步混合伴随 → L2b 稳态不动点伴随 → L2c GPU parity）。
 
 **对标锚**：① 步数 autodiff 5 / 单参数 bisection 5 持平 / 网格 16（**诚实不夸大**）；② **敏感性谱**
 ∂α/∂μ_r≈4×∂α/∂μ_s（一次 backward 免费——bisection 给不出的真护城河，数据驱动可辨识性真痛点）；
