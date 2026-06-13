@@ -74,7 +74,30 @@
     **全修 + 回归固化**（`tests/test_coupling_fem_review_fixes.py` 6 项）：变步长 n_sub 重算、
     单 owner guard、退化面拒绝、clamp 重心、surface-compact staging、late-motion 校验、单射 v2n
 12. ✅ 全 FEM+coupling **29 passed**；全仓收齐 351
-13. 🟢 **F1 gate 绿 + 对抗审清 → 待 commit + Rui 验收**
+13. ✅ **F1 已 commit feat/solid（`41fd9e3`），待 Rui 验收 + 主线 A merge**
+
+## feat/solid 现状
+- F0 `103cd79`（验收过）+ F1 `41fd9e3`（验收过）；全仓回归 345 passed,1 skipped
+
+---
+
+## F2 — 双向耦合（DEM⇄FEM）：🔨 实现中（Rui 已启动）
+- ✅ **关键发现**：F2 **零 sim.py 改动** —— `_advance_meshes` 跳过 driven mesh，coupler
+  用 owned-mesh 机制（A 为 MBD 建的）自己写 `msh.points`+`refit()`。**不需 sim.py 写窗口、
+  不需与 B 错峰**。改变 charter 假设，已报 A。
+- ✅ 写 `loop_fem/spec/F2.md`
+- ✅ FemCoupler 加 `bidirectional=True` 模式：owned_meshes=(bound,) + `_fem_to_skin` kernel
+  （msh.points[j]=fem.x[v2n[j]]+origin，device-only G-1）+ refit
+- ✅ **spike 验证机制**（`loop_fem/work/fem_f2_spike.py`）：writeback 2.3e-9、mesh 每步追踪
+  FEM 4.5e-10、力守恒 0、owned-mesh 跑通、零 sim.py
+- ✅ Codex F2 金标准（`b8q0aowig`）+ V&V：双向准静态平衡参考；F2 gate 全 PASS
+- ✅ F2 V&V：F2−F1 颗粒沉降=表面挠度 δ（rel 0）、力=mg、mesh 回写<1e-5、F1/F2 差异、
+  力守恒、单向回退、**sim.py 零 diff**。pytest 10 passed（5 双向 + 5 回归）
+- ✅ Codex 对抗审 F2 delta（`bjrqrq8dq`）：2 fixes（大坐标 fp64 writeback、模式切换 owned_meshes
+  重置）+ 1 known-limit（表面速度=0）全修+固化
+- 🔨 全仓回归 `bp1krzh2q`（pre-review-fix，确认 345 基线；F2 fix 只动 particle_fem 隔离）
+- ⏳ 回归绿 → commit F2 → 报 Rui F2 验收 + 报 A（F0+F1+F2 merge，零 sim.py 写窗口）
+- v1 限制：表面变形速度反馈近似 0（仅准静态/低速，不承诺动态）；大坐标 fp32 mesh 精度
 
 ## 待 Rui 拍板（见 spec §9）
 - primary 动力学锚选「弹性杆纵波速 ν=0」而非悬臂梁（Tet4 locking 理由）

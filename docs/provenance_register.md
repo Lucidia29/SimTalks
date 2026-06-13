@@ -74,9 +74,10 @@
 
 ### F0/F1 — 显式动力学 FEM + DEM→FEM 耦合（solid 线，feat/solid 分支）
 
-> ⚠️ **暂用编号 #33-#37，待主线 A 合并 feat/solid 时统一编号**（避免与主线并行条目撞号）。
+> ⚠️ **暂用编号 #33-#38，待主线 A 合并 feat/solid 时统一编号**（避免与主线并行条目撞号）。
 > 代码内 `# provenance: see register #NN` 注释随之更新。均为公开教科书，状态 `PUBLIC`。
-> #33-#36 = F0（Tet4/Hooke/lumped mass/central diff）；#37 = F1（FemCoupler 单向耦合）。
+> #33-#36 = F0（Tet4/Hooke/lumped mass/central diff）；#37 = F1（FemCoupler 单向）；
+> #38 = F2（FemCoupler 双向，owned-mesh 写回，零 sim.py）。
 
 | # | 算法/技巧 | 所在模块 | 状态 | 公开文献 / 备注 | 登记日 |
 |---|----------|---------|------|----------------|--------|
@@ -85,6 +86,7 @@
 | 35 | lumped mass（体积均分对角化 m_node=Σ ρV_e/4） | demcore/solid/fem_explicit.py | PUBLIC | Hughes 1987 ch.7；Belytschko《Nonlinear FE》ch.6 | 06-13 |
 | 36 | central difference 显式积分（leapfrog：v+=dt·a，x+=dt·v；m_inv 预存只乘 G-6；双缓冲读旧写新 G-3）+ CFL 稳定界（元素特征值真界 2/√(λ_max(M⁻¹K)) + 阻尼限 2·m_node/c） | demcore/solid/fem_explicit.py | PUBLIC | Belytschko ch.6；Hughes ch.9；Courant-Friedrichs-Lewy；Fried（元素谱半径界全局界）。V&V F0：弹性杆纵波速 ν=0 c=√(E/ρ) 实测 2.07%（lumped 偏低，收敛）；同步速度能量漂移 <1e-3 | 06-13 |
 | 37 | DEM→FEM 单向耦合一致节点载荷（颗粒-面接触力按三角重心坐标分配到 FEM 表面 3 节点，Σw=1 力守恒精确；atomic-free per-particle stage→per-node 定序 reduce；FEM/DEM 时标错位子循环；单向不写 DEM mesh） | demcore/coupling/particle_fem.py `FemCoupler` | PUBLIC | 一致节点载荷/面载荷形函数加权为标准 FEM 做法（Hughes）；重心坐标插值为标准几何；最近点查询 Warp mesh_query_point_no_sign（Apache 2.0，同 #8）；atomic-free staging+定序 reduce 镜像 #20/coupling_mesh_feedback（本实现独立设计）；子循环为 CFD-DEM 通行（Tsuji 1993，#32）。V&V F1：力守恒精确(Σ节点力=Σ接触反作用)、重心分配 vs 独立 numpy fp64 逐节点 3.6e-8、压缩沉降 FEM-only vs δ=FH/(EA) <5%、单向 DEM mesh 字节不变。**双盲交叉腿修正**：原误用 Warp mesh_query (u,v) 当 (1-u-v,u,v) 重心（约定不符），改为 cp+顶点显式算重心 | 06-13 |
+| 38 | DEM⇄FEM 双向耦合（FEM 变形后表面顶点写回 DEM mesh + BVH refit，下一步接触变形几何；owned-mesh 机制，零 sim.py 改动） | demcore/coupling/particle_fem.py `FemCoupler(bidirectional=True)` `_fem_to_skin` | PUBLIC | 可变形网格边界=顶点驱动 DEM mesh（mesh #8/9 + owned-mesh 机制 #20 的复用）；coupler 写 msh.points+refit 镜像 ParticleMbdCoupling skin（已合并机制）；F2 复用此机制零 sim.py 核心改动。V&V F2：颗粒骑变形面下沉(F2−F1 沉降=表面挠度 δ rel 0、力=mg)、mesh 回写 vs FEM 节点 <1e-5、F1(mesh 字节不变) vs F2(变形>5e-5)差异、力守恒、bidirectional=False 回退 F1、**git diff sim.py 零改动**。v1 限制：表面变形速度反馈近似 0（DEM 接触只支持刚体 mesh 速度，per-vertex 速度需改 sim.py，backlog） | 06-13 |
 
 > **本实现独立设计点**（非借鉴，登记备案）：①张量形态内力 f_a=V_e·σ·∇N_a（非 Voigt B 矩阵）；
 > ②atomic-free node-centric gather 装配（per-element 出力 → per-node 经 CSR 关联表定序累加，

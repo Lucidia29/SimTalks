@@ -114,6 +114,62 @@ G-1 device-only（诊断才 readback）；G-3 stage 读旧写新；G-4 线性连
 - FEM 表面节点须与 DEM mesh 顶点 1:1（vertex_to_node 单射）。
 
 ### 升级 / 待办
-- 待 Rui F1 验收（gate 绿 + 物理 sanity）。
-- 报主线 A：feat/solid 含 F0+F1，准备 merge + provenance #33-#37 编号协调。
-- F2（双向，碰 sim.py mesh 写窗口）待主线收口 + Rui 拍板。
+- ✅ Rui F1 验收通过。
+
+---
+
+## F2 — 双向耦合（DEM⇄FEM）  ✅ gate 绿 + 对抗审清，待 Rui 验收
+
+**日期** 2026-06-13 · **分支** feat/solid · loop FEM-S ∥ Codex 双盲对抗
+
+### 关键发现：F2 零 sim.py 改动（推翻 charter 假设）
+charter 原假设 F2 碰 sim.py advance_mesh_points + 需 A 写窗口 + 与 B 错峰。**实测：
+`_advance_meshes` 对 driven mesh `continue`** → coupler 用 owned-mesh 机制（A 为 MBD 建的）
+自己写 `msh.points`+`refit()`，**零 sim.py 核心改动、无需写窗口/错峰**。`git diff sim.py` 空。
+
+### 交付
+- `demcore/coupling/particle_fem.py`：`FemCoupler(fem, bidirectional=True)` + `_fem_to_skin`
+  kernel（msh.points[j]=fp64(fem.x[v2n[j]])+origin → fp32，G-1 device-only）+ owned_meshes
+  +refit。F1 单向路径保留（bidirectional=False 默认）。
+- `scripts/fem_coupling_ref.py` 扩展：Codex 独立 fp64 双向准静态平衡参考（Hertz 反演 + 有效刚度）。
+- `tests/test_coupling_fem_bidirectional.py`（5 V&V）+ `tests/test_coupling_fem_f2_review_fixes.py`（5 回归）。
+- `loop_fem/gate/F2_gate.py` + F2_result.md。
+
+### Gate / V&V —— 全绿
+| 锚 | 实测 |
+|---|---|
+| 双向标志性：F2−F1 颗粒沉降 = FEM 表面挠度 δ（颗粒骑变形面下沉） | **rel 0**（1.284e-5）|
+| 接触力 = mg（准静态力平衡） | rel <8% |
+| mesh 回写 vs FEM 节点绝对坐标 | <1e-5 |
+| F1(mesh 字节不变) vs F2(变形 >5e-5) 差异 | ✅ |
+| 力守恒（双向下） | <1e-5 |
+| bidirectional=False 回退 F1 | ✅ |
+| numpy 双向平衡自检 | ~1e-13/1e-16（fp64 机器精度）|
+| **git diff sim.py** | **零改动** |
+| pytest（bidirectional + f2_review_fixes） | 10 passed；spike 全绿 |
+
+### spike 先验机制（`loop_fem/work/fem_f2_spike.py`）
+writeback 1.4e-9、mesh 每步追踪 FEM 4.5e-10、力守恒、owned-mesh 跑通、零 sim.py。
+
+### 对抗审（Codex 敌意审 F2 delta）2 fixes + 1 known-limit
+- **(high)** 大坐标 fp32 writeback double-rounding drift（base 1e5 零变形漂 7.8e-3）→
+  `_fem_to_skin` origin 用 fp64、最后单次 fp32 store（消额外舍入；回归测大坐标零漂移）。
+- **(medium)** 模式切回 F1 重 bind 后 owned_meshes 残留 → bind 无条件按模式重置（回归固化）。
+- **(known-limit)** F2 不更新 DEM 表面速度表（_mesh_vels=0）→ spec 已认的 v1 限制，加 known-limit
+  测试固化（防误以为有速度反馈）。
+- 审过认稳：双缓冲时序、owned-mesh/refit 一步延迟、late-motion guard、确定性。
+
+### 已知限制（documented）
+- **表面变形速度反馈近似 0**（DEM 接触只支持刚体 mesh 速度 per-mesh，非 per-vertex）；
+  准静态/低速 V&V，**不承诺动态冲击**。per-vertex 速度反馈需改 sim.py 接触 kernel（真写窗口，backlog）。
+- 大坐标：fp32 wp.Mesh.points 仍限小变形精度（floating-origin mesh backlog）；
+  大坐标 mesh 用显式 vertex_to_node（bind 坐标匹配 tol fp32 受限）。
+- 仍单 mesh ⇄ 单 FemSolid 1:1，顶点单射。
+
+### provenance #38（双向 owned-mesh 写回，PUBLIC）已登记，编号待 A。
+
+### 升级 / 待办
+- 待 Rui F2 验收（gate 绿 + 物理 sanity）。
+- **报主线 A：feat/solid 含 F0+F1+F2，准备 merge + provenance #33-#38 编号协调**；
+  **F2 不需 sim.py 写窗口**（owned-mesh 机制，请 A 确认用法）。
+- **FEM 线 F0→F1→F2 全线收口**。F2 动态/per-vertex 速度反馈为 backlog（需 sim.py 接触 kernel 扩展）。

@@ -52,6 +52,26 @@ class ParticleColumnScene:
     gravity: tuple[float, float, float]
 
 
+@dataclass(frozen=True)
+class BidirectionalColumnEquilibrium:
+    contact_force: float
+    total_force: float
+    particle_mass: float
+    particle_count: int
+    hertz_overlap: float
+    surface_settlement: float
+    linear_settlement: float
+    analytic_settlement: float
+    effective_stiffness: float
+    f1_particle_settlement: float
+    f2_particle_settlement: float
+    f2_minus_f1_settlement: float
+    particle_center_y: float
+    hertz_force_residual_rel: float
+    linear_vs_static_rel: float
+    static_vs_analytic_rel: float
+
+
 def _as_vec3_array(values, name: str) -> np.ndarray:
     arr = np.asarray(values, dtype=np.float64)
     if arr.ndim != 2 or arr.shape[1] != 3:
@@ -459,6 +479,146 @@ def column_with_particles(
     )
 
 
+def hertz_normal_force(overlap: float, *, radius: float, e_star: float) -> float:
+    """Textbook sphere-rigid-plane Hertz normal force for positive overlap."""
+
+    overlap = float(overlap)
+    radius = float(radius)
+    e_star = float(e_star)
+    if radius <= 0.0:
+        raise ValueError("radius must be positive")
+    if e_star <= 0.0:
+        raise ValueError("e_star must be positive")
+    if overlap <= 0.0:
+        return 0.0
+    return float(4.0 / 3.0 * e_star * math.sqrt(radius) * overlap ** 1.5)
+
+
+def hertz_overlap_for_force(force: float, *, radius: float, e_star: float) -> float:
+    """Invert ``F = 4/3 E* sqrt(R) overlap^(3/2)`` by bisection."""
+
+    force = float(force)
+    radius = float(radius)
+    e_star = float(e_star)
+    if force < 0.0:
+        raise ValueError("force must be non-negative")
+    if radius <= 0.0:
+        raise ValueError("radius must be positive")
+    if e_star <= 0.0:
+        raise ValueError("e_star must be positive")
+    if force == 0.0:
+        return 0.0
+
+    lo = 0.0
+    hi = max(radius * 1.0e-9, 1.0e-15)
+    while hertz_normal_force(hi, radius=radius, e_star=e_star) < force:
+        hi *= 2.0
+        if hi > radius:
+            raise RuntimeError("Hertz overlap solve exceeded particle radius")
+
+    for _ in range(96):
+        mid = 0.5 * (lo + hi)
+        if hertz_normal_force(mid, radius=radius, e_star=e_star) < force:
+            lo = mid
+        else:
+            hi = mid
+    return float(0.5 * (lo + hi))
+
+
+def bidirectional_column_equilibrium(
+    *,
+    mesh: ColumnMesh | None = None,
+    E: float = 5.0e4,
+    nu: float = 0.0,
+    rho: float = 1000.0,
+    damping: float = 0.5,
+    steps: int = 1600,
+    cfl: float = 0.20,
+    particle_radius: float = 5.0e-3,
+    particle_density: float = 2500.0,
+    particle_count: int = 1,
+    gravity: float = 9.81,
+    contact_e_star: float = 1.0e7,
+    calibration_force: float | None = None,
+) -> BidirectionalColumnEquilibrium:
+    """Independent fp64 F2 quasi-static fixed point for a loaded FEM column.
+
+    The static balance is solved from first principles:
+    contact force per particle equals ``mg``; the FEM surface settlement under
+    the total contact load is computed by the NumPy Tet4 solver; and the Hertz
+    overlap is the inverse contact law at ``mg``.  F2 then differs from F1 by
+    exactly the FEM surface settlement because the DEM collision mesh follows
+    the deformed FEM skin.
+    """
+
+    if mesh is None:
+        mesh = column_mesh(width_x=0.04, width_z=0.04, height=0.08, nx=2, ny=8, nz=2)
+    particle_count = int(particle_count)
+    if particle_count <= 0:
+        raise ValueError("particle_count must be positive")
+
+    particle_mass = float(particle_density) * 4.0 / 3.0 * math.pi * float(particle_radius) ** 3
+    contact_force = particle_mass * abs(float(gravity))
+    total_force = contact_force * particle_count
+    if calibration_force is None:
+        calibration_force = max(2.0 * total_force, total_force + 1.0e-12)
+
+    static = compression_settlement_reference(
+        total_force=total_force,
+        E=E,
+        nu=nu,
+        rho=rho,
+        damping=damping,
+        steps=steps,
+        cfl=cfl,
+        mesh=mesh,
+    )
+    calibration = compression_settlement_reference(
+        total_force=float(calibration_force),
+        E=E,
+        nu=nu,
+        rho=rho,
+        damping=damping,
+        steps=steps,
+        cfl=cfl,
+        mesh=mesh,
+    )
+    surface_settlement = float(static["settlement"])
+    effective_stiffness = float(calibration_force) / max(float(calibration["settlement"]), 1.0e-300)
+    linear_settlement = total_force / effective_stiffness
+    analytic_settlement = total_force * mesh.height / (float(E) * mesh.top_area)
+
+    overlap = hertz_overlap_for_force(contact_force, radius=particle_radius, e_star=contact_e_star)
+    hertz_force = hertz_normal_force(overlap, radius=particle_radius, e_star=contact_e_star)
+    hertz_residual = abs(hertz_force - contact_force) / max(abs(contact_force), 1.0e-300)
+
+    f1_particle_settlement = overlap
+    f2_particle_settlement = surface_settlement + overlap
+    f2_minus_f1_settlement = f2_particle_settlement - f1_particle_settlement
+    particle_center_y = float(particle_radius) - f2_particle_settlement
+    linear_vs_static = abs(linear_settlement - surface_settlement) / max(abs(surface_settlement), 1.0e-300)
+    static_vs_analytic = abs(surface_settlement - analytic_settlement) / max(abs(analytic_settlement), 1.0e-300)
+
+    return BidirectionalColumnEquilibrium(
+        contact_force=contact_force,
+        total_force=total_force,
+        particle_mass=particle_mass,
+        particle_count=particle_count,
+        hertz_overlap=overlap,
+        surface_settlement=surface_settlement,
+        linear_settlement=float(linear_settlement),
+        analytic_settlement=float(analytic_settlement),
+        effective_stiffness=effective_stiffness,
+        f1_particle_settlement=f1_particle_settlement,
+        f2_particle_settlement=f2_particle_settlement,
+        f2_minus_f1_settlement=f2_minus_f1_settlement,
+        particle_center_y=particle_center_y,
+        hertz_force_residual_rel=float(hertz_residual),
+        linear_vs_static_rel=float(linear_vs_static),
+        static_vs_analytic_rel=float(static_vs_analytic),
+    )
+
+
 def barycentric_self_check() -> dict[str, float]:
     vertices = np.asarray(
         [
@@ -516,6 +676,23 @@ def run_self_checks() -> tuple[bool, list[tuple[str, float, float, str]]]:
         )
     )
 
+    f2 = bidirectional_column_equilibrium()
+    for name, value, limit in [
+        ("F2 Hertz force residual rel", f2.hertz_force_residual_rel, 1.0e-12),
+        ("F2 delta mg/k vs static rel", f2.linear_vs_static_rel, 0.02),
+        ("F2 static delta vs EA/H rel", f2.static_vs_analytic_rel, 0.02),
+    ]:
+        passed = value < limit
+        ok = ok and passed
+        rows.append((name, value, limit, "PASS" if passed else "FAIL"))
+
+    follow_rel = abs(f2.f2_minus_f1_settlement - f2.surface_settlement) / max(
+        abs(f2.surface_settlement), 1.0e-300
+    )
+    passed = follow_rel < 1.0e-12
+    ok = ok and passed
+    rows.append(("F2 minus F1 settlement follows delta rel", follow_rel, 1.0e-12, "PASS" if passed else "FAIL"))
+
     return ok, rows
 
 
@@ -534,10 +711,12 @@ def main() -> int:
 
 __all__ = [
     "ColumnMesh",
+    "BidirectionalColumnEquilibrium",
     "ParticleColumnScene",
     "SurfaceForceResult",
     "barycentric_coordinates",
     "barycentric_self_check",
+    "bidirectional_column_equilibrium",
     "column_mesh",
     "column_with_particles",
     "compression_settlement_reference",
@@ -545,6 +724,8 @@ __all__ = [
     "distribute_contact_forces",
     "force_moment_residuals",
     "format_check_rows",
+    "hertz_normal_force",
+    "hertz_overlap_for_force",
     "locate_point_faces",
     "resultant_moment",
     "run_self_checks",

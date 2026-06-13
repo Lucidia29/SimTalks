@@ -46,7 +46,8 @@ Placement note: FemCoupler lives here (next to its kernels) mirroring
 ParticleMbdCoupling in particle_mbd.py, importing the Coupler ABC from
 core/couplers.py (which it does not modify).
 
-# provenance: see register #37 (pending number coord. with mainline A)
+# provenance: see register #37 (F1 one-way), #38 (F2 bidirectional)
+#             (pending number coord. with mainline A)
 """
 import numpy as np
 import warp as wp
@@ -144,6 +145,27 @@ def _fem_reduce_force(
     f_ext[vertex_to_node[sv]] = fs
 
 
+@wp.kernel
+def _fem_to_skin(
+    fem_x: wp.array(dtype=wp.vec3),           # FEM node positions (centroid frame, fp32)
+    vertex_to_node: wp.array(dtype=wp.int32), # surface vertex -> FEM node
+    origin: wp.vec3d,                         # FEM centroid-frame origin (absolute, fp64)
+    points: wp.array(dtype=wp.vec3),          # bound mesh vertex positions (written)
+):
+    """F2 downstream: write each bound-mesh vertex to its FEM node's absolute
+    position (centroid frame + origin). The centroid->absolute reconstruction
+    adds the origin in fp64 and rounds to fp32 only on the final store — a fp32
+    `centered + origin` double-rounding otherwise drifts the mesh at large
+    coordinates (a 1e5 mesh drifts ~1e-2 even at zero deformation). Device-only
+    (G-1); the coupler refits the BVH so the next DEM step sees the deformed
+    surface. (The fp32 wp.Mesh.points itself still bounds small-deformation
+    precision at large absolute coords — floating-origin mesh is backlog.)"""
+    j = wp.tid()
+    p = fem_x[vertex_to_node[j]]
+    pos = wp.vec3d(wp.float64(p[0]), wp.float64(p[1]), wp.float64(p[2])) + origin
+    points[j] = wp.vec3(wp.float32(pos[0]), wp.float32(pos[1]), wp.float32(pos[2]))
+
+
 class FemCoupler(Coupler):
     """One-way DEM->FEM coupling: DEM contact forces deform a FemSolid.
 
@@ -164,12 +186,20 @@ class FemCoupler(Coupler):
     """
 
     name = "particle_fem"
-    owned_meshes = ()        # one-way: drives no mesh motion (F2 changes this)
+    owned_meshes = ()        # set per-instance in bind() (F2 owns its mesh)
     MAX_SUBCYCLES = 100000   # runaway guard: warn if the FEM CFL forces more
 
-    def __init__(self, fem):
+    def __init__(self, fem, bidirectional=False):
+        """bidirectional=False (F1): one-way, the bound mesh stays static.
+        bidirectional=True (F2): the FEM deformation is written back to the
+        bound mesh each step (owned-mesh mechanism + BVH refit), so the DEM
+        contacts the deformed surface — no sim.py change."""
         self.fem = fem
         self.device = fem.device
+        self.bidirectional = bool(bidirectional)
+        self.owned_meshes = ()        # set in bind() if bidirectional
+        self._msh = None
+        self._origin_vec = None
         self._mesh_index = None
         self._bound_partner = None
         self._mesh_id = None
@@ -256,6 +286,14 @@ class FemCoupler(Coupler):
         # generous closest-point search radius: the contact point is already on
         # the surface, so any radius above mesh extent + fp slack suffices.
         self._max_dist = max(extent, 1.0) * 10.0
+        # F2: own the mesh so _advance_meshes skips it and we write its points.
+        # owned_meshes is reset unconditionally to the current mode (a stale
+        # (mesh,) from an earlier bidirectional bind would otherwise leave the
+        # mesh coupler-driven while update() no longer writes it — a half state).
+        self._msh = sim.meshes[mesh_index]
+        o = self.fem._origin               # fp64 origin: add in fp64 in-kernel
+        self._origin_vec = wp.vec3d(float(o[0]), float(o[1]), float(o[2]))
+        self.owned_meshes = (int(mesh_index),) if self.bidirectional else ()
         return self
 
     def register(self, sim):
@@ -322,6 +360,13 @@ class FemCoupler(Coupler):
         sub_dt = dt / n_sub
         for _ in range(n_sub):
             self.fem.step(sub_dt, f_ext=self._fem_fext)
+        # F2 downstream: write the deformed FEM surface back to the (owned) mesh
+        # and refit the BVH, so the next DEM step contacts the deformed surface.
+        if self.bidirectional:
+            wp.launch(_fem_to_skin, dim=self._n_vert, device=sim.device,
+                      inputs=[self.fem.x, self._v2n, self._origin_vec,
+                              self._msh.points])
+            self._msh.refit()
 
     def dropped_contacts(self):
         """Diagnostic: number of bound-mesh contacts whose closest-point query
