@@ -46,7 +46,7 @@
     - 产出：`work/adjoint_steady.py` · `work/fd_reference_steady.py`（Codex）· `gate/check_L2b.py`（exit 0）· `work/spike_fixedpoint.py`（扩含 p）· `work/case4b_invert.py`（GN 反解 demo）。
     - **验收 (2) GN 反解 🟢 PASS**：从错初值 (120,2.2)，列缩放纯 Gauss-Newton **一步**收敛到 (150,1.75)，abs_err (-6.8e-6, 1.0e-8)。3 工况 u_s∈{0.015,0.025,0.035} 凑满秩；列缩放（θ/ref）解 θ0~150 vs θ1~1.75 两量级悬殊致的 JᵀJ 病态（原 LM 阻尼在小梯度 θ0 方向占比过大、收敛慢）。**Case 4b 完整闭环：流化床稳态 Δp 观测 → 不动点伴随梯度 → GN 反解 Gidaspow 系数。**
     - **Rui 验收：⬜ 待签**（gate (1) + GN (2) 均绿）
-  - **L2c**（扩展）：GPU 规模化（nmb1）+ 可选耦合动 eps。
+  - **L2c 🟢 GPU parity PASS（2026-06-13，nmb1 RTX 4090）**：同一不动点伴随 L2_DEVICE=cuda 跑，**GPU dL/dθ 与 CPU 逐位一致**——dL/dp0=6.5973676741e-02、dp1=1.8303947449e+00（GPU==CPU 全位，steady res 2.85e-11、BiCGStab 3 iters 也逐位同）。超预期：蓝图预判 GPU float-atomic 漂移 rel 1e-6~1e-4，实测 fp64+n=4 归约顺序稳定→零漂移。一次验证：完整可微链（不动点伴随+record_func 桥+BiCGStab）**首次在 GPU 跑通**、warp cuda tape+record_func 机制 GPU 工作、GPU/CPU 位级 parity。前置：main 自包含化（合 flow params two_phase，commit ee50ffd）。剩 n=8/16 大规模 scaling（可选性能展示，非闭环必需）。
 - **观测量**：excess Δp = p_face − ρf·g·L（case2:142-148），已实测单调于 u_s。
 - **Rui 验收**：⬜（按子阶梯逐个验收）
 
