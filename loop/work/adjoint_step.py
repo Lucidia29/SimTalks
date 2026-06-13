@@ -28,9 +28,11 @@ from demcore.fluid.two_phase import (                       # noqa: E402
 wp.init()
 DEV = "cpu"
 
-# tiny frozen-bed scene (case2 tiny constants)
+# frozen-bed scene (case2 constants); L2_SCALE=big → n=16 for the GPU scaling run
 RHO_F, MU_F, RHO_P, G = 1000.0, 1.0e-3, 2500.0, 9.81
-R, SPC, ROW, N, LAYERS = 5.0e-4, 2.1, 8, 4, 4
+R, SPC = 5.0e-4, 2.1
+ROW, N, LAYERS = {"tiny": (8, 4, 4), "big": (32, 16, 12)}.get(
+    os.environ.get("L2_SCALE", "tiny"), (8, 4, 4))
 A = SPC * R
 L = ROW * A / 0.95
 H = L / N

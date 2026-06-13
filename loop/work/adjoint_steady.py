@@ -106,7 +106,7 @@ def _make_solver(t0, t1, u_s=U_S):
     f.set_porosity(build_eps())
     f.params = wp.array([t0, t1, 0.15, 0.687, 2.65, 0.44, MU_F, RHO_F],
                         dtype=float, device=DEV, requires_grad=True)
-    info = f.run_to_steady(steady_tol=1e-9, max_steps=2000, check_every=50)
+    info = f.run_to_steady(steady_tol=1e-9, max_steps=12000, check_every=50)
     u_s_, v_s_, w_s_, p_s_ = (f.u.numpy().copy(), f.v.numpy().copy(),
                               f.w.numpy().copy(), f.p.numpy().copy())
     excess = _excess_dp(f)
@@ -246,7 +246,11 @@ def steady_adjoint_grad(t0=150.0, t1=1.75, u_s=U_S):
 
 
 if __name__ == "__main__":
+    import time
+    t0 = time.time()
     g0, g1, excess, info, hist = steady_adjoint_grad(150.0, 1.75)
+    wall = time.time() - t0
+    print(f"[L2c scale] N={N} device={DEV}  state_dim={_O[4]}  wall={wall:.1f}s")
     print(f"steady: steps={info['steps']} res={info['residual']:.2e} excess_dp={excess:.4f}")
     print(f"BiCGStab: {len(hist)} iters, final res={hist[-1]:.2e}")
     print(f"[L2b adjoint] dL/dp0 = {g0:.10e}")
