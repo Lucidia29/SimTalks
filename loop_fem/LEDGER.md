@@ -118,7 +118,7 @@ G-1 device-only（诊断才 readback）；G-3 stage 读旧写新；G-4 线性连
 
 ---
 
-## F2 — 双向耦合（DEM⇄FEM）  ✅ gate 绿 + 对抗审清，待 Rui 验收
+## F2 — 双向耦合（DEM⇄FEM）  ✅ **Rui 验收通过（2026-06-13）** · commit `daf0a3c`
 
 **日期** 2026-06-13 · **分支** feat/solid · loop FEM-S ∥ Codex 双盲对抗
 
@@ -169,7 +169,32 @@ writeback 1.4e-9、mesh 每步追踪 FEM 4.5e-10、力守恒、owned-mesh 跑通
 ### provenance #38（双向 owned-mesh 写回，PUBLIC）已登记，编号待 A。
 
 ### 升级 / 待办
-- 待 Rui F2 验收（gate 绿 + 物理 sanity）。
-- **报主线 A：feat/solid 含 F0+F1+F2，准备 merge + provenance #33-#38 编号协调**；
-  **F2 不需 sim.py 写窗口**（owned-mesh 机制，请 A 确认用法）。
-- **FEM 线 F0→F1→F2 全线收口**。F2 动态/per-vertex 速度反馈为 backlog（需 sim.py 接触 kernel 扩展）。
+- ✅ **Rui F2 验收通过（2026-06-13）。FEM 线 F0→F1→F2 全线收口。**
+- 已报主线 A：feat/solid 含 F0+F1+F2 就绪 merge（零 sim.py 写窗口，provenance #33-#38 待编号）。
+
+---
+
+## F3 — 双向动态耦合（per-vertex 表面速度反馈）  ✅ coupler 收尾，待 A merge
+
+**日期** 2026-06-13 · **分支** feat/solid（sync 到 main HEAD d0adbfc 后）
+
+### 分工（A↔FEM-S 协作，跨 sim.py 写窗口）
+- **A 写 sim.py 消费侧**（hook `6eecdc1`）：接触 kernel deformable 分支按 per-vertex 速度场
+  重心插值 vmesh，取代刚体 v+ω×r；默认非 deformable 逐位一致。A 自验 43 passed。
+- **FEM-S 写 coupler 侧**（本交付）：`FemCoupler(fem, bidirectional=True, dynamic=True)`，
+  `_fem_vel_to_skin` 每步写 `vv[off+j]=fem_v[v2n[j]]`（**无 origin**，速度帧不变，比 F2 简单）；
+  register 时 `mark_mesh_deformable` + 缓存 offset；vv 每步 re-fetch。F1/F2（dynamic=False）字节不变。
+  **FEM-S 不碰 sim.py**（A 的）。
+
+### V&V（`tests/test_coupling_fem_dynamic.py` 4 项 + spike，23 passed 含 A hook 回归）
+- 弹性 sanity：运动墙 v 撞静止颗粒 → ~2v（几何即给）。
+- **运动墙恢复系数**：标定 e≈0.539 → 解析 (1+e)v=0.7697，**F3 实测 0.7698（rel 0.000）命中**；
+  F2（面速度读 0）=0.7433 偏 → 速度反馈生效且物理正确。
+- F3≠F2（|Δ|/v=0.053）；dynamic 需 bidirectional（响亮拒绝）。
+
+### provenance #39（变形面 per-vertex 速度入接触相对速度），编号待 A。
+
+### 升级 / 待办
+- commit feat/solid → 报 A merge。
+- 转 **D1（可微 FEM-only）**：loop_dfem 线，fem_forward(scene,θ) + run_to_rest + 参数叶子 (E,ν)。
+- backlog：Tet10/塑性、staging 规模化、floating-origin mesh；F3 动态冲击稳定性加固。
