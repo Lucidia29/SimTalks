@@ -156,16 +156,75 @@ def _prolong_add(pf: wp.array2d(dtype=wp.float64),
     pf[i, j] = pf[i, j] + val
 
 
-@wp.kernel
-def _acc_sum(a: wp.array2d(dtype=wp.float64), acc: wp.array(dtype=wp.float64)):
-    i, j = wp.tid()
-    wp.atomic_add(acc, 0, a[i, j])
+# --------------------------------------------------------------------------
+# Deterministic fixed-order reductions.  These replace float-atomic
+# accumulation so the residual norm and the gauge mean are bit-reproducible
+# on the GPU: an atomic_add into one cell sums in a hardware-dependent order,
+# and fp64 non-associativity then drifts the last bits -- enough at n=16 to
+# change the outer (BiCGStab) iteration count and break GPU<->GPU bitwise
+# parity (platform report, case 4b, n=16: dp rel ~1e-6).
+#
+# Each output element sums a fixed slice in a fixed ascending order with NO
+# atomics (the same atomic-free discipline as the DEM contact reduction):
+# (n,n,n) --redk--> (n,n) --redj--> (n,) --redi--> scalar.  The longest
+# dependent add-chain is ~n per stage (not n^3), so CPU<->GPU FMA/rounding
+# differences stay well under the 1e-12 parity bar, while same-device runs
+# are bit-identical.  The per-size scratch (_red2/_red1) is owned by the
+# solver instance, so -- exactly like the reused level buffers -- one
+# instance serves one thread at a time (not re-entrant).
+# --------------------------------------------------------------------------
 
 
 @wp.kernel
-def _acc_sq(a: wp.array2d(dtype=wp.float64), acc: wp.array(dtype=wp.float64)):
+def _redk_sum_3d(a: wp.array3d(dtype=wp.float64),
+                 out: wp.array2d(dtype=wp.float64), nk: int):
     i, j = wp.tid()
-    wp.atomic_add(acc, 0, a[i, j] * a[i, j])
+    s = wp.float64(0.0)
+    for k in range(nk):
+        s = s + a[i, j, k]
+    out[i, j] = s
+
+
+@wp.kernel
+def _redk_sq_3d(a: wp.array3d(dtype=wp.float64),
+                out: wp.array2d(dtype=wp.float64), nk: int):
+    i, j = wp.tid()
+    s = wp.float64(0.0)
+    for k in range(nk):
+        v = a[i, j, k]
+        s = s + v * v
+    out[i, j] = s
+
+
+@wp.kernel
+def _redj_sum_2d(a: wp.array2d(dtype=wp.float64),
+                 out: wp.array(dtype=wp.float64), nj: int):
+    i = wp.tid()
+    s = wp.float64(0.0)
+    for j in range(nj):
+        s = s + a[i, j]
+    out[i] = s
+
+
+@wp.kernel
+def _redj_sq_2d(a: wp.array2d(dtype=wp.float64),
+                out: wp.array(dtype=wp.float64), nj: int):
+    i = wp.tid()
+    s = wp.float64(0.0)
+    for j in range(nj):
+        v = a[i, j]
+        s = s + v * v
+    out[i] = s
+
+
+@wp.kernel
+def _redi_1d(a: wp.array(dtype=wp.float64),
+             out: wp.array(dtype=wp.float64), ni: int):
+    # single thread: fixed-order final sum of the (n,) partials
+    s = wp.float64(0.0)
+    for m in range(ni):
+        s = s + a[m]
+    out[0] = s
 
 
 @wp.kernel
@@ -231,13 +290,21 @@ class PoissonGMG2D:
                 "r": wp.zeros((sz, sz), dtype=wp.float64, device=device),
             })
         self._acc = wp.zeros(1, dtype=wp.float64, device=device)
+        # per-size scratch for the deterministic reduction (row partials)
+        self._red1 = {sz: wp.zeros(sz, dtype=wp.float64, device=device)
+                      for sz in self.sizes}
 
-    # -- reductions -------------------------------------------------------
-    def _mean(self, arr2d, n):
-        self._acc.zero_()
-        wp.launch(_acc_sum, dim=(n, n), inputs=[arr2d, self._acc],
+    # -- reductions (deterministic fixed-order; GPU bit-reproducible) ------
+    def _det_sum(self, arr2d, n, square):
+        r1 = self._red1[n]
+        kern = _redj_sq_2d if square else _redj_sum_2d
+        wp.launch(kern, dim=n, inputs=[arr2d, r1, n], device=self.device)
+        wp.launch(_redi_1d, dim=1, inputs=[r1, self._acc, n],
                   device=self.device)
-        return float(self._acc.numpy()[0]) / float(n * n)
+        return float(self._acc.numpy()[0])
+
+    def _mean(self, arr2d, n):
+        return self._det_sum(arr2d, n, False) / float(n * n)
 
     def _zero_mean(self, arr2d, n):
         m = self._mean(arr2d, n)
@@ -245,10 +312,7 @@ class PoissonGMG2D:
                   device=self.device)
 
     def _l2(self, arr2d, n):
-        self._acc.zero_()
-        wp.launch(_acc_sq, dim=(n, n), inputs=[arr2d, self._acc],
-                  device=self.device)
-        return math.sqrt(float(self._acc.numpy()[0]))
+        return math.sqrt(self._det_sum(arr2d, n, True))
 
     # -- per-level ops ----------------------------------------------------
     def _smooth(self, lvl, sweeps):
@@ -485,20 +549,6 @@ def _prolong_add_3d(pf: wp.array3d(dtype=wp.float64),
 
 
 @wp.kernel
-def _acc_sum_3d(a: wp.array3d(dtype=wp.float64),
-                acc: wp.array(dtype=wp.float64)):
-    i, j, k = wp.tid()
-    wp.atomic_add(acc, 0, a[i, j, k])
-
-
-@wp.kernel
-def _acc_sq_3d(a: wp.array3d(dtype=wp.float64),
-               acc: wp.array(dtype=wp.float64)):
-    i, j, k = wp.tid()
-    wp.atomic_add(acc, 0, a[i, j, k] * a[i, j, k])
-
-
-@wp.kernel
 def _sub_scalar_3d(a: wp.array3d(dtype=wp.float64), val: wp.float64):
     i, j, k = wp.tid()
     a[i, j, k] = a[i, j, k] - val
@@ -685,13 +735,25 @@ class PoissonGMG3D:
                 "r": wp.zeros((sz, sz, sz), dtype=wp.float64, device=device),
             })
         self._acc = wp.zeros(1, dtype=wp.float64, device=device)
+        # per-size scratch for the deterministic reduction (slab/row partials)
+        self._red2 = {sz: wp.zeros((sz, sz), dtype=wp.float64, device=device)
+                      for sz in self.sizes}
+        self._red1 = {sz: wp.zeros(sz, dtype=wp.float64, device=device)
+                      for sz in self.sizes}
 
-    # -- reductions -------------------------------------------------------
-    def _mean(self, arr, n):
-        self._acc.zero_()
-        wp.launch(_acc_sum_3d, dim=(n, n, n), inputs=[arr, self._acc],
+    # -- reductions (deterministic fixed-order; GPU bit-reproducible) ------
+    def _det_sum(self, arr, n, square):
+        r2 = self._red2[n]
+        r1 = self._red1[n]
+        kern = _redk_sq_3d if square else _redk_sum_3d
+        wp.launch(kern, dim=(n, n), inputs=[arr, r2, n], device=self.device)
+        wp.launch(_redj_sum_2d, dim=n, inputs=[r2, r1, n], device=self.device)
+        wp.launch(_redi_1d, dim=1, inputs=[r1, self._acc, n],
                   device=self.device)
-        return float(self._acc.numpy()[0]) / float(n ** 3)
+        return float(self._acc.numpy()[0])
+
+    def _mean(self, arr, n):
+        return self._det_sum(arr, n, False) / float(n ** 3)
 
     def _zero_mean(self, arr, n):
         m = self._mean(arr, n)
@@ -699,10 +761,7 @@ class PoissonGMG3D:
                   inputs=[arr, wp.float64(m)], device=self.device)
 
     def _l2(self, arr, n):
-        self._acc.zero_()
-        wp.launch(_acc_sq_3d, dim=(n, n, n), inputs=[arr, self._acc],
-                  device=self.device)
-        return math.sqrt(float(self._acc.numpy()[0]))
+        return math.sqrt(self._det_sum(arr, n, True))
 
     # -- per-level ops ----------------------------------------------------
     def _smooth(self, lvl, sweeps):
@@ -848,6 +907,11 @@ class PoissonGMGVar3D:
                 "cz": z((sz, sz, sz + 1)),
             })
         self._acc = wp.zeros(1, dtype=wp.float64, device=device)
+        # per-size scratch for the deterministic reduction (slab/row partials)
+        self._red2 = {sz: wp.zeros((sz, sz), dtype=wp.float64, device=device)
+                      for sz in self.sizes}
+        self._red1 = {sz: wp.zeros(sz, dtype=wp.float64, device=device)
+                      for sz in self.sizes}
         self._coeff_set = False
 
     # -- coefficient hierarchy (all device) --------------------------------
@@ -874,11 +938,18 @@ class PoissonGMGVar3D:
         self._coeff_set = True
 
     # -- reductions (shared shapes with the constant solver) ---------------
-    def _mean(self, arr, n):
-        self._acc.zero_()
-        wp.launch(_acc_sum_3d, dim=(n, n, n), inputs=[arr, self._acc],
+    def _det_sum(self, arr, n, square):
+        r2 = self._red2[n]
+        r1 = self._red1[n]
+        kern = _redk_sq_3d if square else _redk_sum_3d
+        wp.launch(kern, dim=(n, n), inputs=[arr, r2, n], device=self.device)
+        wp.launch(_redj_sum_2d, dim=n, inputs=[r2, r1, n], device=self.device)
+        wp.launch(_redi_1d, dim=1, inputs=[r1, self._acc, n],
                   device=self.device)
-        return float(self._acc.numpy()[0]) / float(n ** 3)
+        return float(self._acc.numpy()[0])
+
+    def _mean(self, arr, n):
+        return self._det_sum(arr, n, False) / float(n ** 3)
 
     def _zero_mean(self, arr, n):
         m = self._mean(arr, n)
@@ -886,10 +957,7 @@ class PoissonGMGVar3D:
                   inputs=[arr, wp.float64(m)], device=self.device)
 
     def _l2(self, arr, n):
-        self._acc.zero_()
-        wp.launch(_acc_sq_3d, dim=(n, n, n), inputs=[arr, self._acc],
-                  device=self.device)
-        return math.sqrt(float(self._acc.numpy()[0]))
+        return math.sqrt(self._det_sum(arr, n, True))
 
     # -- per-level ops ------------------------------------------------------
     def _smooth(self, lvl, sweeps):

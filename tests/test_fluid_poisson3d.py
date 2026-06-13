@@ -31,11 +31,16 @@ def _mms(n):
     return h, p_exact, b
 
 
-def _run(n, tol=1e-10, max_cycles=50):
+def _dev():
     wp.init()
+    return "cuda" if wp.is_cuda_available() else "cpu"
+
+
+def _run(n, tol=1e-10, max_cycles=50):
+    dev = _dev()
     h, p_exact, b = _mms(n)
-    solver = PoissonGMG3D(n, h, device="cpu")
-    b_wp = wp.array(b, dtype=wp.float64, device="cpu")
+    solver = PoissonGMG3D(n, h, device=dev)
+    b_wp = wp.array(b, dtype=wp.float64, device=dev)
     p_wp, info = solver.solve(b_wp, tol=tol, max_cycles=max_cycles)
     p = p_wp.numpy()
     p = p - p.mean()
