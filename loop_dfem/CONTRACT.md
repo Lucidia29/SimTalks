@@ -28,6 +28,14 @@ FEM-S 暴露一个**可微就绪**的前向 + 收敛态/step 钩子,镜像 two_p
   E 出 given-contact-set 冻结 + 线性化套路（E-14/diff_feasibility）+ 审 A/FEM-S 的实现。
 - **E 交付物**：harness 作可复用 pattern（伴随脚手架 + tape 管理 + 冻结）+ 线性化 review。
 - **不拥有**：生产 calibration（A 的 G-line）。
+- ⚠️ **精度铁律（A spike 实测发现，2026-06-13）**：FemSolid 状态是 **fp32**（`self.x` 等，
+  与 case4b 的 two_phase **fp64** 不同）。后果：
+  1. **不要用 FD 穿 fp32 显式求解器测梯度/谱**——A 试过（loop_dfem 的 FD power-iteration spike）:
+     无阻尼控制本应 ρ=1.0,实测随 dt/eps 在 0.86~1.9 乱跳（fp32 噪声 + leapfrog 半步约定）→ **不可靠,已弃**。
+     ρ/可行性判定改由 **E 的 autodiff/解析 JVP harness**（fp 稳健）给,不靠 FD spike。
+  2. **梯度精度上限 ~fp32**（rel ~1e-3~1e-4），**不是 L2b 的 1e-6**（那是 fp64）。D1 验收 tol 定 **1e-3**
+     （已在验收门）,FD 金标准步长按 fp32 噪声地板调。要 1e-6 需 fp64 FEM 路径（backlog）。
+  3. 阻尼 run_to_rest 收敛性（ρ<1）对阻尼线性系统解析上成立,但**证它要 E 的 harness**,非 FD 预判。
 
 ## 接缝 S3 — G-line 接入（A owns，落 demcore/calibration.py）
 - 注册表加：`OBSERVABLE_TYPES["fem_deflection"]`、`PARAM_TARGETS["youngs_modulus"]`/`["poisson_ratio"]`。
