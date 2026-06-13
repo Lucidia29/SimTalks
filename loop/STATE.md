@@ -26,7 +26,7 @@ updated: 2026-06-13 (L2b 完成 — adjoint 主线核心终点)
 - 产出：work/{adjoint_steady,fd_reference_steady,case4b_invert,spike_fixedpoint}.py · gate/check_L2b.py。
 
 ## 下一步
-**adjoint 主线完成（L0→L2c 全绿，含 GPU parity 逐位一致）。** 唯一可选剩项：n=8/16 大规模 scaling（性能展示，非闭环必需，需 nmb1）。主线可在此收口。
+**adjoint 主线完成（L0→L2c 全绿）。** n=16 大规模 scaling 已实测（state_dim 17152，GPU/CPU parity rel ~1e-6，GPU 无速度优势=纯 GPU BiCGStab follow-up）。case4b 已写进 showcase_feng.md + platform_report（中英文）。主线收口。
 两条线：**主线 adjoint 完成** ‖ **FEM 线 F0（Rui 另一 session）**。
 
 ## Rui 待办

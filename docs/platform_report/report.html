@@ -110,6 +110,7 @@
         <tr><td>2　流化床</td><td>12,288 球，双向 CFD-DEM，16³ 流体网格</td><td>双向耦合全局动量闭合：压降三段曲线，床浮重平台 75.68 Pa</td></tr>
         <tr><td>3　轮—颗粒地面</td><td>11.3k 颗粒，MBD+DEM 双向，RTX 4090D</td><td>机构—颗粒双向力回馈：四条经典 terramechanics 趋势命中（含 z∝W<sup>0.62</sup>）</td></tr>
         <tr><td>4a　休止角反演</td><td>350 球，wp.Tape reverse-mode autodiff</td><td>求解器端到端可微：3 步梯度下降回收 μ<sub>r</sub>=0.200（abs_err=0.0）</td></tr>
+        <tr><td>4b　闭合系数反解</td><td>冻结床 n=4–16，稳态不动点伴随</td><td>梯度穿迭代 GMG 流体求解器：双盲 rel ~1e-6、GN 一步反解 (150,1.75)、GPU/CPU parity</td></tr>
       </tbody>
     </table>
     <p class="src">来源：feat/vv:docs/showcase/case1_screw.md 及 result.json；out/case2_big/dp_vs_us.csv；origin/feat/mbd:docs/showcase_case3_wheel.md；docs/showcase/case4a_results.json。</p>
@@ -128,7 +129,7 @@
     <p class="src">来源：demcore/sim.py:17/560；demcore/core/couplers.py:30-34；README.md 第 14 行（docs/report_d7/REPORT.md）；feat/vv:result.json determinism；tests/test_couplers.py:111、tests/test_mbd_coupling.py:218。</p>
 
     <h3>2.3　出生即可微：G 守则贯穿所有物理 kernel</h3>
-    <p>wp.Tape 记录前向 kernel 启动序列，反向传播即整段离散程序的伴随（自动化的离散伴随），不是外挂代理模型；以不可微内核实现的求解器若要获得梯度，须借助有限差分或外部代理拟合。为使"可微"在新增物理中不退化，相应编码约束被固化为新 kernel 的强制 review 项（G 守则，2026-06-11 升格）：<b>G-1</b> 主循环零 host readback；<b>G-3</b> 读旧写新（双缓冲，禁原地 RMW）；<b>G-4</b> 力对状态连续或显式标注不连续（推论：反向数值稳定 ≠ 前向 C¹——裸标量分数次幂的伴随会发散、经 wp.length() 则不会，PoC-3 实测）；<b>G-6</b> 乘法等价形式、忌除法重构（实测病理 E-12：−ft/kt 除法重构在颗粒分离瞬间给出梯度 −80，真值 +0.96）。守则同时写入接口契约：FieldPlugin docstring 规定 autodiff 合法写模式（own-index RMW 合法、禁 cross-index 写、读回写须双缓冲）。代码落点举例：sim.py 的 MD_TH3_FLOOR=1e-6（伴随有界 ≈3.3×10³，前向影响 &lt;1 ulp）。实证：PoC-3 的 tape Jacobian 与解析线性系数相对偏差 &lt;3×10⁻⁷；端到端反演见案例 4a（§4.4）。</p>
+    <p>wp.Tape 记录前向 kernel 启动序列，反向传播即整段离散程序的伴随（自动化的离散伴随），不是外挂代理模型；以不可微内核实现的求解器若要获得梯度，须借助有限差分或外部代理拟合。为使"可微"在新增物理中不退化，相应编码约束被固化为新 kernel 的强制 review 项（G 守则，2026-06-11 升格）：<b>G-1</b> 主循环零 host readback；<b>G-3</b> 读旧写新（双缓冲，禁原地 RMW）；<b>G-4</b> 力对状态连续或显式标注不连续（推论：反向数值稳定 ≠ 前向 C¹——裸标量分数次幂的伴随会发散、经 wp.length() 则不会，PoC-3 实测）；<b>G-6</b> 乘法等价形式、忌除法重构（实测病理 E-12：−ft/kt 除法重构在颗粒分离瞬间给出梯度 −80，真值 +0.96）。守则同时写入接口契约：FieldPlugin docstring 规定 autodiff 合法写模式（own-index RMW 合法、禁 cross-index 写、读回写须双缓冲）。代码落点举例：sim.py 的 MD_TH3_FLOOR=1e-6（伴随有界 ≈3.3×10³，前向影响 &lt;1 ulp）。实证：PoC-3 的 tape Jacobian 与解析线性系数相对偏差 &lt;3×10⁻⁷；端到端反演见案例 4a（接触链）与 4b（穿迭代流体求解器）（§4.4）。</p>
     <p class="src">来源：COORDINATION.md 第 161-182 行（G 守则）；docs/diff_feasibility.md（feat/diff，PoC-1/2/3）；demcore/core/plugins.py docstring；demcore/sim.py:40-46。</p>
 
     <h3>2.4　开发过程本身：六个 AI 会话并行 + 协议化协作</h3>
@@ -250,7 +251,7 @@
         <text x="380" y="366" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">NVIDIA Warp 运行时：CPU / GPU 同源 kernel</text>
         <text x="380" y="383" text-anchor="middle" font-size="8" fill="#c9d9ea">同一份 kernel 源码 JIT 编译至 CPU 与 CUDA · device 仅为运行参数 · 跨设备启动由 Coupler.register 护栏拦截</text>
       </svg>
-      <figcaption>图 1　平台架构关系。中心 DEM 颗粒核经 FieldPlugin（场量插件）与 Coupler（机构耦合）两类接口外接流体、热与多体；域间不互 import，跨域数据流仅经 coupling/ 显式算子与 core/ 接口；autodiff tape 与 G 守则覆盖全部物理 kernel（流体迭代解的伴随策略为 adjoint-at-convergence，已声明、尚未实现，见 §6.2）；底层为 Warp CPU/GPU 同源运行时。</figcaption>
+      <figcaption>图 1　平台架构关系。中心 DEM 颗粒核经 FieldPlugin（场量插件）与 Coupler（机构耦合）两类接口外接流体、热与多体；域间不互 import，跨域数据流仅经 coupling/ 显式算子与 core/ 接口；autodiff tape 与 G 守则覆盖全部物理 kernel（流体迭代解的稳态伴随 adjoint-at-convergence 已实现，见 §4.4 案例 4b；standalone Poisson/MAC V-cycle 与瞬态全耦合伴随仍待实现，见 §6.2）；底层为 Warp CPU/GPU 同源运行时。</figcaption>
     </figure>
     <p class="src">来源：docs/ARCHITECTURE.md；demcore/core/plugins.py、couplers.py docstring；grep -rc "@wp.kernel" demcore 实测。注：ARCHITECTURE.md 自述目标包结构尚未迁移，现状为顶层扁平模块＋4 子包（见 §6.6）。</p>
   </section>
@@ -348,7 +349,8 @@
   </section>
 
   <section class="card" id="sec4-4">
-    <h3>4.4　案例 4a：休止角反演——端到端可微标定</h3>
+    <h3>4.4　案例 4：可微标定与反解（4a 接触 / 4b 穿求解器）</h3>
+    <p><b>4a　休止角反演——端到端可微标定。</b></p>
     <p><b>设置。</b>350 球锥体弛豫（Hertz＋EPSD，μ<sub>s</sub>=0.5 已知），4,000 步；目标休止角 24.2°（JSON 原值 24.187631087002973°，由真值 μ<sub>r</sub>*=0.20 用同一求解器自洽生成），容差 ±0.3°；初值取错误的 μ<sub>r</sub>=0.32（偏离 1.6 倍）。梯度链路：wp.Tape reverse-mode（自动化的离散伴随）对整段离散求解器求导；tape 窗取后 60% 耗散相（2,400/4,000 步）＋ soft Coulomb/EPSD clamp（q=8），以规避混沌相伴随发散（finding E-14，基于已验绿的 PoC-2）。全脚本 CPU 约 3 分钟。</p>
     <table>
       <thead><tr><th style="width:26%">方法</th><th style="width:18%">仿真次数</th><th>结果</th></tr></thead>
@@ -374,6 +376,24 @@
       </figure>
     </div>
     <div class="cap"><b>该案例验证：</b>DEM 求解器整段离散程序的端到端可微（wp.Tape 离散伴随，非外挂代理模型）：标定从盲采样变为定向梯度下降，且单次反向附带参数可辨识性谱；多参数情形的成本标度差异有 PoC-3 实证。自洽性边界与口径限制见 §6.2。</div>
+
+    <p><b>4b　闭合系数反解——梯度穿过迭代流体求解器。</b></p>
+    <p><b>设置。</b>冻结床稳态流化（Gidaspow Ergun 双系数 (params0=150 黏性, params1=1.75 惯性) 为待反解参数），观测量取流化床稳态入口超额压降 excess Δp = p_face − ρ<sub>f</sub>·g·L（冻结床 n=4：excess_dp=12.84 Pa）。梯度机制：<b>稳态不动点伴随</b>（adjoint-at-convergence）——梯度穿过迭代变系数 GMG 流体求解器，在收敛态 x* 线性化、不展开迭代；以 BiCGStab 解 (I−J<sup>T</sup>)λ=−∂L/∂x，再取 dL/dθ=−λ<sup>T</sup>∂step/∂θ。J=∂step/∂x 非对称，故用 BiCGStab（非 CG）；step-VJP 为完整 step 的 state-VJP（含 correct/accumulate fresh buffer 与 record_func 收敛点 GMG 桥）。前置验证：稳态映射谱半径 ρ(J_full)=0.984&lt;1（含 p 完整 304 维，power iteration）→ (I−J<sup>T</sup>) 良态；点积自检 ⟨J<sup>T</sup>v,w⟩=⟨v,Jw⟩ rel 1.07×10⁻⁶。前置工程：main 自包含可标定 two_phase（合 flow E-INFO params，commit ee50ffd）。</p>
+    <table>
+      <thead><tr><th style="width:26%">检验项</th><th style="width:18%">规模</th><th>结果</th></tr></thead>
+      <tbody>
+        <tr><td>梯度双盲（CPU n=4）</td><td>state_dim 304</td><td>不动点伴随 dL/dp0=6.5973676741×10⁻²、dp1=1.8303947449；vs Codex 独立有限差分金标准 rel：dp0 2.36×10⁻⁷、dp1 4.48×10⁻⁶；BiCGStab 仅 3 iter 收敛</td></tr>
+        <tr><td>Gauss-Newton 反解</td><td>3 工况 u<sub>s</sub>∈{0.015,0.025,0.035}</td><td>列缩放纯 GN 一步从错初值 (120,2.2) 反解出 (149.99999,1.75000)，abs_err (−6.8×10⁻⁶, 1.0×10⁻⁸)</td></tr>
+        <tr><td>能力 scale</td><td>n=4 → n=16</td><td>state_dim 304 → 17152（12 层床）；同一不动点伴随代码路径</td></tr>
+        <tr><td>GPU parity（RTX 4090）</td><td>n=4 / n=16</td><td>n=4 GPU 与 CPU 逐位一致（rel 0）；n=16 GPU vs CPU rel：dp0 4.1×10⁻⁷、dp1 1.4×10⁻⁶（GPU 变系数 GMG 残差 float-atomic 归约致末位漂移：n=16 BiCGStab GPU 16 iter vs CPU 7 iter）</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><b>性能诚实。</b>n=16 GPU 墙钟 13.4 s vs CPU 10.9 s——GPU 在此规模无速度优势（n=16 对 4090 欠饱和，且混合架构：GPU 跑 step、BiCGStab/装配在 CPU numpy + 每 matvec D2H）。纯 GPU BiCGStab + 树形归约消 atomic 末位漂移为 follow-up；不夸大 GPU 速度。</li>
+      <li><b>相对 4a 的进阶。</b>4a 是接触链可微（休止角反解 μ<sub>r</sub>），4b 是<b>梯度穿过隐式迭代流体求解器</b>——这是 EDEM/Abaqus 的不可微求解器绝对做不到的；4b 是"可微 × 多物理"两条护城河的交点。</li>
+    </ul>
+    <p class="src">数据：loop/LEDGER.md（L2 段）、work/adjoint_steady.py、gate/check_L2b.py。</p>
+    <div class="cap"><b>该案例验证：</b>梯度可穿过隐式迭代变系数 GMG 流体求解器（稳态不动点伴随，非外挂代理模型）：双盲对照 Codex 独立有限差分金标准 rel ~10⁻⁶、Gauss-Newton 一步从错初值反解出真闭合系数 (150,1.75)、GPU/CPU parity，能力从 n=4 标度到 n=16。性能口径与 GPU follow-up 如上（不夸大 GPU 速度）。</div>
   </section>
 
   <!-- ===================== 5 V&V 与工程化纪律 ===================== -->
@@ -400,7 +420,7 @@
     <h3>6.2　可微性边界</h3>
     <ul>
       <li><b>接触参数是可微的难端：</b>力律非光滑（摩擦锥、接触集变化）叠加颗粒混沌，全程 tape 梯度不可用；可用配方为耗散相窗口（60%）＋软化 clamp＋大步长有限差分抽查（PoC-1/2 量化）。光滑闭合参数（如曳力系数）是易端：PoC-3 的 tape 与 FD 相对偏差 1e-5、无需窗口。</li>
-      <li><b>流体迭代解的伴随尚未实现：</b>poisson_gmg.py / mac2d.py docstring 明文声明迭代 V-cycle 不应被 tape 展开，正确做法是收敛点伴随（adjoint-at-convergence，隐函数定理）——这是已声明的设计意图，未实现；穿两相求解器本体的反演（案例 4b）未启动。</li>
+      <li><b>稳态伴随已实现、瞬态全耦合伴随尚未：</b>案例 4b（§4.4）已用稳态不动点伴随（adjoint-at-convergence，隐函数定理；BiCGStab 解 (I−Jᵀ)λ）让梯度穿过迭代变系数 GMG 流体求解器（冻结床稳态，双盲 rel ~1e-6）。仍未实现的是：standalone Poisson/MAC 单 V-cycle 的收敛点伴随（poisson_gmg.py / mac2d.py docstring 声明的设计意图），以及时间相关全耦合（动颗粒、穿 P2G/G2P 与接触链）的瞬态伴随。</li>
       <li><b>案例 4a 是自洽验证：</b>目标由同一求解器生成再反解（abs_err=0.0 属 self-consistent 口径），未对接真实实验数据；绝对休止角依赖观测量定义（矩锥估计器在小规模锥上偏低），对接实验时观测量口径对齐将是主误差源。</li>
       <li><b>敏感度谱噪声与表述口径：</b>μ<sub>r</sub> 梯度 std=10.90 对 mean=26.63，误差棒大（文档自述其"诚实反映窗口化接触梯度的噪声"）；比值在两处文档表述不一致——md 写"约 4 倍"、脚本 docstring 写 ~5x，原始均值之比 ≈3.5。</li>
       <li><b>单参数无步数优势：</b>autodiff 与 bisection 同为 5 次仿真（文档主动声明）；差距体现在对 16 次盲扫描、敏感度副产品与多参数标度。</li>
@@ -452,8 +472,8 @@
     <h2>7　技术路线展望</h2>
     <p><b>近期（均为仓库内已登记事项）：</b></p>
     <ol>
-      <li><b>曳力闭合反解（案例 4b）：</b>穿两相求解器本体，由流化床 Δp / U<sub>mf</sub> 观测反解 Gidaspow/Ergun 闭合系数；前置条件为两相 kernel 的参数共享约定（INFO-1/2）落位。PoC-3 已在镜像 coupling kernel 上完成同类反解（两系数 Gauss-Newton 一步收敛），4b 的增量是穿过隐式投影步——依赖下一条。</li>
-      <li><b>GMG 树形归约与收敛点伴随：</b>以确定性树形归约替换残差 float atomic，达成全耦合 GPU 端到端位级一致，并补齐纯流体 GPU 门禁覆盖；实现 adjoint-at-convergence，使梯度链穿过迭代 Poisson 解。</li>
+      <li><b>曳力闭合反解（案例 4b）核心已完成 → 剩增量：</b>冻结床稳态的 Gidaspow 闭合反解已用稳态不动点伴随跑通（§4.4：双盲 rel ~1e-6、GN 一步反解 (150,1.75)、n=4→16 scale、GPU/CPU parity）。近期剩：时间相关全耦合（动颗粒、穿 P2G/G2P 与接触链）的瞬态反演。</li>
+      <li><b>GPU 端到端位级确定性（纯 GPU 伴随）：</b>以确定性树形归约替换变系数 GMG 残差 float atomic，消除 n=16 GPU 实测到的末位漂移、达成 GPU 端到端位级一致 + 纯 GPU BiCGStab 的速度优势，并补齐纯流体 GPU 门禁覆盖。（稳态 adjoint-at-convergence 本身已在案例 4b 实现。）</li>
       <li><b>工业规模验证：</b>真实实验数据集接入（状态文件中的待触发项）与既有解析/文献锚互补；双轮整车台架（按既定推进规则，在单轮对标之后展开）；PBC ghost 接触、fp32 GMG production 变体、MeshReactionProbe 两段式 staging。</li>
     </ol>
     <p><b>中期（方向陈述，不做超出已验证范围的承诺）：</b>AI+CAE——把可微、位级确定的物理引擎作为 agent 工作流的"环境"。三个已验证组件构成基础：声明式 Scene JSON 是 agent 的生成接口；MCP 六工具构成生成→校验→运行→查询→渲染→门禁的闭环（已可用）；位级确定性使 agent 发起的数值实验可审计、可复现，autodiff 把标定、反演与敏感性分析变成 agent 可调用的梯度原语（案例 4a 的"目标→梯度→回收"流程即雏形）。该方向的推进以 4b 与 GPU 端到端位级补全为先决条件；本平台当前的合理定位是：一个以确定性与可微性为架构前提、面向 agent 工作流的 DEM 核心多物理实验平台，其精度边界如 §6 所列。</p>
