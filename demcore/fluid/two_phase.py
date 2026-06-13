@@ -115,8 +115,8 @@ def _beta_gidaspow(eps: wp.array3d(dtype=wp.float64),
                    vp_y: wp.array3d(dtype=wp.float64),
                    vp_z: wp.array3d(dtype=wp.float64),
                    beta: wp.array3d(dtype=wp.float64),
-                   d_p: wp.float64, rho_f: wp.float64, mu_f: wp.float64,
-                   n: int):
+                   d_p: wp.float64, n: int,
+                   params: wp.array(dtype=float)):
     i, j, k = wp.tid()
     e = eps[i, j, k]
     if e > wp.float64(0.999999):
@@ -127,22 +127,36 @@ def _beta_gidaspow(eps: wp.array3d(dtype=wp.float64),
     vc = wp.float64(0.5) * (v[i, j, k] + v[i, j + 1, k]) - vp_y[i, j, k]
     wc = wp.float64(0.5) * (w[i, j, k] + w[i, j, k + 1]) - vp_z[i, j, k]
     speed = wp.sqrt(uc * uc + vc * vc + wc * wc) + wp.float64(1.0e-12)
+    # closure constants from the SAME params block the G2P drag reads
+    # (E-INFO-1: calibration keeps the two-phase momentum exchange in sync;
+    #  otherwise the fluid-side beta and the particle-side force desync
+    #  silently under a recalibrated leaf)
+    a_v = wp.float64(params[0])     # 150  Ergun viscous
+    a_i = wp.float64(params[1])     # 1.75 Ergun inertial
+    sn_c = wp.float64(params[2])    # 0.15 Schiller-Naumann coeff
+    sn_e = wp.float64(params[3])    # 0.687 Schiller-Naumann exponent
+    wy_e = wp.float64(params[4])    # 2.65 Wen-Yu voidage exponent
+    cd_hi = wp.float64(params[5])   # 0.44 Newton-regime drag
+    mu_f = wp.float64(params[6])
+    rho_f = wp.float64(params[7])
+    om = wp.float64(1.0) - e
     if e < wp.float64(0.8):
-        beta[i, j, k] = (wp.float64(150.0) * (wp.float64(1.0) - e)
-                         * (wp.float64(1.0) - e) * mu_f / (e * d_p * d_p)
-                         + wp.float64(1.75) * (wp.float64(1.0) - e)
-                         * rho_f * speed / d_p)
+        beta[i, j, k] = (a_v * om * om * mu_f / (e * d_p * d_p)
+                         + a_i * om * rho_f * speed / d_p)
     else:
         re = e * rho_f * d_p * speed / mu_f
-        cd = wp.float64(0.44)
         if re < wp.float64(1000.0):
             re_s = wp.max(re, wp.float64(1.0e-12))
-            cd = (wp.float64(24.0) / re_s
-                  * (wp.float64(1.0)
-                     + wp.float64(0.15) * wp.pow(re_s, wp.float64(0.687))))
-        beta[i, j, k] = (wp.float64(0.75) * cd * e * (wp.float64(1.0) - e)
-                         * rho_f * speed / d_p
-                         * wp.pow(e, wp.float64(-2.65)))
+            # pre-cancelled Wen-Yu (E-INFO-2): cd=24/re*(1+sn_c re^sn_e)
+            # folded with 0.75 rho_f speed/d so the 24/re * speed product
+            # never forms in fp -> 18 mu/d^2 (1+sn_c re^sn_e)(1-e) e^-wy_e
+            # (18 = 0.75*24); kills the catastrophic adjoint cancellation
+            beta[i, j, k] = (wp.float64(18.0) * mu_f / (d_p * d_p)
+                             * (wp.float64(1.0) + sn_c * wp.pow(re_s, sn_e))
+                             * om * wp.pow(e, -wy_e))
+        else:
+            beta[i, j, k] = (wp.float64(0.75) * cd_hi * e * om
+                             * rho_f * speed / d_p * wp.pow(e, -wy_e))
 
 
 # --------------------------------------------------------------------------
@@ -519,6 +533,14 @@ class TwoPhaseFluid3D:
         self.vpf_y = z((n, n + 1, n))
         self.vpf_z = z((n, n, n + 1))
 
+        # Gidaspow closure constants + fluid properties (G-2 calibration
+        # leaves).  This is THE shared block: a coupling layer points its
+        # G2P drag at the same array so a recalibrated leaf stays consistent
+        # across both phases (E-INFO-1).
+        self.params = wp.array(
+            [150.0, 1.75, 0.15, 0.687, 2.65, 0.44, mu_f, rho_f],
+            dtype=float, device=device)
+
         self.poisson = PoissonGMGVar3D(n, self.h, device=device,
                                        top_open=True)
         self.set_porosity(np.ones((n, n, n)))
@@ -557,7 +579,7 @@ class TwoPhaseFluid3D:
         wp.launch(_beta_gidaspow, dim=(n, n, n),
                   inputs=[self.eps, self.u, self.v, self.w,
                           self.vp_cx, self.vp_cy, self.vp_cz, self.beta,
-                          f64(self.d_p), f64(self.rho_f), f64(self.mu_f), n],
+                          f64(self.d_p), n, self.params],
                   device=self.device)
         wp.launch(_faces_avg_x, dim=(n + 1, n, n),
                   inputs=[self.beta, self.beta_x, n], device=self.device)

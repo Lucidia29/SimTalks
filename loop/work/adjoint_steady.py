@@ -22,7 +22,7 @@ import numpy as np
 import warp as wp
 import warp._src.context as _wpctx
 
-sys.path.insert(0, r"C:\_Projects\SimTalks\flow")
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))  # main demcore (self-contained)
 from demcore.fluid.two_phase import (                       # noqa: E402
     TwoPhaseFluid3D, _beta_gidaspow, _faces_avg_x, _faces_avg_y, _faces_avg_z,
     _tp_predict_u, _tp_predict_v, _tp_predict_w,
@@ -34,7 +34,7 @@ from adjoint_step import (                                  # noqa: E402
     N, L, RHO_F, MU_F, D, U_S, G, H, H3, _ARRAYS)
 
 wp.init()
-DEV = "cpu"
+DEV = os.environ.get("L2_DEVICE", "cpu")    # set L2_DEVICE=cuda for the GPU parity run (L2c)
 NXNZ = N * N                       # cells averaged in p.mean(axis=(0,2))
 
 # state flatten layout (n=4: u 80, v 80, w 80, p 64 -> 304)

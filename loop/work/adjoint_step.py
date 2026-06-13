@@ -18,7 +18,7 @@ import numpy as np
 import warp as wp
 import warp._src.context as _wpctx
 
-sys.path.insert(0, r"C:\_Projects\SimTalks\flow")          # flow demcore (params calibratable)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))  # main demcore (now params-calibratable)
 from demcore.fluid.two_phase import (                       # noqa: E402
     TwoPhaseFluid3D, _beta_gidaspow, _faces_avg_x, _faces_avg_y, _faces_avg_z,
     _tp_predict_u, _tp_predict_v, _tp_predict_w,
