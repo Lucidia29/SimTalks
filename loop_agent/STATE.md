@@ -10,7 +10,7 @@ CalibrationSpec → compute_gradient 取精确梯度 → run_calibration 端到�
 ## 进度总览
 | 级 | 内容 | 状态 | 对账 |
 |---|---|---|---|
-| G0 | Calibration schema + 声明式 fluidbed scene + 前向观测 | ✅ gate PASS | 声明式 forward vs L2b 独立代码 **逐位一致 rel 0**（3 工况）|
+| G0 | Calibration schema + 声明式 fluidbed scene + 前向观测 | ✅ gate PASS | 声明式 forward vs L2b 独立代码 **逐位一致 rel 0**（3 工况）+ **Codex 双盲金标准 rel 0**（已补完）|
 | G1 | `compute_gradient` MCP（keystone：agent 取梯度） | ✅ gate PASS | agent 面梯度 vs 独立中心差分 rel 1e-9~1e-6；vs Codex L2b 双盲金标准 @0.025 rel ~1e-6 |
 | G2 | `run_calibration` MCP（GN 端到端反解） | ✅ gate PASS | 错初值 (120,2.2)→(150,1.75) abs_err ~1e-6，converged |
 | G3 | 自然语言 demo + showcase/report 写入 | ✅ gate PASS | MCP 工具层 demo 复现闭环；并入 V&V 回归（4 测全绿）|
@@ -32,7 +32,6 @@ CalibrationSpec → compute_gradient 取精确梯度 → run_calibration 端到�
 ```
 
 ## 升级/阻塞 + follow-up
-- **Codex 配额耗尽**（quota，约 6:10 AM 重置）→ G0 的 Codex 第三方前向金标准延后重派；
-  当前 G0/G1 gate 已用独立代码/独立方法守住（不阻塞）。charter §6 预判的少数中断点。
+- **Codex G0 双盲已补完**（配额恢复 2026-06-13）：golden_G0_forward.json，calibration vs Codex rel 0。无阻塞。
 - follow-up（非阻塞）：几何泛化伴随（当前限验证床，越界显式报错）；纯 GPU BiCGStab；
   把伴随从 loop/work 提升进 demcore/fluid（去耦 scratch 目录）。

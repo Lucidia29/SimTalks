@@ -8,9 +8,12 @@
   几何/孔隙度）+ 注册表（PARAM_TARGETS / OBSERVABLE_TYPES）+ 前向 `evaluate_observables` 出 excess Δp。
 - **对账**：声明式前向 vs 已证 L2b 代码 `adjoint_steady._make_solver`（独立代码路径）3 工况
   **逐位一致 rel 0.00e+00**，且 excess 随 u_s 单调增。schema validate + dump 往返合法 + json_schema 可发现。
-- **诚实**：Codex 第三方前向金标准因 Codex 配额耗尽延后；check (2) 用独立的已证代码路径守住门禁，非自证。
+- **Codex 双盲（已补完，配额恢复 2026-06-13）**：Codex 独立驱动 TwoPhaseFluid3D 产出
+  `golden_G0_forward.json`，calibration 前向 vs Codex 金标准 3 工况 **rel 0.00e+00（位级一致）**。
+  check (2) L2b 独立代码 + (3) Codex 双盲，双独立守门，非自证。
 - **产出**：`demcore/calibration.py`（schema+forward）· `loop_agent/gate/check_G0.py` ·
-  `loop_agent/tasks/codex_G0_forward.md`。
+  `loop_agent/tasks/codex_G0_forward.md` · `loop_agent/work/codex_forward_golden.py`（Codex）·
+  `loop_agent/gate/golden_G0_forward.json`（Codex 金标准）。
 
 ## G1 — compute_gradient MCP（keystone：agent 取精确梯度）　🟢 gate PASS
 - **日期**：2026-06-13
