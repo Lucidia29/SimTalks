@@ -435,6 +435,9 @@ def compute_forces(
     mesh_vels: wp.array(dtype=wp.vec3),
     mesh_omegas: wp.array(dtype=wp.vec3),
     mesh_pivots: wp.array(dtype=wp.vec3),
+    mesh_vert_vel: wp.array(dtype=wp.vec3),     # F3: per-vertex surface velocity (concat)
+    mesh_vert_off: wp.array(dtype=wp.int32),    # F3: per-mesh start offset into mesh_vert_vel
+    mesh_deformable: wp.array(dtype=wp.int32),  # F3: 1 -> interp per-vertex vel, 0 -> rigid
     periodic: wp.vec3i,
     open_mask: int,
     dt: float,
@@ -542,6 +545,19 @@ def compute_forces(
                 vmesh = (mesh_vels[mesh_i]
                          + wp.cross(mesh_omegas[mesh_i],
                                     cp - mesh_pivots[mesh_i]))
+                # F3: deformable mesh -> surface velocity from per-vertex field,
+                # barycentric-interpolated at the contact point (same (u,v)
+                # convention as mesh_eval_position: w0=1-u-v on the face's v0).
+                # Default branch (deformable=0) is byte-identical to before.
+                if mesh_deformable[mesh_i] != 0:
+                    off = mesh_vert_off[mesh_i]
+                    i0 = wp.mesh_get_index(mid, q.face * 3 + 0)
+                    i1 = wp.mesh_get_index(mid, q.face * 3 + 1)
+                    i2 = wp.mesh_get_index(mid, q.face * 3 + 2)
+                    w0 = 1.0 - q.u - q.v
+                    vmesh = (w0 * mesh_vert_vel[off + i0]
+                             + q.u * mesh_vert_vel[off + i1]
+                             + q.v * mesh_vert_vel[off + i2])
                 k = find_or_claim_slot(ids, i, MESH_PARTNER - mesh_i, k_slots)
                 ft = contact_response(
                     ri - dm, nm, vi, wi, ri, vmesh, zero, ri, mi, ri,
@@ -1592,6 +1608,31 @@ class DemSim:
         self._mesh_vels = wp.array(vels, dtype=wp.vec3, device=dev)
         self._mesh_omegas = wp.array(oms, dtype=wp.vec3, device=dev)
         self._mesh_pivots = wp.array(pivs, dtype=wp.vec3, device=dev)
+        # F3: per-vertex surface-velocity buffer (concat over meshes) + per-mesh
+        # offsets + deformable flags. Defaults (zeros / flags 0) make
+        # compute_forces take the rigid branch — byte-identical to pre-F3. A
+        # coupler owning a deformable mesh writes mesh_vert_vel[off:off+nv] each
+        # step and sets its flag via mark_mesh_deformable(); carry both live
+        # through table rebuilds (same as the driven velocity rows above).
+        offs = np.zeros(n_m, dtype=np.int32)
+        acc = 0
+        for i, msh in enumerate(self.meshes):
+            offs[i] = acc
+            acc += len(msh.points)
+        total = max(1, acc)
+        carry_vel = (getattr(self, "_mesh_vert_vel", None) is not None
+                     and self._mesh_vert_vel.shape[0] == total)
+        carry_flag = (getattr(self, "_mesh_deformable", None) is not None
+                      and self._mesh_deformable.shape[0] == n_m)
+        old_vv = self._mesh_vert_vel.numpy() if carry_vel else None
+        old_df = self._mesh_deformable.numpy() if carry_flag else None
+        self._mesh_vert_off = wp.array(offs, dtype=wp.int32, device=dev)
+        self._mesh_vert_vel = (wp.array(old_vv, dtype=wp.vec3, device=dev)
+                               if carry_vel
+                               else wp.zeros(total, dtype=wp.vec3, device=dev))
+        self._mesh_deformable = (wp.array(old_df, dtype=wp.int32, device=dev)
+                                 if carry_flag
+                                 else wp.zeros(n_m, dtype=wp.int32, device=dev))
 
     # legacy single-mesh accessors (first mesh)
     @property
@@ -1640,6 +1681,26 @@ class DemSim:
         self._mesh_base[index] = None   # re-snapshot base on next advance
         self._mesh_t[index] = 0.0
         self._sync_mesh_arrays()
+
+    # -- F3: deformable-mesh per-vertex surface velocity --------------------
+    def mark_mesh_deformable(self, index, on=True):
+        """Mark mesh `index` deformable: compute_forces then reads its contact
+        surface velocity per-vertex from the velocity buffer (interpolated at
+        the contact point) instead of the rigid v+omega*r table. Off by default
+        (rigid). The owning coupler writes the buffer each step; see
+        vertex_velocity_buffer()."""
+        df = self._mesh_deformable.numpy()
+        df[index] = 1 if on else 0
+        self._mesh_deformable = wp.array(df, dtype=wp.int32, device=self.device)
+
+    def vertex_velocity_buffer(self):
+        """F3 coupler hook: (concat per-vertex velocity array, per-mesh offset
+        array). A coupler owning mesh `index` writes the slice
+        [off : off+len(meshes[index].points)] of the velocity array with each
+        bound-mesh vertex's absolute-frame surface velocity (device-only, G-1),
+        and calls mark_mesh_deformable(index). Re-fetch the array each step (a
+        table rebuild may replace the object while preserving contents)."""
+        return self._mesh_vert_vel, self._mesh_vert_off
 
     def _advance_meshes(self, dt):
         """Move mesh points by their rigid motions and refit BVHs.
@@ -1751,6 +1812,8 @@ class DemSim:
                           self.n_mesh, self._mesh_ids, self._mesh_mats,
                           self._mesh_vels, self._mesh_omegas,
                           self._mesh_pivots,
+                          self._mesh_vert_vel, self._mesh_vert_off,
+                          self._mesh_deformable,
                           self.periodic, self.open_mask,
                           float(dt), self.box_lo, self.box_hi,
                           self.lb_gamma, self.lb_vol, self.lb_theta,
