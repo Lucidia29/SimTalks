@@ -95,9 +95,30 @@
   力守恒、单向回退、**sim.py 零 diff**。pytest 10 passed（5 双向 + 5 回归）
 - ✅ Codex 对抗审 F2 delta（`bjrqrq8dq`）：2 fixes（大坐标 fp64 writeback、模式切换 owned_meshes
   重置）+ 1 known-limit（表面速度=0）全修+固化
-- 🔨 全仓回归 `bp1krzh2q`（pre-review-fix，确认 345 基线；F2 fix 只动 particle_fem 隔离）
-- ⏳ 回归绿 → commit F2 → 报 Rui F2 验收 + 报 A（F0+F1+F2 merge，零 sim.py 写窗口）
+- ✅ 全仓回归 **356 passed, 1 skipped**；收齐 361
+- ✅ **F2 已 commit feat/solid（`daf0a3c`），待 Rui 验收**
 - v1 限制：表面变形速度反馈近似 0（仅准静态/低速，不承诺动态）；大坐标 fp32 mesh 精度
+
+---
+
+## 🎉 FEM 线 F0→F1→F2 全线收口 + 全部 Rui 验收通过（feat/solid）
+- F0 `103cd79`（验收过）· F1 `41fd9e3`（验收过）· F2 `daf0a3c`（**验收过 06-13**）
+- 全仓回归 356 passed,1 skipped；FEM+coupling 44 测试；provenance #33-#38
+- **全程零 sim.py 核心改动**（F0/F1 单向避开；F2 用 owned-mesh 机制）
+- 已报主线 A：feat/solid 就绪 merge（无 sim.py 写窗口，provenance 编号协调）
+
+## F3 — 双向动态耦合（per-vertex 表面速度反馈）：✅ coupler 收尾完，待 commit + A merge
+- 分工：**A 写 sim.py 消费侧（hook 6eecdc1，已验 43 passed）；FEM-S 写 coupler 侧速度写回**。
+- ✅ sync 到 main HEAD（拿 F3 hook + loop_dfem/）。
+- ✅ FemCoupler 加 `dynamic=True`：`_fem_vel_to_skin` 写 `vv[off+j]=fem_v[v2n[j]]`（无 origin）；
+  register 时 mark_mesh_deformable + 缓存 offset；每步 re-fetch vv 写回。F1/F2（dynamic=False）字节不变。
+- ✅ V&V（`tests/test_coupling_fem_dynamic.py` 4 项 + spike）：弹性 ~2v；运动墙 F3 命中 (1+e)v
+  （e≈0.539→0.7697，实测 0.7698 rel 0.000）；F3≠F2；dynamic 需 bidirectional。23 passed（含 A hook 回归）。
+- ⏳ commit feat/solid → 报 A merge → 转 D1。
+
+## backlog（SolidWorks 跌落分析级，FEM-solver 大建设，待 Rui 拍方向）
+FEM-rigid-floor 接触 · J2 塑性 · 大变形/corotational · Tet10/locking-fix · mass scaling ·
+加速度/时程输出 · fp64 路径。详见给 Rui 的 gap 分析。
 
 ## 待 Rui 拍板（见 spec §9）
 - primary 动力学锚选「弹性杆纵波速 ν=0」而非悬臂梁（Tet4 locking 理由）

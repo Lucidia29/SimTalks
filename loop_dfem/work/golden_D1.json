@@ -1,0 +1,115 @@
+{
+  "L": 4.383484725849207e-05,
+  "dLdE": {
+    "consistency": {
+      "adjacent": [
+        {
+          "h_curr": 10000.0,
+          "h_prev": 100000.0,
+          "pass": true,
+          "relative_difference": 9.899999910510374e-05
+        },
+        {
+          "h_curr": 1000.0,
+          "h_prev": 10000.0,
+          "pass": true,
+          "relative_difference": 9.901423338025317e-07
+        }
+      ],
+      "pass": true,
+      "rtol": 0.01
+    },
+    "converged": -4.383484769610035e-12,
+    "steps": [
+      {
+        "L_minus": 4.427762349344666e-05,
+        "L_plus": 4.340083886979207e-05,
+        "fd": -4.3839231182729585e-12,
+        "h": 100000.0,
+        "relative_step": 0.01
+      },
+      {
+        "L_minus": 4.387872598447806e-05,
+        "L_plus": 4.37910562022803e-05,
+        "fd": -4.383489109888173e-12,
+        "h": 10000.0,
+        "relative_step": 0.001
+      },
+      {
+        "L_minus": 4.3839231181619365e-05,
+        "L_plus": 4.3830464212080145e-05,
+        "fd": -4.383484769610035e-12,
+        "h": 1000.0,
+        "relative_step": 0.0001
+      }
+    ]
+  },
+  "dLdnu": {
+    "consistency": {
+      "adjacent": [
+        {
+          "h_curr": 0.001,
+          "h_prev": 0.01,
+          "pass": true,
+          "relative_difference": 0.00012812614657983426
+        },
+        {
+          "h_curr": 0.0001,
+          "h_prev": 0.001,
+          "pass": true,
+          "relative_difference": 1.346867003939712e-06
+        }
+      ],
+      "pass": true,
+      "rtol": 0.01
+    },
+    "converged": -2.4780531099333203e-06,
+    "steps": [
+      {
+        "L_minus": 4.385892750365106e-05,
+        "L_plus": 4.380937285826392e-05,
+        "fd": -2.4777322693569914e-06,
+        "h": 0.01,
+        "relative_step": 0.01
+      },
+      {
+        "L_minus": 4.38373183375973e-05,
+        "L_plus": 4.383236223805265e-05,
+        "fd": -2.4780497723253525e-06,
+        "h": 0.001,
+        "relative_step": 0.001
+      },
+      {
+        "L_minus": 4.3835094994088e-05,
+        "L_plus": 4.383459938346601e-05,
+        "fd": -2.4780531099333203e-06,
+        "h": 0.0001,
+        "relative_step": 0.0001
+      }
+    ]
+  },
+  "overall_pass": true,
+  "physical_sanity": {
+    "dLdE_negative": true,
+    "message": "E increase should reduce positive deflection L"
+  },
+  "scene": {
+    "fixed_node_count": 9,
+    "name": "D1 canonical Tet4 column",
+    "node_dim": 3,
+    "num_elements": 192,
+    "num_nodes": 81,
+    "probe_axis": 2,
+    "probe_node": 44,
+    "rho": 1000.0,
+    "total_external_force": [
+      0.0,
+      0.0,
+      -9.999999999999998
+    ]
+  },
+  "theta": {
+    "E": 10000000.0,
+    "nu": 0.0
+  }
+}

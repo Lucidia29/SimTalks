@@ -166,6 +166,24 @@ def _fem_to_skin(
     points[j] = wp.vec3(wp.float32(pos[0]), wp.float32(pos[1]), wp.float32(pos[2]))
 
 
+@wp.kernel
+def _fem_vel_to_skin(
+    fem_v: wp.array(dtype=wp.vec3),           # FEM node velocities
+    vertex_to_node: wp.array(dtype=wp.int32), # surface vertex -> FEM node
+    off: int,                                 # this mesh's slice start in the concat buffer
+    vert_vel: wp.array(dtype=wp.vec3),        # sim per-vertex surface-velocity buffer (written)
+):
+    """F3 downstream: write each bound-mesh vertex's surface velocity (= its FEM
+    node velocity) into sim's per-vertex velocity buffer slice [off:off+nv].
+    **No origin add** — velocity is frame-invariant (the centroid frame is a
+    constant translation, so dx/dt is identical to the absolute velocity). The
+    sim.py F3 hook (deformable mesh) barycentric-interpolates this at the contact
+    point, replacing the rigid v+omega x r. Device-only (G-1), mirrors
+    _fem_to_skin (but simpler: no frame correction)."""
+    j = wp.tid()
+    vert_vel[off + j] = fem_v[vertex_to_node[j]]
+
+
 class FemCoupler(Coupler):
     """One-way DEM->FEM coupling: DEM contact forces deform a FemSolid.
 
@@ -189,15 +207,24 @@ class FemCoupler(Coupler):
     owned_meshes = ()        # set per-instance in bind() (F2 owns its mesh)
     MAX_SUBCYCLES = 100000   # runaway guard: warn if the FEM CFL forces more
 
-    def __init__(self, fem, bidirectional=False):
+    def __init__(self, fem, bidirectional=False, dynamic=False):
         """bidirectional=False (F1): one-way, the bound mesh stays static.
         bidirectional=True (F2): the FEM deformation is written back to the
         bound mesh each step (owned-mesh mechanism + BVH refit), so the DEM
-        contacts the deformed surface — no sim.py change."""
+        contacts the deformed surface — no sim.py change.
+        dynamic=True (F3): additionally feed the FEM surface VELOCITY per-vertex
+        to the DEM contact kernel (sim.py F3 hook, 6eecdc1), so impact/rebound
+        see the moving/deforming surface velocity (not a rigid-zero). Requires
+        bidirectional=True."""
         self.fem = fem
         self.device = fem.device
         self.bidirectional = bool(bidirectional)
+        self.dynamic = bool(dynamic)
+        if self.dynamic and not self.bidirectional:
+            raise ValueError("dynamic=True (F3 surface-velocity feedback) "
+                             "requires bidirectional=True")
         self.owned_meshes = ()        # set in bind() if bidirectional
+        self._voff = None             # this mesh's offset into sim vertex-vel buffer (F3)
         self._msh = None
         self._origin_vec = None
         self._mesh_index = None
@@ -313,6 +340,14 @@ class FemCoupler(Coupler):
         self._fem_fext = wp.zeros(self.fem.n_node, dtype=wp.vec3,
                                   device=sim.device)
         self._miss = wp.zeros(1, dtype=wp.int32, device=sim.device)
+        # F3: mark the (owned) mesh deformable so the contact kernel uses the
+        # per-vertex surface velocity we write each step; cache its offset into
+        # the concat velocity buffer (offset is stable for fixed mesh topology;
+        # the buffer array itself is re-fetched each step — _sync rebuilds it).
+        if self.dynamic:
+            sim.mark_mesh_deformable(self._mesh_index)
+            _, voff = sim.vertex_velocity_buffer()
+            self._voff = int(voff.numpy()[self._mesh_index])
 
     def _subcycles(self, dt):
         """FEM subcycle count for the current dt (recomputed every step — the
@@ -367,6 +402,13 @@ class FemCoupler(Coupler):
                       inputs=[self.fem.x, self._v2n, self._origin_vec,
                               self._msh.points])
             self._msh.refit()
+            # F3 downstream: write the FEM surface velocity into sim's per-vertex
+            # buffer (re-fetched each step; offset cached). Next DEM step's
+            # contact reads it (deformable mesh) for the surface relative velocity.
+            if self.dynamic:
+                vv, _ = sim.vertex_velocity_buffer()
+                wp.launch(_fem_vel_to_skin, dim=self._n_vert, device=sim.device,
+                          inputs=[self.fem.v, self._v2n, self._voff, vv])
 
     def dropped_contacts(self):
         """Diagnostic: number of bound-mesh contacts whose closest-point query
