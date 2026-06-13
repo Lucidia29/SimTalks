@@ -19,6 +19,10 @@ fluid_dem : two-way unresolved CFD-DEM (stream C, rung #4 / MVP closure):
     particles.
 particle_mbd : particle <-> rigid-body (MBD) coupling (stream D); imported
     directly by its consumers, not re-exported here.
+particle_fem : particle <-> deformable-FEM coupling (stream S / feat/solid);
+    one-way consistent nodal loads + two-way owned-mesh writeback (FemCoupler).
+    Imported directly by its consumers, not re-exported here (same convention
+    as particle_mbd).
 """
 
 from .particle_fluid import UniformFlowDrag

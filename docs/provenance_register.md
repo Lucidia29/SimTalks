@@ -74,10 +74,15 @@
 
 ### F0/F1 — 显式动力学 FEM + DEM→FEM 耦合（solid 线，feat/solid 分支）
 
-> ⚠️ **暂用编号 #33-#38，待主线 A 合并 feat/solid 时统一编号**（避免与主线并行条目撞号）。
-> 代码内 `# provenance: see register #NN` 注释随之更新。均为公开教科书，状态 `PUBLIC`。
+> ✅ **编号 #33-#38 已由主线 A 随 feat/solid 合并定案**（merge `36ddcd5`，2026-06-13）。
+> 保留 #33-#38（renumber 会破坏 #37/#38 对 #8/#20/#32 的交叉引用及代码 `# provenance` 注释）。
 > #33-#36 = F0（Tet4/Hooke/lumped mass/central diff）；#37 = F1（FemCoupler 单向）；
-> #38 = F2（FemCoupler 双向，owned-mesh 写回，零 sim.py）。
+> #38 = F2（FemCoupler 双向，owned-mesh 写回，零 sim.py）。均公开教科书，状态 `PUBLIC`。
+>
+> **遗留债（非本线引入，待 C 流 CFD-DEM 合并时一并消解）**：#31-#32 预留给 C 流体
+> （feat/fields 的 two_phase/fluid_dem，目前仅 two_phase.py 被 checkout 进 main、provenance
+> 未随行）；且 main #30(势能审计) 与 feat/fields #30(CFD-DEM, fluid_dem.py) 跨分支编号冲突，
+> C 合并时给 C 条目重新编号。#37 正文引用的 "#32 Tsuji 1993" 即指该预留 C 条目（暂悬挂，C 合并后生效）。
 
 | # | 算法/技巧 | 所在模块 | 状态 | 公开文献 / 备注 | 登记日 |
 |---|----------|---------|------|----------------|--------|
