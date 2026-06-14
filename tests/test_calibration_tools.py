@@ -57,11 +57,27 @@ def test_run_calibration_recovers_truth():
     assert abs(f0 - TRUE[0]) < 1e-2 and abs(f1 - TRUE[1]) < 1e-2
 
 
-def test_gradient_rejects_unvalidated_geometry():
+def test_gradient_generalizes_to_new_geometry():
+    # the fluidbed adjoint is now geometry-general: a finer bed (n_cells=8,
+    # differs from the validated n=4 bed) yields a valid, finite, sign-correct
+    # Jacobian (excess Δp rises with both Ergun coefficients).  FD parity for
+    # such geometries is checked separately (rel ~ 1e-6).
     spec = _spec(*TRUE)
-    spec["fluidbed"] = {"n_cells": 8}      # differs from the validated bed
+    spec["fluidbed"] = {"n_cells": 8}
     out = srv.compute_gradient(json.dumps(spec))
-    assert "error" in out and "geometry" in out["error"]
+    assert "error" not in out, out
+    g = out["excess_dp"]
+    for row in g["jacobian"]:
+        assert all(c > 0 for c in row) and all(c == c for c in row)
+
+
+def test_gradient_rejects_unsupported_device():
+    # geometry generalised, but the adjoint is validated on CPU fp64 only;
+    # an unsupported device must still fail loudly (never silently wrong).
+    spec = _spec(*TRUE)
+    spec["fluidbed"] = {"device": "cuda"}
+    out = srv.compute_gradient(json.dumps(spec))
+    assert "error" in out and "cpu" in out["error"]
 
 
 if __name__ == "__main__":

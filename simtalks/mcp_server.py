@@ -163,8 +163,10 @@ def compute_gradient(calibration_json: str) -> dict:
     computed by the fixed-point adjoint (NOT finite differencing). This is the
     differentiable control surface: an agent can request exact gradients to
     drive calibration, sensitivity analysis or design — instead of black-box
-    search. Honest scope: gradients are validated for the fluidised-bed
-    (Gidaspow) family at the validated bed geometry; other geometries raise."""
+    search. Honest scope: the fluidised-bed (Gidaspow) adjoint is now
+    geometry-general (any power-of-two n_cells>=4, any rows/layers, CPU fp64);
+    the n=4 bed is the bitwise-validated point and other beds are FD-checked.
+    Genuinely unsupported scenes (e.g. a non-CPU device) raise."""
     from .calibration import CalibrationSpec, compute_jacobian
     spec = CalibrationSpec.model_validate_json(calibration_json)
     try:

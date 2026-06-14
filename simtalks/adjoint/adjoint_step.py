@@ -13,6 +13,7 @@ Frozen bed (vp=0), n=4 tiny scene, single step, observable L = sum p^2 h^3.
 """
 import os
 import sys
+from dataclasses import dataclass
 
 import numpy as np
 import warp as wp
@@ -48,11 +49,74 @@ _ARRAYS = ['u', 'v', 'w', 'us', 'vs', 'ws', 'p', 'phi', 'rhs', 'eps', 'beta',
            'vpf_x', 'vpf_y', 'vpf_z']
 
 
-def build_eps():
-    eps = np.ones((N, N, N))
-    for j in range(N):
-        if (j + 0.5) * H < H_BED:
-            eps[:, j, :] = EPS_BED
+# --------------------------------------------------------------------------
+# geometry container — the single source of truth for the adjoint's array
+# sizes, kernel launch dims and the scalars (L, H, D, eps_bed, …) that used
+# to be module-level constants baked from the validation bed.  Mirrors the
+# derived geometry of TwoPhaseFluid3D / calibration.FluidbedScene so the
+# adjoint is correct at ANY (n_cells, rows, layers), not just the L2b bed.
+# Build one with Geom.from_primitives(...) or Geom.from_scene(fb); the
+# module-level VALIDATED Geom reproduces the historical constants exactly.
+# --------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Geom:
+    n: int                  # cells per axis
+    L: float                # column edge length [m]
+    rho_f: float
+    mu_f: float
+    D: float                # particle diameter [m]
+    u_s: float              # superficial velocity [m/s]
+    g: float
+    eps_bed: float          # in-bed porosity
+    h_bed: float            # packed-bed height [m]
+
+    @property
+    def h(self) -> float:           # cell size
+        return self.L / self.n
+
+    @property
+    def h3(self) -> float:
+        return self.h ** 3
+
+    @property
+    def inv_h2(self) -> float:
+        return 1.0 / self.h ** 2
+
+    @classmethod
+    def from_primitives(cls, *, n, rows, layers, particle_radius=R, spacing=SPC,
+                        rho_f=RHO_F, mu_f=MU_F, u_s=U_S, g=G):
+        """Derive the full geometry from the bed primitives (same closed form
+        as TwoPhaseFluid3D's caller and FluidbedScene)."""
+        a = spacing * particle_radius
+        L_ = rows * a / 0.95
+        return cls(n=int(n), L=L_, rho_f=rho_f, mu_f=mu_f,
+                   D=2.0 * particle_radius, u_s=u_s, g=g,
+                   eps_bed=1.0 - (4.0 / 3.0 * np.pi * particle_radius ** 3) / a ** 3,
+                   h_bed=layers * a)
+
+    @classmethod
+    def from_scene(cls, fb, u_s=None):
+        """Build from a calibration.FluidbedScene (or any object exposing the
+        same derived-geometry properties)."""
+        return cls(n=int(fb.n_cells), L=float(fb.height), rho_f=float(fb.rho_f),
+                   mu_f=float(fb.mu_f), D=float(fb.diameter),
+                   u_s=float(u_s if u_s is not None else U_S), g=float(fb.g),
+                   eps_bed=float(fb.eps_bed), h_bed=float(fb.bed_height))
+
+
+# the validation bed (n=4, rows=8, layers=4) — exactly the historical module
+# constants; the default geometry for the back-compatible call paths.
+VALIDATED_GEOM = Geom.from_primitives(n=N, rows=ROW, layers=LAYERS,
+                                      particle_radius=R, spacing=SPC,
+                                      rho_f=RHO_F, mu_f=MU_F, u_s=U_S, g=G)
+
+
+def build_eps(geom: Geom = VALIDATED_GEOM):
+    n, h, h_bed, eps_bed = geom.n, geom.h, geom.h_bed, geom.eps_bed
+    eps = np.ones((n, n, n))
+    for j in range(n):
+        if (j + 0.5) * h < h_bed:
+            eps[:, j, :] = eps_bed
     return eps
 
 
@@ -91,12 +155,19 @@ def k_drag_v(vs_in: wp.array3d(dtype=wp.float64), vs_out: wp.array3d(dtype=wp.fl
     vs_out[i, j, k] = (vs_in[i, j, k] + dt * kf * vpf[i, j, k]) * inv_den
 
 
-def field_c_vjp(c, p, lam):
-    """dL/dc field = -lam^T (dA/dc) p for the variable-coeff GMG (n=N), the
-    transpose of the c->p solve map (same as smoke_record_func, n=4 here)."""
-    gc = np.zeros((N, N, N))
+def field_c_vjp(c, p, lam, geom: Geom = VALIDATED_GEOM):
+    """dL/dc field = -lam^T (dA/dc) p for the variable-coeff GMG (n=geom.n), the
+    transpose of the c->p solve map (same as smoke_record_func).
+
+    The operator is the harmonic-mean-face open-top Laplacian of
+    PoissonGMGVar3D: interior faces (ax loops, t=1..n-1) use the harmonic mean
+    of the two adjacent cell coefficients, and the j=n outlet face carries the
+    Dirichlet coefficient 2*c[:,n-1,:].  Sizes/loops follow geom.n and the
+    1/h^2 scale follows geom.inv_h2, so the VJP is geometry-general."""
+    n, inv_h2 = geom.n, geom.inv_h2
+    gc = np.zeros((n, n, n))
     for ax in range(3):
-        for t in range(1, N):
+        for t in range(1, n):
             if ax == 0:
                 a, b = c[t - 1, :, :], c[t, :, :]
                 pL, pR = p[t - 1, :, :], p[t, :, :]
@@ -111,14 +182,14 @@ def field_c_vjp(c, p, lam):
                 lL, lR = lam[:, :, t - 1], lam[:, :, t]
             dcf_da = 2.0 * b * b / (a + b) ** 2
             dcf_db = 2.0 * a * a / (a + b) ** 2
-            fac = -INV_H2 * (pR - pL) * (lL - lR)
+            fac = -inv_h2 * (pR - pL) * (lL - lR)
             if ax == 0:
                 gc[t - 1, :, :] += fac * dcf_da; gc[t, :, :] += fac * dcf_db
             elif ax == 1:
                 gc[:, t - 1, :] += fac * dcf_da; gc[:, t, :] += fac * dcf_db
             else:
                 gc[:, :, t - 1] += fac * dcf_da; gc[:, :, t] += fac * dcf_db
-    gc[:, N - 1, :] += -lam[:, N - 1, :] * INV_H2 * (-p[:, N - 1, :]) * 2.0
+    gc[:, n - 1, :] += -lam[:, n - 1, :] * inv_h2 * (-p[:, n - 1, :]) * 2.0
     return gc
 
 

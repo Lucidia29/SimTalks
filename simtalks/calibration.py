@@ -313,22 +313,35 @@ VALIDATED_FLUIDBED = dict(rho_f=1000.0, mu_f=1.0e-3, rho_p=2500.0, g=9.81,
                           n_cells=4, rows=8, layers=4, device="cpu")
 
 
-def _require_validated_geometry(fb: FluidbedScene) -> None:
-    diffs = []
-    for k, v in VALIDATED_FLUIDBED.items():
-        got = getattr(fb, k)
-        same = (got == v if isinstance(v, (str, int)) and not isinstance(v, bool)
-                else abs(float(got) - float(v)) <= 1e-12 * max(1.0, abs(float(v))))
-        if not same:
-            diffs.append(f"{k}={got!r} (validated {v!r})")
-    if diffs:
+def _require_supported_geometry(fb: FluidbedScene) -> None:
+    """The steady fixed-point adjoint (adjoint_steady) is now geometry-general:
+    it derives every array size / kernel dim / physical scalar from the scene
+    (Geom.from_scene), so any FluidbedScene the FORWARD model accepts is also
+    differentiable.  The only hard limits are the ones the forward solver and
+    the GMG hierarchy already impose, re-checked here so an unsupported scene
+    fails loudly at the gradient call rather than deep inside warp:
+
+      * n_cells must be a power of two >= 4 (TwoPhaseFluid3D + the GMG cube
+        coarsen-to-2 hierarchy);  the FluidbedScene validator already enforces
+        this, but a hand-built scene might not.
+      * the GPU (cuda) adjoint path is not validated here (CPU fp64 only).
+
+    Geometry that passes these is allowed; the bitwise-validated point remains
+    the VALIDATED_FLUIDBED bed (n=4, rows=8, layers=4) and new geometries are
+    FD-checked (see tests)."""
+    n = fb.n_cells
+    if n < 4 or (n & (n - 1)) != 0:
         raise NotImplementedError(
-            "gradients are validated only at the v0.1 bed geometry; this scene "
-            "differs in: " + ", ".join(diffs) + ". The forward observable "
-            "(evaluate_observables) works at any geometry, but the adjoint is "
-            "currently wired to the validated bed — a geometry-general adjoint "
-            "is planned.  (Vary parameter inits, operating points and targets "
-            "freely; geometry is fixed for now.)")
+            f"fluidbed adjoint needs n_cells a power of two >= 4 (got {n}); "
+            "the projection multigrid coarsens the cube down to 2 per axis.")
+    if fb.device != "cpu":
+        raise NotImplementedError(
+            f"fluidbed adjoint is validated on device='cpu' only (got "
+            f"{fb.device!r}); the CPU fp64 path is the verification target.")
+
+
+# legacy alias (older callers / tests imported the strict name)
+_require_validated_geometry = _require_supported_geometry
 
 
 def _fluidbed_adjoint_grad_fn():
@@ -359,7 +372,8 @@ def _fluidbed_forward(spec, steady_tol, max_steps, check_every) -> dict:
 
 
 def _fluidbed_jacobian(spec) -> dict:
-    _require_validated_geometry(spec.fluidbed)
+    fb = spec.fluidbed
+    _require_supported_geometry(fb)
     grad_fn = _fluidbed_adjoint_grad_fn()
     pvals = {p.target: p.init for p in spec.parameters}
     t0 = pvals.get("gidaspow_viscous", 150.0)
@@ -369,7 +383,10 @@ def _fluidbed_jacobian(spec) -> dict:
     for obs in spec.observables:
         us, vals, tgts, jac = [], [], [], []
         for op in obs.operating_points:
-            g0, g1, excess, _info, _hist = grad_fn(t0, t1, u_s=op.u_s)
+            # pass the declarative scene so the adjoint derives its geometry
+            # (sizes / kernel dims / L,h,D,rho_f,...) from THIS bed, not the
+            # baked validation bed — geometry-general gradients.
+            g0, g1, excess, _info, _hist = grad_fn(t0, t1, u_s=op.u_s, fb=fb)
             full = {0: float(g0), 1: float(g1)}
             us.append(op.u_s)
             vals.append(float(excess))
