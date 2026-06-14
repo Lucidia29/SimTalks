@@ -1,4 +1,4 @@
-# Loop Charter — 双模型对抗环（demcore adjoint 主线）
+# Loop Charter — 双模型对抗环（simtalks adjoint 主线）
 
 > 立宪日期 2026-06-12。本文件是 loop 的最高约定；改它需 Rui 批准。
 

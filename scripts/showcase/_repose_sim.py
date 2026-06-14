@@ -20,7 +20,7 @@ import warp as wp
 
 wp.init()
 
-# -- material & scenario constants (demcore conventions) ---------------------
+# -- material & scenario constants (simtalks conventions) ---------------------
 R = 0.005                      # particle radius [m]
 RHO = 2500.0                   # density [kg/m^3]
 M = 4.0 / 3.0 * math.pi * R**3 * RHO
@@ -31,7 +31,7 @@ NU = 0.3
 E_STAR = E_MAT / (2.0 * (1.0 - NU * NU))           # pair of identical mats
 G_MAT = E_MAT / (2.0 * (1.0 + NU))
 G_STAR = G_MAT / (2.0 * (2.0 - NU))
-BETA = 0.4                     # demcore Hertz damping factor (material 'beta')
+BETA = 0.4                     # simtalks Hertz damping factor (material 'beta')
 MU_S = 0.5                     # sliding friction, fixed/known in this PoC
 GRAV = 9.81                    # z-up, gravity -z
 M_EFF_PP = 0.5 * M             # pair of equal spheres

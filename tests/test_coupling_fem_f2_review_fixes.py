@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 import warp as wp
 
-from demcore.sim import DemSim
-from demcore.solid import FemSolid
-from demcore.coupling.particle_fem import FemCoupler, _fem_to_skin
+from simtalks.sim import DemSim
+from simtalks.solid import FemSolid
+from simtalks.coupling.particle_fem import FemCoupler, _fem_to_skin
 
 DEV = "cpu"
 _HEX6 = [(0, 1, 2, 6), (0, 2, 3, 6), (0, 3, 7, 6),

@@ -16,7 +16,7 @@ pytest V&V。你的参考与 FEM-S 的 Warp 核心**互不相看**（双盲）�
   *Nonlinear FE*、Cook *Concepts and Applications of FEA*、Zienkiewicz & Taylor。
 
 ## 🚫 双盲禁用 token 清单（铁律）
-- ❌ **不得读** `demcore/solid/fem_explicit.py`（FEM-S 的 Warp 实现，可能尚未存在）。
+- ❌ **不得读** `simtalks/solid/fem_explicit.py`（FEM-S 的 Warp 实现，可能尚未存在）。
 - ❌ 参考实现**禁用 `warp` / `import warp` / `wp.`** —— 强制纯 numpy fp64，杜绝同源 fp32 错。
 - ❌ 不得照搬 FEM-S 的变量名 / 数据结构 —— 从 §F0 spec 的理论**独立推导** Tet4 B/刚度/质量。
 - ✅ 可读：F0.md、scripts/mbd_ref.py、公开文献。
@@ -71,5 +71,5 @@ pytest V&V。你的参考与 FEM-S 的 Warp 核心**互不相看**（双盲）�
 
 ## 边界（红线）
 - 只动 `scripts/fem_ref.py`、`tests/test_fem_explicit.py`、`loop_fem/gate/F0_gate.py`、`loop_fem/gate/F0_result.md`。
-- **不碰** `demcore/solid/fem_explicit.py`（FEM-S 的）、不碰 sim.py、不碰其它 demcore 模块。
+- **不碰** `simtalks/solid/fem_explicit.py`（FEM-S 的）、不碰 sim.py、不碰其它 simtalks 模块。
 - 完成后把要点写进 `loop_fem/work/codex_F0_report.md`（做了什么、自检数字、对 spec 的疑点/反馈）。

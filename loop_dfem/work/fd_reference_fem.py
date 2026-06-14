@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from demcore.solid.fem_diff import d1_scene, fem_forward  # noqa: E402
+from simtalks.solid.fem_diff import d1_scene, fem_forward  # noqa: E402
 
 
 BASE_THETA = (1.0e7, 0.0)

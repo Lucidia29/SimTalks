@@ -11,7 +11,7 @@
 - **Codex 双盲（已补完，配额恢复 2026-06-13）**：Codex 独立驱动 TwoPhaseFluid3D 产出
   `golden_G0_forward.json`，calibration 前向 vs Codex 金标准 3 工况 **rel 0.00e+00（位级一致）**。
   check (2) L2b 独立代码 + (3) Codex 双盲，双独立守门，非自证。
-- **产出**：`demcore/calibration.py`（schema+forward）· `loop_agent/gate/check_G0.py` ·
+- **产出**：`simtalks/calibration.py`（schema+forward）· `loop_agent/gate/check_G0.py` ·
   `loop_agent/tasks/codex_G0_forward.md` · `loop_agent/work/codex_forward_golden.py`（Codex）·
   `loop_agent/gate/golden_G0_forward.json`（Codex 金标准）。
 
@@ -23,7 +23,7 @@
   (B) vs Codex L2b 双盲金标准 @u_s=0.025（dp0=6.597366e-2、dp1=1.830387e0）**rel 2.5e-7 / 4.2e-6**。
   value/forward 一致性 OK。
 - **诚实**：新鲜 3 工况 Codex 金标准待配额恢复重派；(A) 独立方法（FD vs 伴随）已逐点守住。
-- **产出**：`demcore/calibration.py`（adjoint bridge）· `demcore/mcp_server.py`（get_calibration_schema /
+- **产出**：`simtalks/calibration.py`（adjoint bridge）· `simtalks/mcp_server.py`（get_calibration_schema /
   compute_gradient）· `loop_agent/gate/check_G1.py`。
 
 ## G2 — run_calibration MCP（GN 端到端反解）　🟢 gate PASS
@@ -31,7 +31,7 @@
 - **结论**：`run_calibration` 包列缩放 Gauss-Newton（case4b_invert 泛化读 spec 的 params/observables/targets）。
 - **对账**：自洽 targets（真值 150,1.75 生成）→ 错初值 (120,2.2) 反解回 **(149.99999, 1.75000)**，
   abs_err (-6.8e-6, 1.0e-8)，converged，3 iter（一步有效 GN + 确认）。欠定守卫（残差<参数报错）。
-- **产出**：`demcore/calibration.py`（run_calibration）· `demcore/mcp_server.py`（run_calibration）·
+- **产出**：`simtalks/calibration.py`（run_calibration）· `simtalks/mcp_server.py`（run_calibration）·
   `loop_agent/gate/check_G2.py`。
 
 ## G3 — 自然语言端到端 demo + showcase/report 写入　🟢 gate PASS
@@ -47,4 +47,4 @@
 
 ## G-line 收口
 **Case 4b 可微能力已暴露到 agent 层**——agent 不再黑盒试错，声明目标即可取精确梯度、一步反解。
-follow-up（非阻塞）：几何泛化伴随、纯 GPU BiCGStab、伴随提升进 demcore/fluid。
+follow-up（非阻塞）：几何泛化伴随、纯 GPU BiCGStab、伴随提升进 simtalks/fluid。

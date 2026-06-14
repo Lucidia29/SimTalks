@@ -5,7 +5,7 @@
 > worktree `C:\_Projects\SimTalks\fem`，分支 `feat/solid`。
 
 ## 审查对象
-`demcore/solid/fem_explicit.py`（FEM-S 写的显式动力学 Tet4 求解器核心）。
+`simtalks/solid/fem_explicit.py`（FEM-S 写的显式动力学 Tet4 求解器核心）。
 现在**允许并要求你通读它**。对照 `loop_fem/spec/F0.md` 的契约与 G 守则。
 
 ## 已知现状（不要重复验证，聚焦找新问题）
@@ -36,5 +36,5 @@
 ## 交付
 - 发现的问题写进 `loop_fem/work/codex_F0_kernel_review.md`：每条 = 严重度（blocker/
   major/minor/nit）+ 最小复现/论证 + 建议修法。**找不到 blocker 也要明说"审了哪些、为何认为稳"。**
-- ⚠️ **只读审查 + 写 review 文档**。**不要改** `demcore/solid/fem_explicit.py`（核心归 FEM-S，
+- ⚠️ **只读审查 + 写 review 文档**。**不要改** `simtalks/solid/fem_explicit.py`（核心归 FEM-S，
   修法由 FEM-S 定夺）。可写你自己的最小复现脚本到 `loop_fem/work/`。

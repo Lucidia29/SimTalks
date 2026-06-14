@@ -1,5 +1,5 @@
 """Differentiable-ready DEM forward for contact-parameter calibration (B-line
-S1-prep, MULTIPHYSICS_OVERNIGHT §流B). Mirrors demcore/solid/fem_diff.py.
+S1-prep, MULTIPHYSICS_OVERNIGHT §流B). Mirrors simtalks/solid/fem_diff.py.
 
 Generalizes case4a (E's PoC-2 repose->mu_r, scripts/showcase/_repose_sim.py,
 green) along two axes the calibration family needs:
@@ -35,7 +35,7 @@ adjoint itself (穿接触不连续: dissipative-phase tape window + given-pair-s
 is E's S2 — this module exposes `step()`, the params leaf, and a deterministic
 forward + observable for Codex's double-blind finite-difference golden.
 
-Does NOT touch demcore/sim.py (A) or demcore/calibration.py (A's G-line). A
+Does NOT touch simtalks/sim.py (A) or simtalks/calibration.py (A's G-line). A
 later wires a contact-calibration observable family into calibration.py.
 """
 import math
@@ -45,7 +45,7 @@ import warp as wp
 
 wp.init()
 
-# -- fixed scenario constants (demcore conventions; calibration sweeps theta,
+# -- fixed scenario constants (simtalks conventions; calibration sweeps theta,
 #    not these) ----------------------------------------------------------------
 R = 0.005                       # particle radius [m]
 RHO = 2500.0                    # density [kg/m^3]

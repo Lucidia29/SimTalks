@@ -4,7 +4,7 @@
 实现 V&V 报告生成器：读取 `tests/vv_registry.json`（案例元数据）+ pytest JSON 输出 → 生成结构化 V&V 文档（Markdown + HTML）。
 
 ## 上下文
-demcore 是一个 Agent-native 颗粒仿真框架，V&V 覆盖四层：
+simtalks 是一个 Agent-native 颗粒仿真框架，V&V 覆盖四层：
 - **physics**: 求解器物理正确性（T0 解析验证 / T1 实验验证 / T2 性能 / T3 工业）
 - **agent**: Agent 闭环能力（schema 发现 → 校验 → 运行 → 查询 → 判决）
 - **mcp**: MCP 六工具的端到端可靠性
@@ -57,7 +57,7 @@ Markdown 版本之上加一个单文件 HTML（内嵌 CSS），通过矩阵用�
 然后读取生成的 `.report.json` 继续生成报告。
 
 ## 红线
-- **不修改** `tests/` 下的任何测试文件和 `demcore/` 下的任何源码
+- **不修改** `tests/` 下的任何测试文件和 `simtalks/` 下的任何源码
 - **不修改** `tests/vv_registry.json`（只读取）
 - **不引入重型依赖**：只用标准库 + json；HTML 模板纯 Python 字符串拼接
 - pytest-json-report 是唯一的可选新依赖（且仅在 `--run-tests` 或用户自己跑 pytest 时需要）

@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from demcore.fluid.poisson_gmg import PoissonGMG2D
+from simtalks.fluid.poisson_gmg import PoissonGMG2D
 
 
 def _mms(n):

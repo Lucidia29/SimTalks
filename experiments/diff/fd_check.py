@@ -2,7 +2,7 @@
 
 This module is intentionally small and dependency-light: only NumPy and the
 Python standard library are used, so it can be imported by slow DEM validation
-scripts without pulling in Warp or demcore.
+scripts without pulling in Warp or simtalks.
 """
 
 from __future__ import annotations

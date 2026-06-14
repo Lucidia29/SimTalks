@@ -21,8 +21,8 @@ import os
 
 import numpy as np
 
-from demcore.sim import DemSim
-from demcore.generate import pack_box
+from simtalks.sim import DemSim
+from simtalks.generate import pack_box
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_t1_collapse")
 

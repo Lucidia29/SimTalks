@@ -2,7 +2,7 @@
 
 ## 0. 进场 + sync
 从 standby 进 **D-line（#1 可微 DEM-FEM）**。sync 一份当前 main（拿 `loop_dfem/CONTRACT.md` +
-`spec/D1.md` + FEM solver `demcore/solid/`）。你的 feat/diff diff harness（PoC-1/2/3）是这条线的地盘。
+`spec/D1.md` + FEM solver `simtalks/solid/`）。你的 feat/diff diff harness（PoC-1/2/3）是这条线的地盘。
 
 ## 1. 你的活（CONTRACT S2）= 可微 harness
 - **机制锁定 = 不动点伴随**，复用 L2b 结构 `loop/work/adjoint_steady.py`：

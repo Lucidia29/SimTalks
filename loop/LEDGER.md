@@ -12,7 +12,7 @@
 - **物理 sanity**：dL/dθ 两分量均为负——增大扩散系数 c 把源摊得更平、‖p‖ 减小、L=Σp² 减小，符号正确。
 - **Rui 验收**：✅ 2026-06-13 通过
 
-## L1 — 收敛点伴随穿过真实 demcore 变系数 GMG　🟢 gate 绿，待 Rui 验收
+## L1 — 收敛点伴随穿过真实 simtalks 变系数 GMG　🟢 gate 绿，待 Rui 验收
 - **日期**：2026-06-13
 - **结论**：收敛点伴随穿过**真实** PoissonGMGVar3D（Case 4b/L2 同款生产算子，top_open），与双盲 FD 金标准一致。从"原理"（L0）走到"生产算子"（L1）。
 - **蓝图**：Ultracode Workflow（wf wero8geg5，9 agents）含 live spike 验证：A=Aᵀ rel 6.6e-16、adjoint vs FD rel 8.5e-8。定下手动伴随 + 隔离单 solve（n=16, c=1+θcos(πx), θ0=0.3）。

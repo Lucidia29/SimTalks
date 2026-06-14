@@ -8,7 +8,7 @@ import math
 import numpy as np
 import pytest
 
-from demcore.sim import DemSim, _pair_tables, MODEL_HERTZ, MODEL_LINEAR
+from simtalks.sim import DemSim, _pair_tables, MODEL_HERTZ, MODEL_LINEAR
 
 R = 0.01
 RHO = 2500.0

@@ -17,9 +17,9 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.patches import Polygon
 
-from demcore.sim import DemSim
-from demcore.mbd import MbdSystem
-from demcore.coupling.particle_mbd import ParticleMbdCoupling
+from simtalks.sim import DemSim
+from simtalks.mbd import MbdSystem
+from simtalks.coupling.particle_mbd import ParticleMbdCoupling
 
 
 HALF = 0.12          # drum half-side (square cross-section, depth = 2 HALF)

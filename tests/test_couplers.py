@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 import warp as wp
 
-from demcore.sim import DemSim
-from demcore.core.couplers import Coupler, MeshReactionProbe
+from simtalks.sim import DemSim
+from simtalks.core.couplers import Coupler, MeshReactionProbe
 
 RHO = 2500.0
 R = 1e-3

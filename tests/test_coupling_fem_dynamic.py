@@ -12,9 +12,9 @@ import pytest
 
 wp = pytest.importorskip("warp")
 
-from demcore.sim import DemSim
-from demcore.solid import FemSolid
-from demcore.coupling.particle_fem import FemCoupler
+from simtalks.sim import DemSim
+from simtalks.solid import FemSolid
+from simtalks.coupling.particle_fem import FemCoupler
 
 DEV = "cpu"
 R = 3e-3

@@ -32,9 +32,9 @@ import numpy as np
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_HERE))
 
-from demcore.sim import DemSim
-from demcore.mbd import MbdSystem
-from demcore.coupling.particle_mbd import ParticleMbdCoupling
+from simtalks.sim import DemSim
+from simtalks.mbd import MbdSystem
+from simtalks.coupling.particle_mbd import ParticleMbdCoupling
 
 
 # ---------------------------------------------------------------------------
@@ -427,8 +427,8 @@ sign inversion is a parameter artefact or a true regime effect.
 
 ## Cross-stream note
 This case is the **F-stream first-class use of D-stream MBD M0** (commit
-228f1b9). Mesh boundary motion owned by `demcore/coupling/particle_mbd.py`
-(zero sim.py changes); revolute + angle driver from `demcore/mbd/system.py`;
+228f1b9). Mesh boundary motion owned by `simtalks/coupling/particle_mbd.py`
+(zero sim.py changes); revolute + angle driver from `simtalks/mbd/system.py`;
 demo blueprint `scripts/demo_mbd_drum.py`.
 
 ## Files

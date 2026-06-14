@@ -1,7 +1,7 @@
 """Verify the 5 adversarial-review findings (codex_F0_kernel_review.md) are fixed."""
 import numpy as np, warp as wp
 import sys; sys.path.insert(0, r"C:\_Projects\SimTalks\fem")
-from demcore.solid import FemSolid
+from simtalks.solid import FemSolid
 wp.init()
 
 def reg_tet():

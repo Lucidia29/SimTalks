@@ -1,7 +1,7 @@
 """Showcase case 2 -- gas-solid fluidised bed, two-way CFD-DEM.
 
 Demonstrator for the CFD-DEM two-way-coupling moat (built on the T0-17
-closure: demcore.coupling.FluidDEMCoupling + demcore.fluid.TwoPhaseFluid3D).
+closure: simtalks.coupling.FluidDEMCoupling + simtalks.fluid.TwoPhaseFluid3D).
 Two layers:
 
   * LOCAL (scale="small", ~minutes on CPU): validates the whole pipeline --
@@ -33,9 +33,9 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 import warp as wp                                                # noqa: E402
-from demcore.sim import DemSim, WALLS_ALL                        # noqa: E402
-from demcore.fluid.two_phase import TwoPhaseFluid3D              # noqa: E402
-from demcore.coupling import FluidDEMCoupling                    # noqa: E402
+from simtalks.sim import DemSim, WALLS_ALL                        # noqa: E402
+from simtalks.fluid.two_phase import TwoPhaseFluid3D              # noqa: E402
+from simtalks.coupling import FluidDEMCoupling                    # noqa: E402
 
 # water / glass-bead system (SI)
 RHO_F = 1000.0
@@ -127,7 +127,7 @@ def make_bed(scale, device="cpu", frozen=False):
                  model="linear", kn=1e3, cn=0.02, mu=0.0,
                  open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0), device=device)
     if frozen:
-        from demcore.sim import FIX_TRANSLATION, FIX_ROTATION
+        from simtalks.sim import FIX_TRANSLATION, FIX_ROTATION
         sim.set_state(x=xs, v=[[0.0, 0.0, 0.0]] * n_p,
                       flags=[FIX_TRANSLATION | FIX_ROTATION] * n_p)
     else:

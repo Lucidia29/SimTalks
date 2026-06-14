@@ -1,6 +1,6 @@
-# demcore 冲刺战报 — D7（2026-06-11）
+# simtalks 冲刺战报 — D7（2026-06-11）
 
-仓库：https://github.com/Lucidia29/demcore
+仓库：https://github.com/Lucidia29/simtalks
 
 ## 一页摘要
 

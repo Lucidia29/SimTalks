@@ -1,7 +1,7 @@
 """MbdSystem: host-side API for the MBD domain (rigid bodies, joints, drivers).
 
 Standalone by design — this module must not import the particle domain
-(sim.py); the only bridge is demcore/coupling/particle_mbd.py
+(sim.py); the only bridge is simtalks/coupling/particle_mbd.py
 (docs/ARCHITECTURE.md: cross-domain imports are forbidden).
 
 Bodies and joints are declared in world coordinates at the assembly

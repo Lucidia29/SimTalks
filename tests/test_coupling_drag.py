@@ -1,7 +1,7 @@
 """T0-13: single-sphere settling terminal velocity (one-way drag coupling).
 
 V&V rung #2 of the CFD-DEM ladder.  A single sphere in a prescribed quiescent
-fluid settles under gravity + buoyancy + drag (demcore.coupling.UniformFlowDrag
+fluid settles under gravity + buoyancy + drag (simtalks.coupling.UniformFlowDrag
 via the FieldPlugin hook); the terminal velocity is checked against analytic
 references:
 
@@ -24,8 +24,8 @@ import numpy as np
 import pytest
 import warp as wp
 
-from demcore.sim import DemSim, WALLS_ALL
-from demcore.coupling import UniformFlowDrag
+from simtalks.sim import DemSim, WALLS_ALL
+from simtalks.coupling import UniformFlowDrag
 
 G = 9.81
 RHO_F = 1000.0     # water

@@ -7,13 +7,13 @@
 
 ## 上下文
 审查对象（全部在本仓库）：
-- `demcore/mbd/kernels.py` — Warp kernels：约束装配（spherical/dot-1/dot-2 基元
+- `simtalks/mbd/kernels.py` — Warp kernels：约束装配（spherical/dot-1/dot-2 基元
   组装 revolute/prismatic/角度驱动）、Schur 补 S=JM⁻¹Jᵀ、单线程稠密 LU、半隐式
   Euler 积分。公式声称按 Nikravesh《Computer-Aided Analysis of Mechanical
   Systems》1988 与 Haug 1989 推导，Baumgarte 1972 稳定化。
-- `demcore/mbd/system.py` — host 层：装配（世界系关节定义→体局部系三元组）、
+- `simtalks/mbd/system.py` — host 层：装配（世界系关节定义→体局部系三元组）、
   初始约束常数测量、步进调度、诊断。
-- `demcore/coupling/particle_mbd.py` — FieldPlugin 耦合：MBD 体姿态驱动网格皮肤
+- `simtalks/coupling/particle_mbd.py` — FieldPlugin 耦合：MBD 体姿态驱动网格皮肤
   顶点 + 表面速度数组（fp64→fp32 边界）。
 - 设计文档 `docs/mbd_m0_design.md`（含公式定义与符号约定）。
 - 已通过的测试：`tests/test_mbd_*.py`（摆周期 1.2e-6、驱动力矩 RMS 2.1e-4、

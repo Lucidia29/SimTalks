@@ -26,9 +26,9 @@ import numpy as np
 import pytest
 import warp as wp
 
-from demcore.sim import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
-from demcore.fluid.two_phase import TwoPhaseFluid3D
-from demcore.coupling import FluidDEMCoupling
+from simtalks.sim import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
+from simtalks.fluid.two_phase import TwoPhaseFluid3D
+from simtalks.coupling import FluidDEMCoupling
 
 RHO_F = 1000.0
 MU_F = 1.0e-3

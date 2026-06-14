@@ -42,7 +42,7 @@
 卡死升级。其余 loop 内自转。
 
 ## 5. 产出落位
-- 生产代码：`demcore/calibration.py`（schema）+ `demcore/mcp_server.py`（+2 工具）。
+- 生产代码：`simtalks/calibration.py`（schema）+ `simtalks/mcp_server.py`（+2 工具）。
 - 线内：`loop_agent/{STATE,LEDGER}.md` · `loop_agent/work/` · `loop_agent/gate/` · `loop_agent/tasks/`（Codex 简报）。
 
 ## 6. Codex 调用语法（同主线）

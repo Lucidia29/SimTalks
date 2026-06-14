@@ -1,7 +1,7 @@
 """Two-way unresolved CFD-DEM coupling (stream C, sprint-3 rung #4 / MVP).
 
 Closes the loop between the DEM solver and the two-phase fluid solver
-(demcore.fluid.two_phase.TwoPhaseFluid3D) through the FieldPlugin hook:
+(simtalks.fluid.two_phase.TwoPhaseFluid3D) through the FieldPlugin hook:
 
     P2G   particles -> cell porosity eps and particle-velocity field v_p
           (volume-weighted), written device-side into the fluid solver;

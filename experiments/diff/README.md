@@ -1,6 +1,6 @@
 # experiments/diff — 可微流(E 流)隔离区
 
-E 流(autodiff 标定)的 PoC 代码。**不依赖、不修改 demcore 核心**;在 tag
+E 流(autodiff 标定)的 PoC 代码。**不依赖、不修改 simtalks 核心**;在 tag
 `diff-base-20260610` 冻结点上工作。结论沉淀到 `docs/diff_feasibility.md`。
 
 | 文件 | 内容 |

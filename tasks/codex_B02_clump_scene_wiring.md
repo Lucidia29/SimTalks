@@ -1,13 +1,13 @@
 # 任务编号: codex_B02_clump_scene_wiring
 
 ## 目标
-让**多球团簇**可以在声明式 Scene JSON 里声明：在 `demcore/schema.py` 增加团簇模板定义
-与团簇颗粒源，在 `demcore/runner.py` 把它们展开成 member 球并刚化（调用已写好的
+让**多球团簇**可以在声明式 Scene JSON 里声明：在 `simtalks/schema.py` 增加团簇模板定义
+与团簇颗粒源，在 `simtalks/runner.py` 把它们展开成 member 球并刚化（调用已写好的
 `stamp_clumps` / `assemble_clump_sources` / `DemSim.bind_clumps`），补 schema 往返 +
 runner 集成测试 + 一个示例场景。**纯接线 + 测试，不碰任何刚体/几何算法。**
 
 ## 上下文
-demcore 是 Python 系统层 + NVIDIA Warp kernel 的 DEM 内核，工作目录（本流 worktree）：
+simtalks 是 Python 系统层 + NVIDIA Warp kernel 的 DEM 内核，工作目录（本流 worktree）：
 `C:\_Projects\SimTalks\particle`（分支 feat/particle）。运行 python 用全局解释器
 （`python -m pytest ...`；Warp 1.14，CPU 可跑全部测试）。
 
@@ -16,7 +16,7 @@ demcore 是 Python 系统层 + NVIDIA Warp kernel 的 DEM 内核，工作目录�
 Python API 暴露给 Scene JSON。
 
 ### 已就绪的 API（你接到这里，不要改它们）
-`demcore/generate.py`：
+`simtalks/generate.py`：
 ```python
 class ClumpTemplate:
     # body 系、COM 居中的刚性多球形状
@@ -36,7 +36,7 @@ def assemble_clump_sources(sources):
     # sources: [(member_xyz, member_radii, clump_id_local), ...]
     # 返回拼接后的 (member_xyz, member_radii, clump_id_global)，全局唯一 id
 ```
-`demcore/sim.py`：`DemSim.bind_clumps(clump_ids)` —— 传**长度 = n 的 per-particle 数组**
+`simtalks/sim.py`：`DemSim.bind_clumps(clump_ids)` —— 传**长度 = n 的 per-particle 数组**
 （-1=自由球，否则 0..C-1 团簇号），从当前粒子状态算 COM/惯量并刚化。**构造 DemSim 后、
 set_state 放好坐标后再调用**（参考 `tests/test_clumps_template.py::_build`）。
 
@@ -54,7 +54,7 @@ set_state 放好坐标后再调用**（参考 `tests/test_clumps_template.py::_b
      "seed"?: int}`
    —— `positions` 给每个团簇副本的 COM；`orientations` 缺省单位姿态。
 
-### runner 接线（`demcore/runner.py` `build()`）
+### runner 接线（`simtalks/runner.py` `build()`）
 固定 n 设计：所有粒子数在构造 `DemSim` 前必须先数清（见现有 injector 的处理，
 第 104–121 行把 injector 粒子追加进 `x/v/r/m/mt`）。团簇照同样套路：
 1. 先按 name 建模板字典：`{spec.name: ClumpTemplate.<shape>(...) 或 ClumpTemplate(offsets,radii)}`。
@@ -70,11 +70,11 @@ set_state 放好坐标后再调用**（参考 `tests/test_clumps_template.py::_b
    （最稳妥：团簇 member 紧挨着放，记录它们在总数组的 index 段，构造 per-particle 数组。）
 
 ## 交付物
-1. `demcore/schema.py`：`ClumpTemplateSpec`（判别式 union）+ `kind="clump"` 源 + 并入
+1. `simtalks/schema.py`：`ClumpTemplateSpec`（判别式 union）+ `kind="clump"` 源 + 并入
    `ParticleSource` + `Scene.clump_templates`；含单位/描述；必要的引用校验
    （clump 源的 `template` 必须在 `clump_templates` 里、`material` 必须存在——仿
    现有 `Scene._check_refs`）。
-2. `demcore/runner.py`：`build()` 展开团簇源 + 构造后 `bind_clumps`。
+2. `simtalks/runner.py`：`build()` 展开团簇源 + 构造后 `bind_clumps`。
 3. `tests/test_clump_scene.py`（新文件）：
    - schema 往返（含内置形状与 explicit 两种模板）；`json_schema()` 含 `clump_templates`；
    - 非法拒绝：未知 template 名、未知 material、linear 缺 n 等；
@@ -85,8 +85,8 @@ set_state 放好坐标后再调用**（参考 `tests/test_clumps_template.py::_b
    `tests/test_examples.py` 用 glob 自动发现 `examples/scenes/*.json`，**无需改 test_examples**。
 
 ## 红线
-- **禁改** `demcore/generate.py` 的 ClumpTemplate/stamp_clumps/assemble_clump_sources、
-  `demcore/sim.py`、`tests/test_clumps.py`、`tests/test_clumps_template.py`、
+- **禁改** `simtalks/generate.py` 的 ClumpTemplate/stamp_clumps/assemble_clump_sources、
+  `simtalks/sim.py`、`tests/test_clumps.py`、`tests/test_clumps_template.py`、
   `docs/provenance_register.md`。
 - 不自创 schema 结构——照上面「我设计的 Scene 形状」实现。
 - **EDEM 多球模板导入不在本任务**（缺真实多球 deck 验证字段名，禁止凭空猜测/编造字段）。
@@ -94,9 +94,9 @@ set_state 放好坐标后再调用**（参考 `tests/test_clumps_template.py::_b
 
 ## 验收标准
 - `python -m pytest tests/ -q` **全绿**。
-- `python -c "from demcore.schema import json_schema; assert 'clump_templates' in str(json_schema())"` 通过。
-- 示例可跑：`python -c "from demcore.runner import run_json; print(run_json(open('examples/scenes/<你的文件>.json',encoding='utf-8').read())['final'])"` 输出 `finite: true`。
-- `git diff --name-only` 只含：`demcore/schema.py`、`demcore/runner.py`、
+- `python -c "from simtalks.schema import json_schema; assert 'clump_templates' in str(json_schema())"` 通过。
+- 示例可跑：`python -c "from simtalks.runner import run_json; print(run_json(open('examples/scenes/<你的文件>.json',encoding='utf-8').read())['final'])"` 输出 `finite: true`。
+- `git diff --name-only` 只含：`simtalks/schema.py`、`simtalks/runner.py`、
   `tests/test_clump_scene.py`、`examples/scenes/<新文件>.json`。出现红线文件即判失败。
 
 ## 完成动作

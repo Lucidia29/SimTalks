@@ -18,12 +18,12 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from demcore.coupling.particle_fem import (
+from simtalks.coupling.particle_fem import (
     FemCoupler,
     _fem_reduce_force,
     _fem_stage_force,
 )
-from demcore.sim import DemSim, MESH_PARTNER
+from simtalks.sim import DemSim, MESH_PARTNER
 
 
 def _vec_numpy(arr) -> np.ndarray:

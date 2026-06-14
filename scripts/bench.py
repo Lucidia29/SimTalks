@@ -11,7 +11,7 @@ import time
 
 import numpy as np
 
-from demcore.sim import DemSim
+from simtalks.sim import DemSim
 
 RHO = 2500.0
 R = 0.005
@@ -60,7 +60,7 @@ def main():
 
     if args.dump_every:
         import os
-        from demcore.viz import dump_frame
+        from simtalks.viz import dump_frame
         os.makedirs("out", exist_ok=True)
 
     t0 = time.perf_counter()

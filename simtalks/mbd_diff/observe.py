@@ -1,6 +1,6 @@
 """Forward observation model: ground/contact params -> terramechanics scalars.
 
-case-3 single wheel, the fixed-slip soil-bin protocol of demcore.mbd_diff.rig.
+case-3 single wheel, the fixed-slip soil-bin protocol of simtalks.mbd_diff.rig.
 Two scalar observables on the Wong/Bekker families:
 
   traction   = DP/W at a reference slip (a point on the Wong traction-slip

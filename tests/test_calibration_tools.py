@@ -9,7 +9,7 @@ import json
 import pytest
 
 pytest.importorskip("mcp", reason="mcp SDK is an optional (dev) dependency")
-from demcore import mcp_server as srv     # noqa: E402
+from simtalks import mcp_server as srv     # noqa: E402
 
 U_S = [0.02, 0.03]
 TRUE = (150.0, 1.75)

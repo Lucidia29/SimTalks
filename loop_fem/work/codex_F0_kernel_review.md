@@ -1,6 +1,6 @@
 # F0 Kernel Adversarial Review
 
-审查对象：`demcore/solid/fem_explicit.py`
+审查对象：`simtalks/solid/fem_explicit.py`
 
 本轮按 `loop_fem/tasks/codex_F0_review.md` 做敌意 review。没有修改核心实现；只新增复现脚本：
 `loop_fem/work/codex_F0_kernel_repros.py`。
@@ -15,7 +15,7 @@
 
 ### 1. blocker — `stable_dt()` 默认返回不稳定步长
 
-位置：`demcore/solid/fem_explicit.py:441`
+位置：`simtalks/solid/fem_explicit.py:441`
 
 实现默认 `stable_dt(safety=0.9)`，但 F0 spec §2.5 写默认 safety 应为 `0.5`。更关键的是，`h_min/c_d` 对当前 Tet4 + lumped mass 不是真实中心差分稳定上界；单个规则 Tet4 已经能反例。
 
@@ -41,7 +41,7 @@ python loop_fem/work/codex_F0_kernel_repros.py
 
 ### 2. major — fixed/driven BC 状态机顺序敏感，固定节点可被移动
 
-位置：`demcore/solid/fem_explicit.py:151`、`demcore/solid/fem_explicit.py:448`、`demcore/solid/fem_explicit.py:458`、`demcore/solid/fem_explicit.py:466`
+位置：`simtalks/solid/fem_explicit.py:151`、`simtalks/solid/fem_explicit.py:448`、`simtalks/solid/fem_explicit.py:458`、`simtalks/solid/fem_explicit.py:466`
 
 `free_mask=0` 同时表示 fixed 和 driven。`_integrate` 对 mask=0 的节点仍执行 `x_new = x + dt * vn`，因此 fixed 节点只要 velocity 非零就会移动。setter 又没有区分 fixed/driven，导致交叉调用顺序改变语义。
 
@@ -72,7 +72,7 @@ python loop_fem/work/codex_F0_kernel_repros.py
 
 ### 3. major — 大刚体平移会产生 fp32 伪应变/伪内力
 
-位置：`demcore/solid/fem_explicit.py:104`
+位置：`simtalks/solid/fem_explicit.py:104`
 
 kernel 用 `ub = x[nb] - X[nb]` 后直接累加 `sum ub outer grad_N`。虽然 `__init__` 把参考坐标重心化，消除了绝对坐标 offset，但没有消除当前位移里的大刚体平移。理论上纯刚体平移应变恒为 0；fp32 下靠 `sum grad_N = 0` 抵消大常量，会留下伪应变。
 
@@ -98,7 +98,7 @@ kernel 用 `ub = x[nb] - X[nb]` 后直接累加 `sum ub outer grad_N`。虽然 `
 
 ### 4. major — 材料参数未 fail-fast，`E<0` 可静默生成 `nan` 步长
 
-位置：`demcore/solid/fem_explicit.py:311`
+位置：`simtalks/solid/fem_explicit.py:311`
 
 当前没有校验 `E > 0`、`rho > 0`、`-1 < nu < 0.5`。复现输出：
 
@@ -120,7 +120,7 @@ kernel 用 `ub = x[nb] - X[nb]` 后直接累加 `sum ub outer grad_N`。虽然 `
 
 ### 5. minor — 退化单元错误类型不一致
 
-位置：`demcore/solid/fem_explicit.py:320`
+位置：`simtalks/solid/fem_explicit.py:320`
 
 孤儿节点和越界节点能给出清晰 `ValueError`；但重复节点/共面零体积在 `_tet_grad_volume()` 的 `np.linalg.inv()` 处泄漏 `LinAlgError: Singular matrix`，没有转成 API 层一致错误。
 

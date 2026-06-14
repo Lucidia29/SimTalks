@@ -16,7 +16,7 @@ Warp 实现**互不相看**（双盲），最后 gate 三角对账。
 - 公开教科书：consistent nodal load / 面载荷形函数加权分配（Hughes）；轴向压缩静力 δ=FL/(EA)。
 
 ## 🚫 双盲禁用 token 清单（铁律）
-- ❌ **不得读** `demcore/core/couplers.py` 的 **FemCoupler** 部分、`demcore/coupling/particle_fem.py`
+- ❌ **不得读** `simtalks/core/couplers.py` 的 **FemCoupler** 部分、`simtalks/coupling/particle_fem.py`
   （FEM-S 的 Warp 耦合实现）。可读 couplers.py 的 Coupler base / MeshReactionProbe（已有公共接口）。
 - ❌ numpy 参考**禁 warp**：重心分配 + 压缩静力从理论独立推导，纯 numpy fp64。
 - ❌ 不照搬 FEM-S 变量名/结构。
@@ -67,5 +67,5 @@ python loop_fem/gate/F1_gate.py                                     # D 对账
 ## 边界（红线）
 - 只动 `scripts/fem_coupling_ref.py`、`tests/test_coupling_particle_fem.py`、`loop_fem/gate/F1_gate.py`、
   `loop_fem/gate/F1_result.md`。可写最小复现到 `loop_fem/work/`。
-- **不碰** `core/couplers.py` 的 FemCoupler、`coupling/particle_fem.py`、`demcore/solid/`、sim.py、其它模块。
+- **不碰** `core/couplers.py` 的 FemCoupler、`coupling/particle_fem.py`、`simtalks/solid/`、sim.py、其它模块。
 - 完成把要点写 `loop_fem/work/codex_F1_report.md`（做了什么、自检数字、对 spec 的疑点）。

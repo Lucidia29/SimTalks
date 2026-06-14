@@ -1,7 +1,7 @@
 """Family #4 — `mbd_sinkage` given-contact-set adjoint (D2-style static IFT).
 
 d(sinkage)/d(kn,mu,mu_r) through D's fp64 MbdSinkageDiffForward
-(demcore/mbd_diff/diff_forward.py). NOT a chaotic window (#3): sinkage is a
+(simtalks/mbd_diff/diff_forward.py). NOT a chaotic window (#3): sinkage is a
 quasi-static equilibrium, so this is the D1/D2 fixed-point/IFT adjoint, not a
 windowed pathwise tape.
 
@@ -36,9 +36,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from demcore.mbd_diff import (                                   # noqa: E402
+from simtalks.mbd_diff import (                                   # noqa: E402
     GroundParams, settle_bed, build_sinkage_forward, CAL)
-from demcore.mbd_diff.diff_forward import I_KN, I_MU, I_MU_R     # noqa: E402
+from simtalks.mbd_diff.diff_forward import I_KN, I_MU, I_MU_R     # noqa: E402
 
 wp.init()
 LEAF_IDX = {"kn": I_KN, "mu": I_MU, "mu_r": I_MU_R}

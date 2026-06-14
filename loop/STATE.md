@@ -11,7 +11,7 @@ updated: 2026-06-13 (L2b 完成 — adjoint 主线核心终点)
 | 级 | 内容 | 状态 | 双盲对账 |
 |---|---|---|---|
 | L0 | 收敛点伴随原理（1D Poisson） | ✅ Rui 验收 | rel 7.7e-6 |
-| L1 | 接真实 demcore 变系数 GMG | ✅ Rui 验收 | rel 4.23e-7 |
+| L1 | 接真实 simtalks 变系数 GMG | ✅ Rui 验收 | rel 4.23e-7 |
 | L2 蓝图 | run_to_steady/β链/record_func/FD预算 | ✅ | — |
 | L2a | 单步真实 step() 混合伴随（双支+record_func） | ✅ Rui 验收 | dp0 rel 4.09e-6 |
 | L2b-spike | 稳态映射 ρ(J_full)=0.984<1（含 p） | ✅ 路线锁定 | 不动点伴随良态 |

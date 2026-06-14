@@ -23,9 +23,9 @@ Session B  Session C     Session D      Session E      Session F
 | 流 | 范围 | 写权 | 关键依赖 | 第一阶段目标 |
 |----|------|------|---------|-------------|
 | A | 架构/产品/编排 | 接口层(FieldPlugin 钩子)、协调文件 | - | **落地 FieldPlugin 扩展点**(见下),让 C/D/E 不再争 sim.py |
-| B | 粒径分布→Factory→液桥→… | demcore/sim.py、generate/schema/runner | - | 粒径分布 + Factory(案例验证已暴露的 gap) |
-| C | 热传导→CFD-DEM | demcore/fields*.py、fluid*.py(经 FieldPlugin) | A 的钩子 | 接触热传导 + T0-11/12 绿;再开 CFD 最小核(笛卡尔 FVM+显式投影+GMG,不可压) |
-| D | 结构 FEM-DEM | demcore/fem*.py(新模块) | 网格边界(已有)、A 的钩子 | 显式小应变 FEM 最小核;**耦合路径=FEM 表面作为可变形网格边界**(顶点由 FEM 驱动,接触力回馈节点)——复用现有网格接触,不另起炉灶 |
+| B | 粒径分布→Factory→液桥→… | simtalks/sim.py、generate/schema/runner | - | 粒径分布 + Factory(案例验证已暴露的 gap) |
+| C | 热传导→CFD-DEM | simtalks/fields*.py、fluid*.py(经 FieldPlugin) | A 的钩子 | 接触热传导 + T0-11/12 绿;再开 CFD 最小核(笛卡尔 FVM+显式投影+GMG,不可压) |
+| D | 结构 FEM-DEM | simtalks/fem*.py(新模块) | 网格边界(已有)、A 的钩子 | 显式小应变 FEM 最小核;**耦合路径=FEM 表面作为可变形网格边界**(顶点由 FEM 驱动,接触力回馈节点)——复用现有网格接触,不另起炉灶 |
 | E | 端到端可微 | experiments/diff/*(隔离区),验证后再谈核心钩子 | 冻结 tag 上工作 | PoC:wp.Tape 穿过短仿真段;目标算例:d(回弹)/d(kn) 解析对照 → 休止角反解 μ_r 微型标定环 |
 | F | 工程案例验证 | scripts/、edem_import、docs/report_* | - | 接收 Rui 的真实案例;螺旋范式复制 |
 

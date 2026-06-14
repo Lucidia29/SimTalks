@@ -2,7 +2,7 @@
 
 Three checks:
   (1) CalibrationSpec validates and round-trips through JSON (dump -> reparse equal).
-  (2) The declarative forward (demcore.calibration.evaluate_observables) reproduces
+  (2) The declarative forward (simtalks.calibration.evaluate_observables) reproduces
       the steady excess Δp of the PROVEN, independent L2b code path
       (loop/work/adjoint_steady._make_solver) — same physics, two codebases.
   (3) If a Codex double-blind golden exists (gate/golden_G0_forward.json), the
@@ -20,12 +20,12 @@ import warp as wp
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _MAIN = os.path.abspath(os.path.join(_HERE, "..", ".."))
-sys.path.insert(0, _MAIN)                                   # demcore (production)
+sys.path.insert(0, _MAIN)                                   # simtalks (production)
 sys.path.insert(0, os.path.join(_MAIN, "loop", "work"))    # adjoint_steady (L2b ref)
 
 wp.init()
 
-from demcore.calibration import (CalibrationSpec, FluidbedScene,             # noqa: E402
+from simtalks.calibration import (CalibrationSpec, FluidbedScene,             # noqa: E402
                                  CalibrationParameter, Observable, OperatingPoint,
                                  evaluate_observables, json_schema)
 

@@ -1,13 +1,13 @@
 # 任务编号: codex_B01_liquid_bridge_wiring
 
 ## 目标
-把已经写好并通过 V&V 的**液桥力物理内核**接到声明式 Scene 管道上：在 `demcore/schema.py`
-增加 `LiquidBridge` 模型与 `Scene.liquid_bridge` 字段，在 `demcore/runner.py` 把它映射到
+把已经写好并通过 V&V 的**液桥力物理内核**接到声明式 Scene 管道上：在 `simtalks/schema.py`
+增加 `LiquidBridge` 模型与 `Scene.liquid_bridge` 字段，在 `simtalks/runner.py` 把它映射到
 `DemSim(liquid_bridge=...)`，并补 schema 往返测试 + 参数扫掠回归测试 + 一个示例场景。
 **纯管道接线 + 测试，不碰任何物理公式。**
 
 ## 上下文
-demcore 是 Python 系统层 + NVIDIA Warp kernel 的 DEM 内核，工作目录（本流 worktree）：
+simtalks 是 Python 系统层 + NVIDIA Warp kernel 的 DEM 内核，工作目录（本流 worktree）：
 `C:\_Projects\SimTalks\particle`（分支 feat/particle）。运行 python 用全局解释器即可
 （`python -m pytest ...`；Warp 1.14，CPU 模式可跑全部测试）。
 
@@ -16,7 +16,7 @@ demcore 是 Python 系统层 + NVIDIA Warp kernel 的 DEM 内核，工作目录�
 你**只做接线**，把已有的 `DemSim` 入口暴露给 Scene JSON。
 
 ### 已就绪的 DemSim API（你接到这里，不要改它）
-`demcore/sim.py` 的 `DemSim.__init__` 已接受关键字参数：
+`simtalks/sim.py` 的 `DemSim.__init__` 已接受关键字参数：
 
 ```python
 DemSim(..., liquid_bridge=None, ...)
@@ -31,13 +31,13 @@ DemSim(..., liquid_bridge=None, ...)
 构造后可读 `sim.lb_gamma / sim.lb_vol / sim.lb_theta / sim.lb_scmax`。
 checkpoint（`sim.save/load`，_fmt=5）已持久化这三个参数，无需你处理。
 
-### runner 接线点（`demcore/runner.py`）
+### runner 接线点（`simtalks/runner.py`）
 `build(scene)` 在第 153–171 行构造 `DemSim(...)`，已有 `bond_kn=...`, `global_damping=...`
 等映射。你在同一处 `DemSim(...)` 调用里加一个 `liquid_bridge=...` 参数，从
 `scene.liquid_bridge` 取值（None 时传 None）。参考紧邻的 `bonds = scene.bonds` 写法
 （第 152、163–167 行）。
 
-### schema 接线点（`demcore/schema.py`）
+### schema 接线点（`simtalks/schema.py`）
 - 仿照已有的 `class Bonds(BaseModel)`（第 291–298 行）和它在 `Scene` 上的可选字段
   `bonds: Optional[Bonds] = None`（第 325 行）。
 - 新增 `class LiquidBridge(BaseModel)`，字段：
@@ -49,8 +49,8 @@ checkpoint（`sim.save/load`，_fmt=5）已持久化这三个参数，无需你�
 - 不需要新的跨字段校验；若加，保持与现有 `model_validator` 风格一致。
 
 ## 交付物
-1. `demcore/schema.py`：`LiquidBridge` 模型 + `Scene.liquid_bridge` 字段（含单位/描述）。
-2. `demcore/runner.py`：`build()` 里 `DemSim(..., liquid_bridge=<from scene>)` 映射。
+1. `simtalks/schema.py`：`LiquidBridge` 模型 + `Scene.liquid_bridge` 字段（含单位/描述）。
+2. `simtalks/runner.py`：`build()` 里 `DemSim(..., liquid_bridge=<from scene>)` 映射。
 3. `tests/test_liquid_bridge_wiring.py`（新文件，与物理 V&V 分开）：
    - **schema 往返**：构造含 `liquid_bridge` 的 Scene → `model_dump()` →
      `Scene.model_validate(...)` 还原一致；`json_schema()` 含 `liquid_bridge`。
@@ -66,7 +66,7 @@ checkpoint（`sim.save/load`，_fmt=5）已持久化这三个参数，无需你�
    先看 `examples/scenes/` 现有命名与 `tests/test_examples.py` 的发现方式再决定编号与登记。
 
 ## 红线
-- **禁改** `demcore/sim.py`（物理内核是 B 流亲写，V&V 守门）、`tests/test_liquid_bridge.py`、
+- **禁改** `simtalks/sim.py`（物理内核是 B 流亲写，V&V 守门）、`tests/test_liquid_bridge.py`、
   `docs/provenance_register.md`。
 - **禁改液桥任何公式/系数**：F*=cosθ/(1+2.1S⁺+10S⁺²)、R=2rᵢrⱼ/(rᵢ+rⱼ)、
   S_c=(1+θ/2)(V*^⅓+V*^⅔/10)R 一律照搬，你只搬运参数。
@@ -76,11 +76,11 @@ checkpoint（`sim.save/load`，_fmt=5）已持久化这三个参数，无需你�
 
 ## 验收标准
 - `python -m pytest tests/ -q` **全绿**（既有 + 你新增的 wiring 测试 + 物理 V&V）。
-- `python -c "from demcore.schema import json_schema; assert 'liquid_bridge' in str(json_schema())"` 通过。
+- `python -c "from simtalks.schema import json_schema; assert 'liquid_bridge' in str(json_schema())"` 通过。
 - 你的示例场景能跑：
-  `python -c "from demcore.runner import run_json; print(run_json(open('examples/scenes/<你的文件>.json',encoding='utf-8').read())['final'])"`
+  `python -c "from simtalks.runner import run_json; print(run_json(open('examples/scenes/<你的文件>.json',encoding='utf-8').read())['final'])"`
   输出 `finite: true`。
-- `git diff --name-only` 只包含：`demcore/schema.py`、`demcore/runner.py`、
+- `git diff --name-only` 只包含：`simtalks/schema.py`、`simtalks/runner.py`、
   `tests/test_liquid_bridge_wiring.py`、`examples/scenes/<新文件>.json`、（可能）
   `tests/test_examples.py`。出现红线文件即判失败。
 

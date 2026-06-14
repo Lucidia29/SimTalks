@@ -5,7 +5,7 @@ test_mbd_crank / test_mbd_double)."""
 import numpy as np
 import pytest
 
-from demcore.mbd import MbdSystem
+from simtalks.mbd import MbdSystem
 
 
 def test_free_body_ballistic():
@@ -42,7 +42,7 @@ def test_torque_free_top_conservation():
     for _ in range(20000):
         s.step(dt)
     st = s.get_state()
-    from demcore.mbd.system import _quat_to_mat_np
+    from simtalks.mbd.system import _quat_to_mat_np
     rot = _quat_to_mat_np(st["q"][0])
     iw = rot @ inertia @ rot.T
     L1 = iw @ st["w"][0]

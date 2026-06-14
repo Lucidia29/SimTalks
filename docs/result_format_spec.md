@@ -1,4 +1,4 @@
-# demcore 结果文件格式规范 v0.1（设计草案）
+# simtalks 结果文件格式规范 v0.1（设计草案）
 
 > 状态：设计阶段（D3 起草，D7 实现）。本规范为**全新独立设计**，不沿用任何既有
 > 软件的字节布局/字段命名/层级结构（clean-room 纪律）。
@@ -21,7 +21,7 @@ result.h5
 ├─ /                          (根，全局属性)
 │    format_version : "0.1"
 │    created_unix   : int64   (创建时间戳，由调用方传入)
-│    engine         : "demcore"
+│    engine         : "simtalks"
 │    engine_version : str
 │    unit_system    : "SI"    (m, kg, s, N, K, rad)
 │    description    : str
@@ -82,7 +82,7 @@ result.h5
 │
 └─ /restart                   (最近一次 checkpoint,可单独写)
      dynamic state + contact-history (ids/xi_t/th_r) + timestep + rng state
-     注：当前 demcore.sim.DemSim.save() 用轻量 npz;D7 将其并入本组。
+     注：当前 simtalks.sim.DemSim.save() 用轻量 npz;D7 将其并入本组。
 ```
 
 ## 数据类型与压缩约定

@@ -1,6 +1,6 @@
 """Lid-driven cavity V&V against Ghia, Ghia & Shin (1982).
 
-Runs the MAC projection solver (demcore.fluid.mac2d) to steady state and
+Runs the MAC projection solver (simtalks.fluid.mac2d) to steady state and
 compares the centreline u(y) and v(x) profiles to the tabulated benchmark in
 docs/validation_data/ghia_1982_cavity.csv.  Reports max and RMS deviation at
 the interior Ghia nodes (the wall endpoints are boundary-exact by construction
@@ -18,7 +18,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from demcore.fluid.mac2d import MACSolver2D   # noqa: E402
+from simtalks.fluid.mac2d import MACSolver2D   # noqa: E402
 
 GHIA_CSV = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                         "docs", "validation_data", "ghia_1982_cavity.csv")

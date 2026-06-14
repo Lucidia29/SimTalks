@@ -7,10 +7,10 @@ stress measurement:
   A. Generator geometry (pure numpy, no sim)
        - packing fraction of an ideal FCC lattice = pi/(3*sqrt(2)) = 0.74048
        - every interior sphere has exactly 12 nearest neighbours at distance d
-  B. demcore contact detection (runs sim a few steps)
+  B. simtalks contact detection (runs sim a few steps)
        - on a lightly pre-compressed FCC lattice the activated coordination
          number Z (counted from sim.ids) is 12 for interior spheres
-         => demcore's neighbour search finds *all* FCC contacts, none lost to
+         => simtalks's neighbour search finds *all* FCC contacts, none lost to
             slot overflow or a too-tight cell list.
 
 Why this is the right V&V anchor (vs the registry's old "sigma_zz/sigma_xx=6"):
@@ -44,9 +44,9 @@ import numpy as np
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_HERE))
 
-from demcore.sim import (DemSim, WALLS_ALL, OPEN_ALL,
+from simtalks.sim import (DemSim, WALLS_ALL, OPEN_ALL,
                          FIX_TRANSLATION, FIX_ROTATION)
-from demcore.core.couplers import MeshReactionProbe
+from simtalks.core.couplers import MeshReactionProbe
 
 
 # ---------------------------------------------------------------------------
@@ -85,7 +85,7 @@ PHI_FCC = math.pi / (3.0 * math.sqrt(2.0))   # 0.740480...
 Z_FCC = 12
 
 # --- Phase 2: isotropic compression -> wall stress -> bulk modulus K ---
-# demcore Hertz (sim.py:179): f_n = (4/3) e_star sqrt(r_eff * delta) * delta,
+# simtalks Hertz (sim.py:179): f_n = (4/3) e_star sqrt(r_eff * delta) * delta,
 # r_eff = R/2 for equal spheres. FCC isotropic compression is affine-exact
 # (full cubic symmetry), giving the Voigt closed form
 #   p = (2/3) e_star (delta/R)^1.5      (mean pressure vs contact overlap)
@@ -288,7 +288,7 @@ def run():
           f"geometric NN count: min={nn_interior.min()}, "
           f"max={nn_interior.max()}, mean={nn_interior.mean():.3f}")
 
-    # --- Anchor B: demcore contact detection ---
+    # --- Anchor B: simtalks contact detection ---
     sim, pos_sim, radii = build_case()
     print(f"  [B] sim built: n={sim.n}, k_slots={sim.k_slots}, "
           f"r_sim={radii[0]:.6f} m (delta={DELTA})")
@@ -412,7 +412,7 @@ the Phase-2 section.
 | packing fraction phi | {PHI_FCC:.5f} (= pi/(3 sqrt2)) | {phi:.5f} | {'PASS' if phi_ok else 'FAIL'} |
 | interior nearest neighbours | 12 | {nn.min()}..{nn.max()} (all {'==12' if nn_ok else '!='}) | {'PASS' if nn_ok else 'FAIL'} |
 
-## Anchor B -- demcore contact detection (sim.ids)
+## Anchor B -- simtalks contact detection (sim.ids)
 | quantity | analytical | measured | result |
 | --- | --- | --- | --- |
 | interior coordination Z (mean) | 12 | {z_mean:.4f} | {'PASS' if z_ok else 'FAIL'} |
@@ -575,7 +575,7 @@ def render_phase2(result, outdir):
     ax.plot(dd * 1e6, [p_hertz_fcc(x) for x in dd], "-", color="#d62728",
             lw=2.0, label="analytical $p=(2/3)E^*(\\delta/R)^{1.5}$ (affine)")
     ax.plot(d * 1e6, pp, "o", color="#1f77b4", ms=8,
-            label=f"demcore probe (slope {result['slope']:.2f})")
+            label=f"simtalks probe (slope {result['slope']:.2f})")
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("interior contact overlap $\\delta$ [$\\mu$m]")
@@ -614,7 +614,7 @@ wall stress sigma = |F_normal| / plate_area. Sweeping the pre-compression
 maps the bulk pressure-overlap law and its Makse p^(1/3) scaling.
 
 ## Analytical anchor (FCC isotropic, Hertz, affine-exact)
-demcore Hertz force f_n = (4/3) E* sqrt(R/2) delta^1.5 (r_eff=R/2). FCC
+simtalks Hertz force f_n = (4/3) E* sqrt(R/2) delta^1.5 (r_eff=R/2). FCC
 isotropic compression is affine-exact by cubic symmetry, giving the Voigt
 closed form (an upper bound, so measured/analytical <= 1):
 - p = (2/3) E* (delta/R)^1.5
@@ -636,7 +636,7 @@ Bulk modulus at peak load (delta={d_max*1e6:.1f} um):
 K_analytical = {k_hertz_fcc(d_max):.3e} Pa. The measured pressure tracks the
 affine Voigt bound from below (ratio {result['ratio_mean']:.2f}), confirming
 that FCC -- being highly coordinated and symmetric -- sits near the upper
-bound, and that demcore reproduces both the Hertz delta^1.5 constitutive law
+bound, and that simtalks reproduces both the Hertz delta^1.5 constitutive law
 and the Makse K ~ p^(1/3) granular scaling.
 
 ## Cross-stream note

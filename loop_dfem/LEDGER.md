@@ -20,7 +20,7 @@
 - **诚实**：spike 在报 Rui 前自查（无阻尼控制失败）即识别为 artifact,未当结论上报。已删 spike 文件。
 
 ## D1 — 前向环闭合（S1+S4）　🟢 merge 2692449，2026-06-13
-- FEM-S 交付 + A merge：`demcore/solid/fem_diff.py`（fp64 可微前向，(E,ν) params-leaf + run_to_rest）+
+- FEM-S 交付 + A merge：`simtalks/solid/fem_diff.py`（fp64 可微前向，(E,ν) params-leaf + run_to_rest）+
   Codex `golden_D1.json`（双盲 FD）+ `dL/dE=−L/E` 线弹性解析恒等式自检。F3 coupler 同批 merge（接 sim.py hook）。
 - gatekeeper：26 测绿（D1/F3/coupling）；全量回归确认。**E 解锁接 S2 不动点伴随。**
 - 待：E 的伴随 dL/dE vs golden_D1.json **rel<1e-3**（A 的 check_D1 gate）= D1 验收。

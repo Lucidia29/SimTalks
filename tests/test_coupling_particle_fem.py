@@ -55,7 +55,7 @@ def test_reference_compression_settlement_matches_closed_form():
 def _require_fem_coupler():
     # FemCoupler lives in coupling/particle_fem.py (mirrors ParticleMbdCoupling
     # in coupling/particle_mbd.py); core.couplers holds only the Coupler ABC.
-    for mod_name in ("demcore.coupling.particle_fem", "demcore.core.couplers"):
+    for mod_name in ("simtalks.coupling.particle_fem", "simtalks.core.couplers"):
         try:
             mod = importlib.import_module(mod_name)
         except ImportError:
@@ -68,10 +68,10 @@ def _require_fem_coupler():
 
 def _find_fem_solid_class():
     candidates = [
-        ("demcore.solid", "FemSolid"),
-        ("demcore.solid.fem", "FemSolid"),
-        ("demcore.fem", "FemSolid"),
-        ("demcore.core.fem", "FemSolid"),
+        ("simtalks.solid", "FemSolid"),
+        ("simtalks.solid.fem", "FemSolid"),
+        ("simtalks.fem", "FemSolid"),
+        ("simtalks.core.fem", "FemSolid"),
     ]
     for module_name, class_name in candidates:
         try:
@@ -199,7 +199,7 @@ def _surface_weighted_settlement(disp, column):
 
 def _make_dem_sim(scene):
     wp = pytest.importorskip("warp")
-    sim_mod = pytest.importorskip("demcore.sim")
+    sim_mod = pytest.importorskip("simtalks.sim")
     DemSim = sim_mod.DemSim
     sim = DemSim(
         n=scene.particle_positions.shape[0],

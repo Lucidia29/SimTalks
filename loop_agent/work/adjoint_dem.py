@@ -4,7 +4,7 @@ A WINDOWED PATHWISE reverse-mode adjoint (NOT a steady fixed-point like the two
 registered backends adjoint_steady/adjoint_fem).  A gravity-driven heap is a
 trajectory through a chaotic transient, not a static equilibrium with a tractable
 (I-J^T) -- so the proven recipe is case4a / E-PoC-2: wp.Tape over the DISSIPATIVE
-TAIL only.  This drives B's already-tape-ready DiffDemForward (demcore/dem_diff.py,
+TAIL only.  This drives B's already-tape-ready DiffDemForward (simtalks/dem_diff.py,
 the (mu_s,mu_r,e) leaf + double-buffered step + given-pair-set table) with E's
 E-14 playbook (docs/diff_feasibility.md sec 5, PoC-2):
 
@@ -42,7 +42,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from demcore.dem_diff import (                                   # noqa: E402
+from simtalks.dem_diff import (                                   # noqa: E402
     DiffDemForward, dem_scene,
     sum_xy, finalize_centroid, sum_moments, finalize_alpha,
     MARGIN, I_MU_S, I_MU_R, I_E, SOFT_Q, K_REBUILD)

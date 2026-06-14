@@ -18,7 +18,7 @@ A 的 sim.py hook 已交。你接 coupler 侧：
   （否则 θ 进不了梯度），镜像 `two_phase.params`。
 - **`run_to_rest`**：阻尼 central-difference 跑到准静态平衡 x*（位移残差<tol）；暴露 x* + 单步 `step()`（供 A 的伴随取 state-VJP）。
 - **观测量 L**：标量 deflection（探针点位移或 max|u|，线性读出）。
-- G 守则照旧（G-1/G-3/G-4）。**不碰** `demcore/calibration.py`、`sim.py` 核心（A 的）。
+- G 守则照旧（G-1/G-3/G-4）。**不碰** `simtalks/calibration.py`、`sim.py` 核心（A 的）。
 - 对 S1 接口有异议先报 A（接缝改动要 A+对方同意）。
 - D1 fem_forward **先落 main**（A merge），E 的伴随才 import 得到。
 

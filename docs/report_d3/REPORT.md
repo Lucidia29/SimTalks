@@ -1,6 +1,6 @@
-# demcore 冲刺战报 — D3（2026-06-10）
+# simtalks 冲刺战报 — D3（2026-06-10）
 
-仓库：https://github.com/Lucidia29/demcore （main, commit cc27ac5+）
+仓库：https://github.com/Lucidia29/simtalks （main, commit cc27ac5+）
 
 ## 一页摘要
 
@@ -10,13 +10,13 @@ D3 把内核从"能算"推进到"能长期、可中断、可复现地算"：chec
 
 ## 新增能力
 
-**checkpoint / restart**（demcore.sim.DemSim.save/load）
+**checkpoint / restart**（simtalks.sim.DemSim.save/load）
 - 序列化全部恢复所需状态：动态量 + **接触历史**(ids/xi_t/th_r) + 材料表 + 时间/步计数
 - T0-16 扩展验证：中断点 save→load→续算，与不中断连续运行**位级一致**
   （max|dx|=max|dv|=0）。专项测试证明若不保留接触历史则会发散——即历史确实在往返
 - 当前用轻量 npz；生产 HDF5 格式见下方 spec（D7 并入）
 
-**自动时间步**（demcore.stable_timestep）
+**自动时间步**（simtalks.stable_timestep）
 - linear：接触半周期 t_c=π√(m_eff/kn) 的安全分数
 - hertz：Rayleigh 面波判据 T_R=πR√(ρ/G)/(0.1631ν+0.8766)（Li-Xu-Thornton 2005）
 - T0-13 验证：建议步长下弹性碰撞能量有界，且更小步长收敛（线性恢复误差

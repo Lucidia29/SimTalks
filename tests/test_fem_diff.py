@@ -1,4 +1,4 @@
-"""D1 forward V&V —— 可微 FEM-only 前向（demcore.solid.fem_diff）。
+"""D1 forward V&V —— 可微 FEM-only 前向（simtalks.solid.fem_diff）。
 
 锁前向 + 参数叶子 (E,ν) 的正确性：观测量 L 对 E 的 FD 梯度满足线弹性恒等式
 dL/dE = −L/E（任意线弹性工况成立），符号为负（E↑→挠度↓）。伴随 vs FD 的 D1 验收
@@ -9,7 +9,7 @@ import pytest
 
 wp = pytest.importorskip("warp")
 
-from demcore.solid.fem_diff import d1_scene, fem_forward, DiffFemForward
+from simtalks.solid.fem_diff import d1_scene, fem_forward, DiffFemForward
 
 DEV = "cpu"
 

@@ -8,8 +8,8 @@ import math
 
 import pytest
 
-from demcore.runner import run
-from demcore.schema import Scene, json_schema
+from simtalks.runner import run
+from simtalks.schema import Scene, json_schema
 from test_liquid_bridge import GAMMA, _measure_force, _willett
 
 

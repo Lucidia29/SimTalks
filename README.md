@@ -1,6 +1,6 @@
-# demcore
+# simtalks
 
-demcore 是一个 Agent-native 颗粒动力学内核：用声明式 Scene JSON 描述仿真，用 Python 组织系统层，用 NVIDIA Warp 执行 CPU/GPU 同源 kernel，目标是让 agent 能生成、校验、运行、检查并复现 DEM 算例。
+simtalks 是一个 Agent-native 颗粒动力学内核：用声明式 Scene JSON 描述仿真，用 Python 组织系统层，用 NVIDIA Warp 执行 CPU/GPU 同源 kernel，目标是让 agent 能生成、校验、运行、检查并复现 DEM 算例。
 
 ## 已验证能力
 
@@ -21,7 +21,7 @@ demcore 是一个 Agent-native 颗粒动力学内核：用声明式 Scene JSON �
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe -c "from demcore.runner import run_json; print(run_json(open('examples/scenes/01_settle_box.json', encoding='utf-8').read())['final'])"
+.\.venv\Scripts\python.exe -c "from simtalks.runner import run_json; print(run_json(open('examples/scenes/01_settle_box.json', encoding='utf-8').read())['final'])"
 .\.venv\Scripts\python.exe scripts\demo_agent_loop.py examples\scenes\01_settle_box.json
 powershell -ExecutionPolicy Bypass -File .\gates\gate_t0.ps1
 ```
@@ -32,9 +32,9 @@ powershell -ExecutionPolicy Bypass -File .\gates\gate_t0.ps1
 
 ## Agent-native 闭环
 
-demcore 的 agent 入口不是命令行字符串拼接，而是一个可校验的 Scene JSON：
+simtalks 的 agent 入口不是命令行字符串拼接，而是一个可校验的 Scene JSON：
 
-1. `demcore.schema.json_schema()` 导出完整 JSON Schema。
+1. `simtalks.schema.json_schema()` 导出完整 JSON Schema。
 2. MCP server 暴露六个工具：`get_scene_schema`、`validate_scene`、`run_scene`、`query_state`、`render_snapshot`、`run_vv_gate`。
 3. agent 先读 schema，再生成 Scene JSON，先 validate，再 run，随后 query 数值状态并 render PNG 做视觉检查。
 4. `scripts/demo_agent_loop.py` 在进程内复现同一流程：schema -> validate -> run -> query -> render -> verdict inputs。
@@ -42,14 +42,14 @@ demcore 的 agent 入口不是命令行字符串拼接，而是一个可校验�
 MCP 注册示例：
 
 ```powershell
-claude mcp add demcore -- .\.venv\Scripts\python.exe -m demcore.mcp_server
+claude mcp add simtalks -- .\.venv\Scripts\python.exe -m simtalks.mcp_server
 ```
 
 ## 仓库结构
 
 | 路径 | 内容 |
 |---|---|
-| `demcore/` | 求解内核、Scene schema、runner、HDF5 I/O、MCP server、可视化辅助 |
+| `simtalks/` | 求解内核、Scene schema、runner、HDF5 I/O、MCP server、可视化辅助 |
 | `examples/scenes/` | 声明式 JSON 示例场景，覆盖沉降、成堆、HDF5、bond、料斗 |
 | `examples/README.md` | 示例场景说明和最短运行命令 |
 | `tests/` | T0/T1/runner/HDF5/MCP/示例场景门禁测试 |

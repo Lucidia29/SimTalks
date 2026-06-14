@@ -25,7 +25,7 @@ sim_ra = [s[1] for s in sim]
 
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5))
 
-ax1.plot(angles, sim_et, "-", color="tab:blue", lw=2, label="demcore (Hertz-Mindlin)")
+ax1.plot(angles, sim_et, "-", color="tab:blue", lw=2, label="simtalks (Hertz-Mindlin)")
 ax1.plot([a for a, _ in et_ref], [v for _, v in et_ref], "o", color="crimson",
          ms=7, label="Kharaz 2001 (实验, 数字化)")
 # analytic sliding relation
@@ -40,7 +40,7 @@ ax1.set_title("T0-4a 切向恢复系数")
 ax1.legend(fontsize=9)
 ax1.grid(alpha=0.3)
 
-ax2.plot(angles, sim_ra, "-", color="tab:blue", lw=2, label="demcore (Hertz-Mindlin)")
+ax2.plot(angles, sim_ra, "-", color="tab:blue", lw=2, label="simtalks (Hertz-Mindlin)")
 ax2.plot([a for a, _ in ra_ref], [v for _, v in ra_ref], "o", color="crimson",
          ms=7, label="Kharaz 2001 (实验, 数字化)")
 ax2.axhline(0, color="k", lw=0.6)
@@ -53,7 +53,7 @@ ax2.set_title("T0-4b 反弹角")
 ax2.legend(fontsize=9)
 ax2.grid(alpha=0.3)
 
-fig.suptitle("T0-4 斜碰撞验证：demcore Hertz-Mindlin vs Kharaz et al. (2001)  "
+fig.suptitle("T0-4 斜碰撞验证：simtalks Hertz-Mindlin vs Kharaz et al. (2001)  "
              "[5mm Al₂O₃ / 玻璃, 3.9 m/s, μ=0.092, e_n=0.98]", fontsize=11)
 fig.tight_layout()
 fig.savefig(os.path.join(OUT, "t0_4_kharaz.png"), dpi=140)

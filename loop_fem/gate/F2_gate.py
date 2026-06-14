@@ -47,7 +47,7 @@ def main() -> int:
             "--basetemp=.pytest_tmp",
         ]
     )
-    ok_sim_diff, sim_diff_output = _run_cmd(["git", "diff", "--quiet", "--", "demcore/sim.py"])
+    ok_sim_diff, sim_diff_output = _run_cmd(["git", "diff", "--quiet", "--", "simtalks/sim.py"])
 
     rows: list[tuple[str, str, str, str, str]] = []
     for name, measured, limit, status in ref_rows:

@@ -8,7 +8,7 @@ import pytest
 from scripts.fem_ref import NumpyTet4Solver, distorted_cube, slender_bar
 
 
-_fem_mod = pytest.importorskip("demcore.solid.fem_explicit")
+_fem_mod = pytest.importorskip("simtalks.solid.fem_explicit")
 FemSolid = _fem_mod.FemSolid
 
 

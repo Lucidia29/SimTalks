@@ -4,7 +4,7 @@ __import__("sys").path.insert(0, _ROOT)
 import numpy as np
 import warp as wp
 
-from demcore.fluid.poisson_gmg import PoissonGMGVar3D
+from simtalks.fluid.poisson_gmg import PoissonGMGVar3D
 
 
 N = 16

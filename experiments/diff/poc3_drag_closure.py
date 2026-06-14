@@ -6,10 +6,10 @@ observable types, mirroring C's *merged, V&V-green* kernels exactly:
 
   3a  Schiller-Naumann settling      leaf = SN coeff 0.15 / exponent 0.687
       observable = terminal velocity (a DYNAMIC steady state)
-      mirrors demcore/coupling/particle_fluid.py @ origin/main
+      mirrors simtalks/coupling/particle_fluid.py @ origin/main
   3b  Ergun packed-bed pressure drop leaf = Ergun 150 (viscous) / 1.75 (inertial)
       observable = pressure drop (a STATISTICAL/steady observable)
-      mirrors demcore/coupling/porous_drag.py @ origin/main (Gidaspow eps<0.8)
+      mirrors simtalks/coupling/porous_drag.py @ origin/main (Gidaspow eps<0.8)
 
 Why this is the easy, production-ready end of the differentiability boundary
 (contrast with PoC-1/PoC-2): drag closures are SMOOTH in the parameters. No

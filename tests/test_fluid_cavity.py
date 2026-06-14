@@ -1,6 +1,6 @@
 """Lid-driven cavity vs Ghia, Ghia & Shin (1982) -- stage-2 CFD milestone #1.
 
-Runs the MAC projection solver (demcore.fluid.mac2d) to steady state at Re=100
+Runs the MAC projection solver (simtalks.fluid.mac2d) to steady state at Re=100
 on a 64^2 grid and checks the centreline u(y) and v(x) profiles against the
 tabulated benchmark in docs/validation_data/ghia_1982_cavity.csv.
 
@@ -24,7 +24,7 @@ import os
 import numpy as np
 import pytest
 
-from demcore.fluid.mac2d import MACSolver2D
+from simtalks.fluid.mac2d import MACSolver2D
 
 GHIA_CSV = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                         "docs", "validation_data", "ghia_1982_cavity.csv")

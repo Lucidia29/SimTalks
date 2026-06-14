@@ -7,9 +7,9 @@
 
 按 docs/ARCHITECTURE.md：
 
-- `demcore/mbd/` = 独立物理域子包：刚体 + 约束 + 驱动。**不 import sim.py / particles**。
+- `simtalks/mbd/` = 独立物理域子包：刚体 + 约束 + 驱动。**不 import sim.py / particles**。
   可独立构造、独立推进、独立测试（M0 的摆/曲柄 V&V 完全不依赖 DEM）。
-- `demcore/coupling/particle_mbd.py` = 唯一桥接算子（FieldPlugin 实现）：
+- `simtalks/coupling/particle_mbd.py` = 唯一桥接算子（FieldPlugin 实现）：
   MBD 体 = 动力学化网格边界。下行驱动皮肤顶点，上行接收接触 wrench。
 - 接口改动经 A 流评审；本文档 §5 即给 A 流的接口提案。
 
@@ -69,11 +69,11 @@ T0-Mγ 白盒有限差分残差直测钉死（无 Baumgarte），不再被稳定
 ## 4. 模块与文件
 
 ```
-demcore/mbd/__init__.py        # 导出 MbdSystem, Body, Revolute, Prismatic, Driver
-demcore/mbd/system.py          # MbdSystem：状态数组、装配、步进（纯 mbd 域）
-demcore/mbd/kernels.py         # Warp kernels：力/雅可比装配、Schur 求解、积分
-demcore/coupling/__init__.py
-demcore/coupling/particle_mbd.py  # ParticleMbdCoupling(FieldPlugin)
+simtalks/mbd/__init__.py        # 导出 MbdSystem, Body, Revolute, Prismatic, Driver
+simtalks/mbd/system.py          # MbdSystem：状态数组、装配、步进（纯 mbd 域）
+simtalks/mbd/kernels.py         # Warp kernels：力/雅可比装配、Schur 求解、积分
+simtalks/coupling/__init__.py
+simtalks/coupling/particle_mbd.py  # ParticleMbdCoupling(FieldPlugin)
 tests/test_mbd_pendulum.py     # T0-M1/M2
 tests/test_mbd_crank.py        # T0-M3
 tests/test_mbd_double.py       # T0-M4
@@ -81,8 +81,8 @@ tests/test_mbd_coupling.py     # T0-M5/M6（M0.2/M0.3）
 scripts/mbd_ref.py             # 解析参考（codex_D01，已派单）
 ```
 
-pyproject `packages` 目前是手写清单 `["demcore"]`，core/ 都没列——子包靠
-editable 安装侥幸可用。随 M0 提交改为 `packages.find` + `include = ["demcore*"]`
+pyproject `packages` 目前是手写清单 `["simtalks"]`，core/ 都没列——子包靠
+editable 安装侥幸可用。随 M0 提交改为 `packages.find` + `include = ["simtalks*"]`
 （对 A 流提案，附在 status）。
 
 ## 5. 耦合设计（给 A 流的接口提案）

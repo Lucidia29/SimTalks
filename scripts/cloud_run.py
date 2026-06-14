@@ -130,9 +130,9 @@ def main():
             log("ssh unreachable"); sys.exit(2)
 
         log(f"deploy repo (git archive {args.ref} — committed state only)")
-        tgz = os.path.join(tempfile.gettempdir(), "demcore.tgz")
+        tgz = os.path.join(tempfile.gettempdir(), "simtalks.tgz")
         subprocess.run(["git", "archive", "--format=tar.gz",
-                        "--prefix=demcore/", "-o", tgz, args.ref],
+                        "--prefix=simtalks/", "-o", tgz, args.ref],
                        cwd=REPO, check=True)
         subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes",
                         "-o", "StrictHostKeyChecking=accept-new", tgz,
@@ -146,7 +146,7 @@ def main():
             subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes",
                             local, f"root@{host}:{rpath}"], check=True)
 
-        remote = ("cd /root && tar xzf demcore.tgz && cd demcore && "
+        remote = ("cd /root && tar xzf simtalks.tgz && cd simtalks && "
                   "sed -i 's/\\r$//' gates/gate_gpu.sh && "
                   "source /root/miniconda3/etc/profile.d/conda.sh && "
                   "(conda activate dem 2>/dev/null || conda create -y -n dem python=3.11) && "
@@ -167,7 +167,7 @@ def main():
             os.makedirs(os.path.join(REPO, args.fetch), exist_ok=True)
             subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes",
                             "-o", "StrictHostKeyChecking=accept-new", "-r",
-                            f"root@{host}:/root/demcore/{args.fetch}/.",
+                            f"root@{host}:/root/simtalks/{args.fetch}/.",
                             os.path.join(REPO, args.fetch)], check=False)
         sys.exit(rc)
     finally:

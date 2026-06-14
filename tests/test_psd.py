@@ -24,10 +24,10 @@ import math
 import numpy as np
 import pytest
 
-from demcore.psd import sample_radii, truncation_bounds, cdf
-from demcore.generate import pack_poly, packing_fraction, _mean_overlap_ratio
-from demcore.schema import Scene
-from demcore.runner import build, run
+from simtalks.psd import sample_radii, truncation_bounds, cdf
+from simtalks.generate import pack_poly, packing_fraction, _mean_overlap_ratio
+from simtalks.schema import Scene
+from simtalks.runner import build, run
 
 UNIFORM = {"type": "uniform", "r_min": 0.003, "r_max": 0.005}
 NORMAL = {"type": "normal", "mean": 0.004, "std": 0.0004}
@@ -235,7 +235,7 @@ def test_scene_round_trip_idempotent():
 
 
 def test_json_schema_encodes_exclusivity():
-    from demcore.schema import json_schema
+    from simtalks.schema import json_schema
     defs = json_schema()["$defs"]
     assert "oneOf" in defs["ExplicitParticles"]
     # injector has TWO exactly-one-of constraints (radius/size, rate/mass_rate)
@@ -303,7 +303,7 @@ def test_runner_polydisperse_injector_end_to_end():
     rep, sim = run(scene, return_sim=True)
     assert rep["final"]["finite"]
     assert rep["n_active"] >= 60
-    from demcore.sim import INACTIVE
+    from simtalks.sim import INACTIVE
     mask = (sim.flags.numpy() & INACTIVE) == 0
     r_act = sim.radius.numpy()[mask]
     lo, hi = truncation_bounds(src["size"])

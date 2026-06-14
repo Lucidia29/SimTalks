@@ -10,7 +10,7 @@ import math
 import numpy as np
 import pytest
 
-from demcore.sim import DemSim
+from simtalks.sim import DemSim
 
 R = 0.01
 MASS = 0.01

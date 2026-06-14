@@ -5,8 +5,8 @@ import json
 import numpy as np
 import pytest
 
-from demcore.schema import Scene, json_schema
-from demcore.runner import run
+from simtalks.schema import Scene, json_schema
+from simtalks.runner import run
 
 R = 0.01
 RHO = 2500.0

@@ -1,6 +1,6 @@
 # codex_C02 deterministic reduction review findings
 
-结论：未发现 `demcore/fluid/poisson_gmg.py` 中 deterministic fixed-order reduction 的正确性或同设备确定性缺陷；未发现残留 `wp.atomic*`、并行写同一 reduction cell、或 float32 中间量。GPU 部分本机无 CUDA driver，不能实测，只能按 brief 做静态推理。
+结论：未发现 `simtalks/fluid/poisson_gmg.py` 中 deterministic fixed-order reduction 的正确性或同设备确定性缺陷；未发现残留 `wp.atomic*`、并行写同一 reduction cell、或 float32 中间量。GPU 部分本机无 CUDA driver，不能实测，只能按 brief 做静态推理。
 
 ## 1. 正确性
 
@@ -45,7 +45,7 @@ PoissonGMG2D spot-check, n = 2,4,8,16,32:
 
 ## 3. 对抗性风险清单
 
-- 残留 atomic：`rg "wp\\.atomic|atomic_add|atomic_" demcore/fluid/poisson_gmg.py tests/test_fluid_gpu_determinism.py tests/test_fluid_poisson_var3d.py` 只命中注释里的 `atomic_add`，未发现实际 `wp.atomic*` 调用。
+- 残留 atomic：`rg "wp\\.atomic|atomic_add|atomic_" simtalks/fluid/poisson_gmg.py tests/test_fluid_gpu_determinism.py tests/test_fluid_poisson_var3d.py` 只命中注释里的 `atomic_add`，未发现实际 `wp.atomic*` 调用。
 - float32 中间量：reduction 输入、scratch、局部 `s/v`、`_acc` 均为 `wp.float64`；未发现 reduction 内 `float32` 中间量。
 - parallel write same cell：reduction 三阶段的输出索引分别由唯一 `(i,j)`、唯一 `i`、唯一单线程负责，未发现同一输出 cell 多线程写。
 - stale scratch：每个 `_det_sum` 会完整覆盖当前 size 的 `_red2/_red1` 和 `_acc[0]`，未发现 stale partial 参与求和。

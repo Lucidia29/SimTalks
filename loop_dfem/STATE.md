@@ -21,8 +21,8 @@ updated: 2026-06-13（立线，等三流就位）
 
 ## 依赖（已就绪）
 - L2b 不动点伴随结构 `loop/work/adjoint_steady.py`（A 复用做 FEM 版）。
-- G-line calibration schema `demcore/calibration.py`（A 扩第二 family）。
-- FEM solver `demcore/solid/fem_explicit.py` + FemCoupler（已 merge main，autodiff-ready）。
+- G-line calibration schema `simtalks/calibration.py`（A 扩第二 family）。
+- FEM solver `simtalks/solid/fem_explicit.py` + FemCoupler（已 merge main，autodiff-ready）。
 
 ## 下一步
 FEM-S 收尾 F3 → 转 D1 forward;E 进 D1 harness;A 待两者接口后接伴随 + G-line。Rui 验收 D1。

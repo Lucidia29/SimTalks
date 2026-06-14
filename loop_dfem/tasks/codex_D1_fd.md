@@ -6,7 +6,7 @@
 
 ## 先读（仅这些）
 - `loop_dfem/spec/D1.md` + `loop_dfem/CONTRACT.md` S1/S4。
-- `demcore/solid/fem_diff.py` 的**公共接口**：`fem_forward(scene, theta) -> {"L", ...}` 和
+- `simtalks/solid/fem_diff.py` 的**公共接口**：`fem_forward(scene, theta) -> {"L", ...}` 和
   `d1_scene()`（canonical 场景）。**把 fem_forward 当黑盒调用**。
 
 ## 🚫 双盲禁用 token 清单（铁律）
@@ -30,4 +30,4 @@
 
 ## 边界
 - 只动 `loop_dfem/work/fd_reference_fem.py`、`loop_dfem/work/golden_D1.json`。
-- 不碰 `demcore/`、不碰伴随。完成写要点到 `loop_dfem/work/codex_D1_report.md`。
+- 不碰 `simtalks/`、不碰伴随。完成写要点到 `loop_dfem/work/codex_D1_report.md`。

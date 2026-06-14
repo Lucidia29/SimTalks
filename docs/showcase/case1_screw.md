@@ -30,7 +30,7 @@ GPU (RTX 4090):  max|Δx| = 0.0e+00 m   max|Δv| = 0.0e+00 m/s   → BITWISE IDE
 ```
 
 **GPU 上也逐 bit 一致**（RTX 4090 实测）。
-demcore 的接触归约 **无 atomic-add**（每线程只写自己的 slot，固定顺序求和），所以浮点
+simtalks 的接触归约 **无 atomic-add**（每线程只写自己的 slot，固定顺序求和），所以浮点
 求和顺序在 GPU 上也确定 → 结果逐 bit 可复现。EDEM 等用 GPU atomic-add 累加接触力，
 求和顺序随线程调度（warp scheduling）变化 → 同 case 两次结果末位 bit 不同，**这是商业
 GPU DEM 的架构性短板，不是可调参数**。
@@ -59,7 +59,7 @@ lognormal 质量基 PSD：r^3 加权（质量）分布服从规格，采样经�
 
 ## 对冯教授的价值
 - **位级确定性**直接源于架构（atomic-free + CPU/GPU 同源 kernel），不是事后补丁；
-- 它是 demcore 可微护城河（案例 4：autodiff 反解参数）的必要前提——
+- 它是 simtalks 可微护城河（案例 4：autodiff 反解参数）的必要前提——
   梯度要有意义，前向必须逐 bit 确定；
 - 商业 DEM（EDEM/Rocky）的 GPU atomic 路径在架构上就放弃了这一点。
 

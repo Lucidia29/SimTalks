@@ -190,7 +190,7 @@ if __name__=="__main__":
     s_c3=SEG+"/3c3.mp4";  still(p_c3,s_c3,7.5)
     s_c4=SEG+"/4c4.mp4";  still(p_c4,s_c4,7.5)
     print("拼接 ...")
-    out=VID+"/demcore_cases.mp4"
+    out=VID+"/simtalks_cases.mp4"
     concat([s_c1,s_c2,s_c3,s_c4],out)
     sz=os.path.getsize(out)/1e6
-    print(f"DONE demcore_cases.mp4  {sz:.1f} MB")
+    print(f"DONE simtalks_cases.mp4  {sz:.1f} MB")

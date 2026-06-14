@@ -1,6 +1,6 @@
 import sys
 sys.path.insert(0, r"C:\_Projects\SimTalks\flow")
-from demcore.fluid.two_phase import TwoPhaseFluid3D
+from simtalks.fluid.two_phase import TwoPhaseFluid3D
 import warp as wp
 
 import math

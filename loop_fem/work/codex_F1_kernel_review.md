@@ -1,6 +1,6 @@
 # Codex F1 Kernel Review — FemCoupler 对抗审
 
-审查对象：`demcore/coupling/particle_fem.py`，对照 `loop_fem/spec/F1.md`、G 守则、`demcore/coupling/particle_mbd.py`。
+审查对象：`simtalks/coupling/particle_fem.py`，对照 `loop_fem/spec/F1.md`、G 守则、`simtalks/coupling/particle_mbd.py`。
 
 基线我已复跑：
 

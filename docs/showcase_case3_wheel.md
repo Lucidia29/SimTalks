@@ -1,6 +1,6 @@
 # Showcase 案例 3 — MBD+DEM terramechanics：单 grouser 轮压沙
 
-**护城河**：多体动力学 ↔ DEM 双向力回馈是 demcore 的一等公民（M0.3 上行 wrench gather，
+**护城河**：多体动力学 ↔ DEM 双向力回馈是 simtalks 的一等公民（M0.3 上行 wrench gather，
 atomic-free、位级确定）。正对 FDEM 颗粒-结构耦合方向。
 
 ## 模型

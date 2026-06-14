@@ -18,7 +18,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "scripts", "showcase"))
 import case2_fluidbed as c2                                      # noqa: E402
-from demcore.sim import REMOVED                                 # noqa: E402
+from simtalks.sim import REMOVED                                 # noqa: E402
 
 
 # ---- fast unit tests (no simulation) ------------------------------------

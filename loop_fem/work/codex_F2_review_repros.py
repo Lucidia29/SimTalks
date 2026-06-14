@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from demcore.coupling.particle_fem import FemCoupler, _fem_to_skin
-from demcore.sim import DemSim
-from demcore.solid import FemSolid
+from simtalks.coupling.particle_fem import FemCoupler, _fem_to_skin
+from simtalks.sim import DemSim
+from simtalks.solid import FemSolid
 from scripts.fem_coupling_ref import column_mesh
 
 

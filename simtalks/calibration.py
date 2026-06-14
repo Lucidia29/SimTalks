@@ -1,9 +1,9 @@
 """Agent-facing calibration schema — the declarative inverse-problem surface.
 
-The forward Scene (`demcore.schema`) describes *what to simulate*.  A
+The forward Scene (`simtalks.schema`) describes *what to simulate*.  A
 `CalibrationSpec` describes *what to fit*: which parameters are unknown, which
 observables they should reproduce, and (optionally) the measured target values.
-It is the agent-native entry point to demcore's differentiable capability —
+It is the agent-native entry point to simtalks's differentiable capability —
 `compute_gradient` / `run_calibration` (MCP) consume exactly this object.
 
 Multi-physics scope (G-line + D-line, 2026-06-13): two observable families are
@@ -16,7 +16,7 @@ A family is selected by the observable `type`; parameters and the scene must
 match it.  New families plug in through the registries below (one observable
 type + one adjoint backend) — anything unregistered fails loudly, never silently.
 
-Design goals mirror `demcore.schema`: one validated object, machine-discoverable
+Design goals mirror `simtalks.schema`: one validated object, machine-discoverable
 (`json_schema()`), SI units with field descriptions, field-addressed errors.
 """
 
@@ -145,7 +145,7 @@ class SolidScene(BaseModel):
 
     def scene_dict(self, load: float) -> dict:
         """Build the fem_diff scene dict at a given applied load (N)."""
-        from demcore.solid.fem_diff import d1_scene
+        from simtalks.solid.fem_diff import d1_scene
         return d1_scene(a=self.width, H=self.height, nz=self.n_axial,
                         F=float(load), rho=self.rho,
                         device=None if self.device == "cpu" else self.device)
@@ -227,7 +227,7 @@ class Observable(BaseModel):
 
 
 class CalibrationSpec(BaseModel):
-    """Complete declarative inverse problem (demcore calibration v0.1)."""
+    """Complete declarative inverse problem (simtalks calibration v0.1)."""
     schema_version: Literal["0.1"] = "0.1"
     description: str = ""
     fluidbed: FluidbedScene = FluidbedScene()
@@ -271,7 +271,7 @@ class CalibrationSpec(BaseModel):
 
 def json_schema() -> dict:
     """JSON Schema of CalibrationSpec — give this to an agent to learn the
-    inverse-problem input space (parallel to demcore.schema.json_schema)."""
+    inverse-problem input space (parallel to simtalks.schema.json_schema)."""
     return CalibrationSpec.model_json_schema()
 
 
@@ -283,7 +283,7 @@ def _build_fluid(fb: FluidbedScene, params: np.ndarray, u_s: float):
     """Construct a TwoPhaseFluid3D from the declarative scene at one operating
     point, with the given full params vector loaded."""
     import warp as wp
-    from demcore.fluid.two_phase import TwoPhaseFluid3D
+    from simtalks.fluid.two_phase import TwoPhaseFluid3D
     f = TwoPhaseFluid3D(fb.n_cells, fb.height, fb.rho_f, fb.mu_f, fb.diameter,
                         u_superficial=u_s, g=fb.g, device=fb.device)
     f.set_porosity(fb.porosity_field())
@@ -410,7 +410,7 @@ def _fem_theta(spec):
 
 
 def _fem_forward(spec) -> dict:
-    from demcore.solid.fem_diff import fem_forward
+    from simtalks.solid.fem_diff import fem_forward
     sc = spec.solid
     E, nu = _fem_theta(spec)
     out = {}
@@ -476,7 +476,7 @@ def _dem_theta(spec):
 
 
 def _dem_forward(spec) -> dict:
-    from demcore.dem_diff import dem_forward_ensemble
+    from simtalks.dem_diff import dem_forward_ensemble
     sc = spec.particle
     theta = _dem_theta(spec)
     out = {}
@@ -536,7 +536,7 @@ def _mbd_adjoint_grad_fn():
 
 
 def _mbd_ground(spec):
-    from demcore.mbd_diff.params import GroundParams
+    from simtalks.mbd_diff.params import GroundParams
     sc = spec.terrain
     pvals = {p.target: p.init for p in spec.parameters}
     return GroundParams(kn=float(pvals.get("terrain_kn", sc.kn)),

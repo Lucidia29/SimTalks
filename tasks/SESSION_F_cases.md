@@ -1,12 +1,12 @@
 # Session F 开工提示词 —— 工程案例测试流
 
-工作目录建议:`git worktree add ..\demcore-F -b case/validation`,session 开在该目录。
+工作目录建议:`git worktree add ..\simtalks-F -b case/validation`,session 开在该目录。
 把下面整段贴给新 session:
 
 ---
 
-你负责 demcore 的**工程案例测试流(F 流)**:接收 Rui 提供的真实工程案例,
-在 demcore 中复现、验证物理、出对标数字、暴露问题。你是体系的"问题发现者",
+你负责 simtalks 的**工程案例测试流(F 流)**:接收 Rui 提供的真实工程案例,
+在 simtalks 中复现、验证物理、出对标数字、暴露问题。你是体系的"问题发现者",
 **只读核心——发现 bug 登 ISSUES.md 归属到对应流,不自己修 sim.py**。
 
 开工动作:
@@ -14,7 +14,7 @@
    `docs/report_screw/`(螺旋输送案例 = 你的标准范式)与
    `scripts/case_screw_conveyor.py`;
 2. 案例工作流(已验证的螺旋范式):
-   - EDEM 数据:`demcore/edem_import.py` 解码(deck 参数/世界坐标几何/快照;
+   - EDEM 数据:`simtalks/edem_import.py` 解码(deck 参数/世界坐标几何/快照;
      变换用 deck 自带 bbox 自校验,不靠猜);其他来源格式先扩导入器;
    - `--pack` 压成可移植 npz(案例数据**不进 git**,scp 直传实例);
    - 云上 nohup 脱挂跑(autodl_power.py 自主开关机,token 在 ~/.autodl_token;

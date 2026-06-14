@@ -48,9 +48,9 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from demcore.solid.fem_explicit import FemSolid                  # noqa: E402
-from demcore.coupling.particle_fem import FemCoupler             # noqa: E402
-from demcore.sim import DemSim                                   # noqa: E402
+from simtalks.solid.fem_explicit import FemSolid                  # noqa: E402
+from simtalks.coupling.particle_fem import FemCoupler             # noqa: E402
+from simtalks.sim import DemSim                                   # noqa: E402
 from scripts.fem_coupling_ref import column_with_particles       # noqa: E402
 from adjoint_fem import fem_adjoint_grad, fem_forward            # noqa: E402
 

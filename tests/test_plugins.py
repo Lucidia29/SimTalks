@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 import warp as wp
 
-from demcore.sim import DemSim, WALLS_ALL
-from demcore.core.plugins import FieldPlugin, add_field
+from simtalks.sim import DemSim, WALLS_ALL
+from simtalks.core.plugins import FieldPlugin, add_field
 
 
 R = 0.01

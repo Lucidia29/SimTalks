@@ -30,8 +30,8 @@ import math
 import numpy as np
 import pytest
 
-from demcore.sim import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
-from demcore.coupling import PorousDrag1D
+from simtalks.sim import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
+from simtalks.coupling import PorousDrag1D
 
 RHO_F = 1000.0
 MU_F = 1.0e-3

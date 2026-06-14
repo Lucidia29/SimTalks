@@ -7,14 +7,14 @@
 这个金标准日后用来校核 E 流接的 autodiff 伴随。
 
 ## 上下文
-demcore 是 Python + NVIDIA Warp 的 DEM 内核（工作目录 `C:\_Projects\SimTalks\particle`，
-分支 feat/particle；全局 python，Warp CPU）。B 流已实现可微前向 `demcore/dem_diff.py`
+simtalks 是 Python + NVIDIA Warp 的 DEM 内核（工作目录 `C:\_Projects\SimTalks\particle`，
+分支 feat/particle；全局 python，Warp CPU）。B 流已实现可微前向 `simtalks/dem_diff.py`
 （**勿改**）：颗粒在重力下落料成堆，宏观观测量（休止角等）对接触参数 theta=(mu_s, mu_r, e)
 的依赖。你只调它的公开入口。
 
 ### 黑盒接口（只调用，别看实现）
 ```python
-from demcore.dem_diff import dem_forward_ensemble
+from simtalks.dem_diff import dem_forward_ensemble
 # theta = (mu_s, mu_r, e):滑动摩擦、滚动摩擦、恢复系数
 # 返回 {"L": <float 标量观测量>, "samples": [...], "seeds": [...]}
 r = dem_forward_ensemble((0.5, 0.4, 0.5), observable="repose",
@@ -49,8 +49,8 @@ L = r["L"]   # 标量观测量（休止角 [rad]，多 seed 系综平均）
    - 断言 golden.json 落地且 schema 完整（上述键齐全）。
 
 ## 红线
-- **禁改** `demcore/dem_diff.py`、`demcore/sim.py`、`demcore/calibration.py`、
-  `demcore/solid/`、`tests/test_dem_diff.py`、任何 `demcore/` 物理。
+- **禁改** `simtalks/dem_diff.py`、`simtalks/sim.py`、`simtalks/calibration.py`、
+  `simtalks/solid/`、`tests/test_dem_diff.py`、任何 `simtalks/` 物理。
 - **黑盒纪律**：不读 dem_diff 内部公式，不复制其物理；只调 `dem_forward_ensemble`。
 - 必须用**系综**接口做 FD（单配置 FD 是噪声，会得到不稳定符号——那是错的用法）。
 - 数字只准出自实跑。不碰 `fluid*/thermal*/mbd*/coupling*`。

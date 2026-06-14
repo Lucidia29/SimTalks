@@ -19,7 +19,7 @@
 ## 目标包结构
 
 ```
-demcore/                      # 单 pip 包(品牌名后定,一次性改名)
+simtalks/                      # 单 pip 包(品牌名后定,一次性改名)
 ├── core/                     # L0 共享基底
 │   ├── plugins.py            #   FieldPlugin:场注册表 + step 钩子(A 流)
 │   ├── domain.py             #   域与边界语义:墙 / 开放(删除) / 周期

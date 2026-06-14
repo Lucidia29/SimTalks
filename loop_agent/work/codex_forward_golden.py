@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from demcore.fluid.two_phase import TwoPhaseFluid3D
+from simtalks.fluid.two_phase import TwoPhaseFluid3D
 
 
 RHO_F = 1000.0

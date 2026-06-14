@@ -3,7 +3,7 @@
 ## 目标
 写一个**独立的**有限差分金标准对照器 `loop/work/fd_reference_poisson1d.py`：
 对一个 1D 变系数 Poisson 问题的标量泛函 L(p(θ))，用多步长中心差分 + 平台检测，
-输出带不确定度的 dL/dθ。它是 demcore adjoint 主线 L0 的**双盲金标准**——
+输出带不确定度的 dL/dθ。它是 simtalks adjoint 主线 L0 的**双盲金标准**——
 用于独立验证另一份（你不可查看的）adjoint 实现是否正确。
 
 ## 上下文
@@ -45,7 +45,7 @@
 ## 红线
 - **只允许创建** `loop/work/fd_reference_poisson1d.py` 这一个文件，不得碰仓库任何其他文件；
 - **绝对不要查看、打开、import `loop/work/adjoint_poisson1d.py`**（双盲要求，看了金标准就失效）；
-- 只用 numpy + Python 标准库；禁止 import warp / demcore / scipy；
+- 只用 numpy + Python 标准库；禁止 import warp / simtalks / scipy；
 - 全程确定性，禁止随机数；不执行任何 git 命令；
 - 每个 gate 必须打印数值，禁止静默跳过。
 

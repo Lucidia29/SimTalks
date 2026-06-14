@@ -9,7 +9,7 @@ Reference: scripts/mbd_ref.py slider_crank_kinematics (codex_D01).
 """
 import numpy as np
 
-from demcore.mbd import MbdSystem
+from simtalks.mbd import MbdSystem
 from scripts.mbd_ref import slider_crank_kinematics
 
 

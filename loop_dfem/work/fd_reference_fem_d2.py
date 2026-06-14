@@ -18,7 +18,7 @@ for path in (REPO_ROOT, WORK_DIR):
         sys.path.insert(0, str(path))
 
 from adjoint_fem_d2 import build_frozen_load  # noqa: E402
-from demcore.solid.fem_diff import fem_forward  # noqa: E402
+from simtalks.solid.fem_diff import fem_forward  # noqa: E402
 
 
 BASE_THETA = (1.0e7, 0.0)

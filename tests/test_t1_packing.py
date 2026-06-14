@@ -8,7 +8,7 @@ single modest-n case; this is the costliest T0/T1 unit test.
 
 import pytest
 
-from demcore.generate import pack_box, packing_fraction
+from simtalks.generate import pack_box, packing_fraction
 
 
 def test_t1_4_random_close_packing():

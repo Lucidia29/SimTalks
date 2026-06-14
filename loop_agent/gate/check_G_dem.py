@@ -29,7 +29,7 @@ for p in (str(REPO_ROOT), str(REPO_ROOT / "loop_agent" / "work")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from demcore.dem_diff import dem_forward, dem_scene                # noqa: E402
+from simtalks.dem_diff import dem_forward, dem_scene                # noqa: E402
 from adjoint_dem import (                                          # noqa: E402
     dem_adjoint_grad, dem_adjoint_grad_ensemble, TAPE_FRAC)
 
@@ -109,7 +109,7 @@ def _closed_loop_mu_r(true_mu_r=0.40, mu_s=0.5, e=0.5,
     (the windowed pathwise gradient can mis-sign on a small ensemble — exactly
     the variance finding).  case4a already proved err<0.0003 at higher fidelity;
     this confirms the PRODUCTION dem_diff + this adjoint closes the loop."""
-    from demcore.dem_diff import dem_forward_ensemble
+    from simtalks.dem_diff import dem_forward_ensemble
 
     def angle(mu_r):
         return dem_forward_ensemble((mu_s, mu_r, e), seeds=seeds)["L"]

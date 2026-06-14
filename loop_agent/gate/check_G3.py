@@ -1,7 +1,7 @@
 """G3 gate — natural-language end-to-end calibration demo, through the MCP layer.
 
 Thin reproducibility wrapper: runs loop_agent/work/demo_calibration.py (which
-drives the real demcore.mcp_server tools: get_calibration_schema /
+drives the real simtalks.mcp_server tools: get_calibration_schema /
 compute_gradient / run_calibration) and asserts the closed loop converges to the
 true coefficients.  The demo prints the full narrative; this gate is its
 pass/fail contract.

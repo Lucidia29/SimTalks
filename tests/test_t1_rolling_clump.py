@@ -3,7 +3,7 @@
 Salomon et al., Data in Brief 53 (2024); Zenodo 10.5281/zenodo.10411062
 Two-sphere dumbbell (AR=1.5) on 45-degree incline.  Two regimes tested:
 rolling (phi >> phi_lim) and sliding (phi << phi_lim).  Angular velocity
-verified against closed-form torque-balance solution using demcore's own
+verified against closed-form torque-balance solution using simtalks's own
 mass/inertia (no overlap correction, self-consistent check).
 """
 
@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pytest
 
-from demcore.sim import DemSim
+from simtalks.sim import DemSim
 
 # --- geometry ---------------------------------------------------------------
 R = 0.5              # sphere radius (m)
@@ -20,7 +20,7 @@ D_CC = 0.5           # center-to-center distance (m)
 RHO = 2650.0         # density (kg/m^3)
 M_SPHERE = 4.0 / 3.0 * math.pi * R**3 * RHO   # single sphere mass
 
-# demcore clump: no overlap correction → total mass = 2 M_sphere
+# simtalks clump: no overlap correction → total mass = 2 M_sphere
 M_CLUMP = 2.0 * M_SPHERE
 # I_xx: both sphere centers lie on x-axis through COM → d_perp = 0
 I_XX = 2.0 * (2.0 / 5.0 * M_SPHERE * R**2)

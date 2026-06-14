@@ -52,7 +52,7 @@ def _fmt(value) -> str:
 
 def _femsolid_or_none():
     try:
-        mod = importlib.import_module("demcore.solid.fem_explicit")
+        mod = importlib.import_module("simtalks.solid.fem_explicit")
     except ModuleNotFoundError:
         return None
     return getattr(mod, "FemSolid", None)

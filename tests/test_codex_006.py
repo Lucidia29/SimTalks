@@ -6,9 +6,9 @@ codex_006 done
 import numpy as np
 import pytest
 
-from demcore.h5io import H5Reader
-from demcore.runner import run
-from demcore.schema import Scene
+from simtalks.h5io import H5Reader
+from simtalks.runner import run
+from simtalks.schema import Scene
 
 
 R = 0.005

@@ -7,13 +7,13 @@
 
 ## 状态：🟢 Rui 放行 → F0 实现中
 - ✅ 已读宪章 / 架构 / Coupler 接口 / provenance 分级
-- ✅ 已核对仓库现状（`demcore/solid/` 待建；测试在 `./tests/`；本机 cpu）
+- ✅ 已核对仓库现状（`simtalks/solid/` 待建；测试在 `./tests/`；本机 cpu）
 - ✅ 已写 `loop_fem/spec/F0.md`（Rui 过目放行，§9 四判断确认）
 - ✅ 已写 `loop_fem/tasks/codex_F0_golden.md`（双盲 brief + 禁用 token 清单）
 - 🔨 Codex 后台跑金标准 ∥ FEM-S 攻 Warp kernel
 
 ## Worker 状态
-- FEM-S：✅ `demcore/solid/fem_explicit.py` 实现完 + **自审全绿**（见下）
+- FEM-S：✅ `simtalks/solid/fem_explicit.py` 实现完 + **自审全绿**（见下）
 - Codex：后台跑 `scripts/fem_ref.py`（numpy fp64 金标准）+ harness + 网格 + gate
 
 ## FEM-S 自审（`loop_fem/work/fems_selfcheck.py`，独立于 Codex）✅ ALL GREEN
@@ -49,7 +49,7 @@
 
 ## F1 进度
 1. ✅ 写 `loop_fem/tasks/codex_F1_golden.md` 双盲 brief
-2. ✅ FEM-S 攻核心：`demcore/coupling/particle_fem.py`（FemCoupler + 2 kernel，
+2. ✅ FEM-S 攻核心：`simtalks/coupling/particle_fem.py`（FemCoupler + 2 kernel，
    镜像 ParticleMbdCoupling，atomic-free stage/reduce）—— **不改 core/couplers.py**
    （只 import Coupler base；放 coupling/ 与 D 流 particle_mbd 一致，已报 A 此偏离）
 3. ✅ FEM-S 自审 ALL GREEN（`loop_fem/work/fem_coupler_selfcheck.py`）：

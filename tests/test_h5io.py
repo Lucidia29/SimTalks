@@ -3,8 +3,8 @@ import math
 import h5py
 import numpy as np
 
-from demcore.h5io import H5Reader, H5Writer
-from demcore.sim import DemSim, INACTIVE
+from simtalks.h5io import H5Reader, H5Writer
+from simtalks.sim import DemSim, INACTIVE
 
 
 R = 0.005
@@ -84,7 +84,7 @@ def test_h5_root_attrs_and_topology(tmp_path):
         info = reader.info()
         assert info["format_version"] == "0.1"
         assert info["unit_system"] == "SI"
-        assert info["engine"] == "demcore"
+        assert info["engine"] == "simtalks"
         assert info["created_unix"] == 456
         assert info["model"] == "linear"
         topology = reader.topology()

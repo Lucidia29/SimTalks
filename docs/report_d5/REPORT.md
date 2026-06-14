@@ -1,6 +1,6 @@
-# demcore 冲刺战报 — D5（2026-06-10）
+# simtalks 冲刺战报 — D5（2026-06-10）
 
-仓库：https://github.com/Lucidia29/demcore
+仓库：https://github.com/Lucidia29/simtalks
 
 ## 一页摘要
 
@@ -11,13 +11,13 @@ create/power_on/power_off/release Pro 实例并取 SSH 凭据，GPU 验证全程
 
 ## 新增能力
 
-**体积填充**（demcore.generate.pack_box）
+**体积填充**（simtalks.generate.pack_box）
 - 半径生长法（Lubachevsky-Stillinger / He-Ekere-Cai 方法族）：随机播种 → 生长 +
   DEM 松弛 → 接触咬合后自适应减速生长 → 停在干涉容差内的堵塞点
 - **T1-4 验证**：4000 球填充至 phi = 0.6425（文献 RCP 带 0.63–0.65），干涉 0.65%
 - 另含 packing_fraction 度量工具 + 简单立方晶格解析自检（π/6，<0.1%）
 
-**注入器**（demcore.generate.DiskInjector + active 掩码）
+**注入器**（simtalks.generate.DiskInjector + active 掩码）
 - 固定 n + INACTIVE 位掩码架构（落实 result_format_spec 的"方案 A"）：
   未激活颗粒停泊域外，不参与接触/积分/能量，注入即激活
 - 圆盘面源、流率控制（particles/s）、**出生无重叠由几何保证**：

@@ -18,10 +18,10 @@ import math
 import numpy as np
 import pytest
 
-from demcore.sim import DemSim, INACTIVE, REMOVED
-from demcore.generate import DiskInjector, park_inactive
-from demcore.schema import Scene
-from demcore.runner import run_json
+from simtalks.sim import DemSim, INACTIVE, REMOVED
+from simtalks.generate import DiskInjector, park_inactive
+from simtalks.schema import Scene
+from simtalks.runner import run_json
 
 R = 0.005
 RHO = 2500.0
@@ -146,7 +146,7 @@ def test_spawn_clears_stale_contact_history():
     hi-face wall slots are never geometrically pruned at the parking
     position (infinite-plane test), so spawn clears the row explicitly."""
     import warp as wp
-    from demcore.sim import EMPTY_SLOT
+    from simtalks.sim import EMPTY_SLOT
     sim = _sim(2)
     park_inactive(sim, [0, 1])
     ids = sim.ids.numpy()
@@ -291,7 +291,7 @@ def test_shortfall_reporting_no_silent_truncation():
     violating the project no-silent-truncation rule (cf. ISSUES I-3). Mutation
     test: revert _is_shortfall to the relative gate and the first two assert.
     """
-    from demcore.runner import _is_shortfall
+    from simtalks.runner import _is_shortfall
     # the reproduced blocker: 1 particle of 36 demanded (1/36 = 2.8% < 5%)
     assert _is_shortfall(36.0, 1.0000000000000135, 1.0)
     # relative-scaled magnitude: 400 of 10000 (4% < 5%) must NOT be hidden

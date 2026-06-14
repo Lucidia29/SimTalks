@@ -70,8 +70,8 @@
 | AGENT-LOOP | gate | Full agent loop (schema -> validate -> run -> query -> verdict) | Agent-native architecture (README) | GREEN | All six steps return structured data; verdict inputs are actionable |
 | AGENT-ROUNDTRIP | gate | Scene JSON round-trip idempotency | Agent workflow contract | GREEN | model_dump -> model_validate succeeds; model_dump_json -> model_validate_json succeeds |
 | AGENT-RUN | gate | Scene run end-to-end (JSON in, report out) | Runner contract | GREEN | Report has finite=True, n_particles > 0, energy_history populated |
-| AGENT-SCHEMA | gate | Scene schema export and self-description | JSON Schema spec; demcore schema completeness | GREEN | Title=Scene; contains all component defs; export is valid JSON Schema |
-| AGENT-VALIDATE | gate | Scene validation with field-addressed errors | Pydantic validation; demcore domain rules | GREEN | Unknown material caught; bad domain caught; missing kn caught; PSD errors caught; all schema validation errors surfaced |
+| AGENT-SCHEMA | gate | Scene schema export and self-description | JSON Schema spec; simtalks schema completeness | GREEN | Title=Scene; contains all component defs; export is valid JSON Schema |
+| AGENT-VALIDATE | gate | Scene validation with field-addressed errors | Pydantic validation; simtalks domain rules | GREEN | Unknown material caught; bad domain caught; missing kn caught; PSD errors caught; all schema validation errors surfaced |
 
 ### mcp
 

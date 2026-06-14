@@ -12,12 +12,12 @@ params[0]=150、params[1]=1.75 的 dL/dθ，用多步长中心差分 + 平台检
 给真值。冻结床、CPU、fp64。run_to_steady 在 n=4 约 200-300 步收敛。
 
 ## Problem Contract（与伴随侧双盲共享；两侧同一 setup，dL/dθ 各自独立求）
-基线必须用 **flow worktree** 的 demcore（params 块可标定）。文件在 main 的 loop/work/，
+基线必须用 **flow worktree** 的 simtalks（params 块可标定）。文件在 main 的 loop/work/，
 开头：
 ```python
 import sys
-sys.path.insert(0, r"C:\_Projects\SimTalks\flow")     # flow 版 demcore（params 可标定）
-from demcore.fluid.two_phase import TwoPhaseFluid3D
+sys.path.insert(0, r"C:\_Projects\SimTalks\flow")     # flow 版 simtalks（params 可标定）
+from simtalks.fluid.two_phase import TwoPhaseFluid3D
 import warp as wp
 ```
 构造与场（与 codex_L2a 完全相同的冻结床，确保两阶段一致）：
@@ -42,7 +42,7 @@ import warp as wp
 观测量 L = excess_dp（单标量）。
 
 ## 交付物
-唯一文件 `loop/work/fd_reference_steady.py`（numpy + math + warp + demcore），含：
+唯一文件 `loop/work/fd_reference_steady.py`（numpy + math + warp + simtalks），含：
 1. `objective(t0, t1) -> float`：构造 fluid、set_porosity、设 params、run_to_steady、返回 excess_dp。
 2. `fd_report(f1, base, idx, h_rels=(1e-1,3e-2,1e-2,3e-3,1e-3), tol=0.05) -> dict`：对第 idx 参
    中心差分扫描（h=h_rel*|base[idx]|）+ 平台检测，返回 value/uncertainty/consistent/n_evals。
@@ -57,7 +57,7 @@ import warp as wp
 - **只创建** `loop/work/fd_reference_steady.py`，不碰其他任何文件；
 - **绝不查看/import 任何 loop/work/adjoint_* 文件**（双盲）；
 - **文件中绝不出现 token：`adjoint`、`lambda`、`lam`、`dA`、`record_func`、`tape`、`fixed-point`、`CG`、`Jacobian`**（双盲接缝）；
-- 允许 import：numpy、math、warp、demcore；禁止 scipy、随机数、git、联网；device="cpu"，全程确定性；
+- 允许 import：numpy、math、warp、simtalks；禁止 scipy、随机数、git、联网；device="cpu"，全程确定性；
 - θ 扰动保证 t0,t1>0（h_rel≤1e-1 安全）；
 - run_to_steady 的 steady_tol=1e-9 必须远紧于最小步长 FD 诱发的 Δp 变化（否则残差淹没信号致 inconsistent）。
 

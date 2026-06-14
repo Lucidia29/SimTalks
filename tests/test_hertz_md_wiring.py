@@ -4,9 +4,9 @@ import json
 import numpy as np
 import pytest
 
-from demcore.runner import run
-from demcore.schema import Scene, json_schema
-from demcore.sim import MODEL_HERTZ_MD
+from simtalks.runner import run
+from simtalks.schema import Scene, json_schema
+from simtalks.sim import MODEL_HERTZ_MD
 
 R = 0.005
 

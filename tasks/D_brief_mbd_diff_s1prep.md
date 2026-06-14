@@ -1,8 +1,8 @@
 # D 简报 — MBD terramechanics 可微 S1-prep（family #4 的前置）
 
 > A 立 2026-06-13。这是可微标定第四域（MBD terramechanics）的 **S1-prep**——D 出**可微前向 +
-> 参数叶子 + Codex 双盲 FD 金标准**，E 随后接伴随（family #4）。**镜像 B 的 `demcore/dem_diff.py`
-> 与 FEM-S 的 `demcore/solid/fem_diff.py`**（两者都是 S1-prep 范式）。
+> 参数叶子 + Codex 双盲 FD 金标准**，E 随后接伴随（family #4）。**镜像 B 的 `simtalks/dem_diff.py`
+> 与 FEM-S 的 `simtalks/solid/fem_diff.py`**（两者都是 S1-prep 范式）。
 
 ## 为什么需要这步（现状）
 feat/mbd 目前只有**前向 terramechanics 台架**（`scripts/showcase/wheel_rig.py` build_rig/run_rig +
@@ -25,7 +25,7 @@ case3_wheel），跑的是**生产 DemSim.step（in-place、fp32、不可微）*
    d(traction)/d(terrain_friction) > 0（驱动区）、d(sinkage)/d(terrain_kn) < 0。符号是稳定不变量。
 
 ## 落位 + 接力
-- 落 `demcore/`（mbd_diff 前向 + 参数叶子）+ tests + golden。commit feat/mbd 报 A merge。
+- 落 `simtalks/`（mbd_diff 前向 + 参数叶子）+ tests + golden。commit feat/mbd 报 A merge。
 - A merge 后 → E 接 #4 伴随（`tasks/E_brief_family4_mbd_terramechanics.md`，D2 套路现成）→ A 挂 G-line family
   （observable `mbd_traction`/`mbd_sinkage` + 参数 target `terrain_*` + `TerrainScene`，零框架改动）。
 

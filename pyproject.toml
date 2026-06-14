@@ -1,5 +1,5 @@
 [project]
-name = "demcore"
+name = "simtalks"
 version = "0.1.0"
 description = "Agent-native particle dynamics kernel (working title)"
 requires-python = ">=3.10"
@@ -13,4 +13,4 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["demcore*"]
+include = ["simtalks*"]

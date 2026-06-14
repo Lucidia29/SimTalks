@@ -13,7 +13,7 @@ import math
 import numpy as np
 import pytest
 
-from demcore.sim import DemSim, INACTIVE
+from simtalks.sim import DemSim, INACTIVE
 
 R = 0.005
 RHO = 2500.0

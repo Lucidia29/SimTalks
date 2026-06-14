@@ -1,7 +1,7 @@
 # Codex 简报 — G0 双盲前向金标准（fluidbed excess Δp）
 
 ## 角色
-你是双盲金标准。**不要**读 `demcore/calibration.py` 或 `loop_agent/work/forward_observable.py`
+你是双盲金标准。**不要**读 `simtalks/calibration.py` 或 `loop_agent/work/forward_observable.py`
 （A 正在独立写它们）。你独立驱动 `TwoPhaseFluid3D`，算稳态超额压降，产出金标准 JSON。
 A 的声明式 schema 前向必须和你的金标准一致——这检验 A 的"原始量 → 几何/孔隙度推导"无误。
 
@@ -18,7 +18,7 @@ A 的声明式 schema 前向必须和你的金标准一致——这检验 A 的"
 ## 构建与求解（每个 u_s 一次）
 ```python
 import warp as wp, numpy as np
-from demcore.fluid.two_phase import TwoPhaseFluid3D
+from simtalks.fluid.two_phase import TwoPhaseFluid3D
 f = TwoPhaseFluid3D(N, L, RHO_F, MU_F, D, u_superficial=u_s, g=G, device="cpu")
 f.set_porosity(eps)
 f.params = wp.array([150.0, 1.75, 0.15, 0.687, 2.65, 0.44, MU_F, RHO_F], dtype=float)

@@ -8,7 +8,7 @@ Run:  python loop_dfem/work/fem_diff_smoke.py
 import numpy as np
 import warp as wp
 
-from demcore.solid.fem_diff import DiffFemForward, fem_forward
+from simtalks.solid.fem_diff import DiffFemForward, fem_forward
 
 wp.init()
 DEV = "cpu"

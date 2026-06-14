@@ -1,4 +1,4 @@
-# demcore Showcase 规划 — 给 Y. T. Feng（冯云田）教授
+# simtalks Showcase 规划 — 给 Y. T. Feng（冯云田）教授
 
 状态：2026-06-12 草案（A 流规划，Rui 过目后派给 F/各流执行）。
 **前置**：MVP 多物理闭环合并完成（D 双向 MBD + B hertz_md/energy + C 流化床双向 + E 可微 PoC）。
@@ -123,7 +123,7 @@ EDEM/商业 DEM 绝对做不到。**对冯教授最有说服力**（他近年做
 只能 run/query/render（前向黑盒）、Scene schema 只能描述前向——agent 拿不到梯度，只能黑盒
 搜索，可微护城河在顶层不可见。本闭环补上这条缝：**可微能力第一次对 agent 可见可调**。
 
-**新增声明式反问题 + 3 个 MCP 工具**（`demcore/calibration.py` + `demcore/mcp_server.py`）：
+**新增声明式反问题 + 3 个 MCP 工具**（`simtalks/calibration.py` + `simtalks/mcp_server.py`）：
 - `CalibrationSpec`：声明"标定什么"——未知参数 / 观测量 / 实测目标，与前向 Scene schema 同风格
   （pydantic、SI 单位、字段级报错、JSON Schema 可发现）。
 - `get_calibration_schema`：agent 学习反问题输入空间。

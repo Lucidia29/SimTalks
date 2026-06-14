@@ -9,7 +9,7 @@
   - FEM external load is nonzero,
   - FemCoupler distribution matches the NumPy barycentric reference.
 - Replaced the DEM-coupled quasi-static settlement assertion with a FemSolid-only static compression anchor using `consistent_surface_load`.
-- Kept edits out of `demcore/coupling/particle_fem.py`, `demcore/solid/`, `demcore/core/couplers.py`, and `demcore/sim.py`.
+- Kept edits out of `simtalks/coupling/particle_fem.py`, `simtalks/solid/`, `simtalks/core/couplers.py`, and `simtalks/sim.py`.
 
 ## Validation
 

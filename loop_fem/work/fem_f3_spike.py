@@ -11,9 +11,9 @@ Run:  python loop_fem/work/fem_f3_spike.py
 import numpy as np
 import warp as wp
 
-from demcore.sim import DemSim
-from demcore.solid import FemSolid
-from demcore.coupling.particle_fem import FemCoupler
+from simtalks.sim import DemSim
+from simtalks.solid import FemSolid
+from simtalks.coupling.particle_fem import FemCoupler
 
 wp.init()
 DEV = "cpu"

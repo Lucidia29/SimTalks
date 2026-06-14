@@ -2,7 +2,7 @@
 
 300k spheres (R=2.25mm) in a hopper-fed inclined screw conveyor; the screw
 rotates at 300 deg/s about its inclined axis. Initial particle state is the
-EDEM snapshot at t=3.0s; demcore then advances `--duration` seconds with the
+EDEM snapshot at t=3.0s; simtalks then advances `--duration` seconds with the
 SAME physics (Hertz-Mindlin no-slip + standard rolling friction) and the same
 fixed dt (4e-6 s, 6.3% Rayleigh) for an apples-to-apples wall-time
 comparison against EDEM / other DEM codes on this exact deck.
@@ -19,8 +19,8 @@ import time as wall
 
 import numpy as np
 
-from demcore.sim import DemSim
-from demcore.edem_import import load_edem_case
+from simtalks.sim import DemSim
+from simtalks.edem_import import load_edem_case
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_screw")
 DEFAULT_CASE = (r"C:\Users\Rui\Documents\WXWork\1688850548834625\Cache\File"
@@ -208,7 +208,7 @@ def main():
                 break
         if frame_every and (s_i + 1) % frame_every == 0:
             try:
-                from demcore.viz import dump_frame
+                from simtalks.viz import dump_frame
                 xs, vs = sim.get_state()
                 dump_frame(os.path.join(
                     OUT, f"screw_{(s_i+1)//frame_every:04d}.vtp"),

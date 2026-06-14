@@ -9,7 +9,7 @@ Design goals (agent-native):
   - validation errors are precise and field-addressed (pydantic), so an agent
     can self-correct.
 
-Execution lives in demcore.runner (Scene -> DemSim -> frames + report).
+Execution lives in simtalks.runner (Scene -> DemSim -> frames + report).
 """
 
 import math
@@ -418,7 +418,7 @@ class Solver(BaseModel):
 
 
 class Scene(BaseModel):
-    """Complete declarative simulation description (demcore scene v0.1)."""
+    """Complete declarative simulation description (simtalks scene v0.1)."""
     schema_version: Literal["0.1"] = "0.1"
     description: str = ""
     contact_model: ContactModel = ContactModel()

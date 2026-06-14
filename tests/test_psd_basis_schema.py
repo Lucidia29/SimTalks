@@ -3,8 +3,8 @@ from copy import deepcopy
 
 import pytest
 
-from demcore.runner import run
-from demcore.schema import LognormalSize, NormalSize, Scene, UniformSize, json_schema
+from simtalks.runner import run
+from simtalks.schema import LognormalSize, NormalSize, Scene, UniformSize, json_schema
 
 
 def _scene_with_basis(basis="mass"):

@@ -3,7 +3,7 @@
 Run first via cloud_run to verify the path end to end before the large 300k
 screw run:
   1. CUDA is visible and Warp initialises on the instance
-  2. demcore's Hertz contact kernel runs on the GPU
+  2. simtalks's Hertz contact kernel runs on the GPU
   3. two identical GPU runs agree BITWISE (atomic-free reduction) -- the
      showcase selling point, now proven on the GPU (not just CPU)
 
@@ -15,7 +15,7 @@ import warp as wp
 
 wp.init()
 
-from demcore.sim import DemSim
+from simtalks.sim import DemSim
 
 
 def run():

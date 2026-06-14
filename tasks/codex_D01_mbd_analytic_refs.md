@@ -5,7 +5,7 @@
 和它的自检测试 `tests/test_mbd_ref.py`。纯 numpy，零其他依赖（仓库没有 scipy，禁止引入）。
 
 ## 上下文
-本仓库 demcore 正在开发 MBD 模块（铰接刚体 + 驱动约束，demcore/mbd/，由另一个 agent 实现）。
+本仓库 simtalks 正在开发 MBD 模块（铰接刚体 + 驱动约束，simtalks/mbd/，由另一个 agent 实现）。
 MBD 求解器的验证测试需要与教科书解析解对照。你负责解析解侧，与求解器实现完全独立。
 仓库测试惯例可参考 tests/test_t0.py（直接函数式 pytest，无 conftest，无自定义 marker）。
 tests 导入 scripts 的先例：tests/test_t0_4.py 的 `from scripts.kharaz_oblique import ...`。
@@ -78,7 +78,7 @@ PE = -(m1/2 + m2)*g*L1*cos(theta1) - (m2/2)*g*L2*cos(theta2)）。
 ## 红线
 - 只准创建/修改这两个文件：`scripts/mbd_ref.py`、`tests/test_mbd_ref.py`。
 - 不许 import scipy/sympy/matplotlib——只有 numpy 和标准库。
-- 不许改动 demcore/ 下任何文件、其他 tests、pyproject.toml。
+- 不许改动 simtalks/ 下任何文件、其他 tests、pyproject.toml。
 - 所有公式保持与本简报一致；如果你推导发现简报公式有误，**不要自行改公式**，
   在文件头部注释里写明疑点并按简报实现（自检测试若因此失败，如实报告）。
 

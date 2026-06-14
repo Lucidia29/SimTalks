@@ -18,8 +18,8 @@ import numpy as np
 import pytest
 import warp as wp
 
-from demcore.fluid.poisson_gmg import PoissonGMGVar3D
-from demcore.fluid.two_phase import TwoPhaseFluid3D
+from simtalks.fluid.poisson_gmg import PoissonGMGVar3D
+from simtalks.fluid.two_phase import TwoPhaseFluid3D
 
 wp.init()
 _CUDA = wp.is_cuda_available()

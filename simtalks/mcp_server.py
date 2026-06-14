@@ -1,4 +1,4 @@
-"""demcore MCP server — the agent-facing control surface.
+"""simtalks MCP server — the agent-facing control surface.
 
 Forward tools:
   get_scene_schema       learn the full declarative input space (JSON Schema)
@@ -12,8 +12,8 @@ Differentiable / inverse tools (G-line):
   compute_gradient       exact d(observable)/d(parameter) via fixed-point adjoint
   run_calibration        fit unknown parameters to measured targets (Gauss-Newton)
 
-Launch:  python -m demcore.mcp_server
-Register (Claude Code):  claude mcp add demcore -- python -m demcore.mcp_server
+Launch:  python -m simtalks.mcp_server
+Register (Claude Code):  claude mcp add simtalks -- python -m simtalks.mcp_server
 """
 
 import json
@@ -28,7 +28,7 @@ from mcp.server.fastmcp import FastMCP
 from .schema import Scene, json_schema as _json_schema
 from .sim import INACTIVE
 
-mcp = FastMCP("demcore")
+mcp = FastMCP("simtalks")
 
 _LAST = {"sim": None, "report": None}
 
@@ -113,9 +113,9 @@ def render_snapshot(png_path: str = "", view: str = "side") -> dict:
     from .viz import dump_frame, snapshot
     # sandbox: only ever write inside a dedicated temp directory (an agent
     # must not be able to overwrite arbitrary files through this tool)
-    out_root = os.path.join(tempfile.gettempdir(), "demcore_snapshots")
+    out_root = os.path.join(tempfile.gettempdir(), "simtalks_snapshots")
     os.makedirs(out_root, exist_ok=True)
-    name = os.path.basename(png_path) if png_path else "demcore_snapshot.png"
+    name = os.path.basename(png_path) if png_path else "simtalks_snapshot.png"
     if not name.lower().endswith(".png"):
         name += ".png"
     png_abs = os.path.join(out_root, name)

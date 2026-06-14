@@ -1,5 +1,5 @@
 """Scene executor: declarative Scene -> DemSim -> frames + machine-readable
-RunReport. The imperative counterpart of demcore.schema; the only place an
+RunReport. The imperative counterpart of simtalks.schema; the only place an
 agent-facing JSON becomes solver calls.
 """
 

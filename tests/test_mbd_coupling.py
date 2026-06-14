@@ -12,9 +12,9 @@ Two layers of comparison:
 import numpy as np
 import warp as wp
 
-from demcore.sim import DemSim
-from demcore.mbd import MbdSystem
-from demcore.coupling.particle_mbd import ParticleMbdCoupling
+from simtalks.sim import DemSim
+from simtalks.mbd import MbdSystem
+from simtalks.coupling.particle_mbd import ParticleMbdCoupling
 
 OMEGA = 10.0
 HALF = 0.1

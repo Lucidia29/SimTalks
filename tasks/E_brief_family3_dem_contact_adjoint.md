@@ -14,12 +14,12 @@ the cited files and execute cold.
 The forward + parameter leaf + observable are merged on `main` (commit `4b937b3`,
 also on `feat/particle`). You do NOT need feat/particle; build against `main`.
 
-Module: `demcore/dem_diff.py`.
+Module: `simtalks/dem_diff.py`.
 
 - **Parameter leaf** (one calibratable `wp.array`, read in-kernel — the thing
   that makes an adjoint possible): `DiffDemForward.params` =
   `wp.array([mu_s, mu_r, e], dtype=float, requires_grad=...)`,
-  `demcore/dem_diff.py:458-460`. Layout indices `I_MU_S, I_MU_R, I_E = 0,1,2`
+  `simtalks/dem_diff.py:458-460`. Layout indices `I_MU_S, I_MU_R, I_E = 0,1,2`
   (`:74`). It is read in BOTH force kernels: `pair_forces` reads
   `params[I_E]` (`:140`), `params[I_MU_S]` (`:155`), `params[I_MU_R]` (`:168`);
   `plane_integrate` reads the same (`:202, :232, :243`). Restitution `e` enters
@@ -39,7 +39,7 @@ Module: `demcore/dem_diff.py`.
   → `loop_agent/work/bdiff_fd_golden.json`. Central FD of the *ensemble* observable
   over seeds (42,7,123,2024), 3 step sizes, reports richardson + spread + sign.
 
-**B's KEY finding (read the module docstring `demcore/dem_diff.py:13-37` and
+**B's KEY finding (read the module docstring `simtalks/dem_diff.py:13-37` and
 `tests/test_dem_diff.py:69-95`):** a single settled granular config is CHAOTIC
 in theta (finding E-14). Consequences that shape this whole brief:
 1. the clean *per-trajectory* gradient is the autodiff adjoint along ONE
@@ -158,7 +158,7 @@ alternatives (do NOT register them until/unless a use-case needs them).
 
 ## 2. Registry plugin (A adds — stated here so the backend matches the seam)
 
-A will add to `demcore/calibration.py`, mirroring the `fem_deflection` D3 wiring
+A will add to `simtalks/calibration.py`, mirroring the `fem_deflection` D3 wiring
 (`calibration.py:38-39, 46, 49, 118-138, 349-402, 409-410`):
 
 ```python
@@ -181,7 +181,7 @@ class ParticleContactScene(BaseModel):
     ensemble_seeds: List[int] = [42,7,123,2024]   # for the FD gate / robustness
     device: Literal["cpu","cuda"] = "cpu"
     def scene_dict(self) -> dict:
-        from demcore.dem_diff import dem_scene
+        from simtalks.dem_diff import dem_scene
         return dem_scene(self.kind, self.scale, seed=self.seed)
 
 # CalibrationSpec gets: particle: Optional[ParticleContactScene] = None

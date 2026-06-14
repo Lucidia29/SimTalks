@@ -1,8 +1,8 @@
-"""demcore.fluid — single-phase incompressible CFD core (stream C).
+"""simtalks.fluid — single-phase incompressible CFD core (stream C).
 
 Standalone Cartesian-grid Navier-Stokes machinery, independent of the DEM
-solver (demcore.sim) and of sim.py.  Coupling to particles (drag, P2G/G2P)
-will later be attached through the FieldPlugin hook (demcore.core.plugins);
+solver (simtalks.sim) and of sim.py.  Coupling to particles (drag, P2G/G2P)
+will later be attached through the FieldPlugin hook (simtalks.core.plugins);
 the fluid solver itself owns its own Eulerian grids and knows nothing about
 particles.
 

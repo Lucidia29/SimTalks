@@ -8,8 +8,8 @@ import os
 
 import pytest
 
-from demcore.schema import Scene
-from demcore.runner import run_json
+from simtalks.schema import Scene
+from simtalks.runner import run_json
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENES = sorted(glob.glob(os.path.join(REPO, "examples", "scenes", "*.json")))

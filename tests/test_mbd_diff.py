@@ -1,4 +1,4 @@
-"""S1-prep gate for the differentiable terramechanics line (demcore.mbd_diff).
+"""S1-prep gate for the differentiable terramechanics line (simtalks.mbd_diff).
 
   1. leaves      — GroundParams leaf vector round-trips + as_sand wiring;
   2. determinism — observe() is bitwise-identical on a double run (the forward
@@ -10,13 +10,13 @@
 
 The Wong traction gradient is grain-chaos-noise-limited at this small test
 scale and is reported, not gated (denoised by the S2 frozen adjoint or
-showcase scale — see demcore/mbd_diff/observe.py). Heavy (settles a bed +
+showcase scale — see simtalks/mbd_diff/observe.py). Heavy (settles a bed +
 runs the coupled rig many times); the bed is settled once per process.
 """
 import numpy as np
 import warp as wp
 
-from demcore.mbd_diff import (GroundParams, LEAVES, BOUNDS, settle_bed,
+from simtalks.mbd_diff import (GroundParams, LEAVES, BOUNDS, settle_bed,
                               observe, CAL, fd_consistency,
                               check_signs, EXPECTED_SIGN)
 

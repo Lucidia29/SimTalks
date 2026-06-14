@@ -3,10 +3,10 @@
 Scenario. A jittered cone of equal spheres packed at a super-critical angle
 (THETA0 = 35 deg) relaxes/avalanches on a frictional plane to its natural
 repose angle, which is controlled by rolling resistance mu_r (Zhou 2002;
-demcore T1-1). One forward run is the map  alpha = A(mu_r);  the calibration
+simtalks T1-1). One forward run is the map  alpha = A(mu_r);  the calibration
 loop inverts it from a target angle with tape gradients.
 
-Physics mirrors demcore/sim.py (frozen tag diff-base-20260610) for uniform
+Physics mirrors simtalks/sim.py (frozen tag diff-base-20260610) for uniform
 spheres, Hertz path:
   normal      fn = 4/3 E* sqrt(r_eff d) d  -  beta sqrt(m_eff k_hz) vn
               (damping ~ d^(1/4): force CONTINUOUS at contact start/end --
@@ -71,7 +71,7 @@ import warp as wp
 
 wp.init()
 
-# -- material & scenario constants (demcore conventions) ---------------------
+# -- material & scenario constants (simtalks conventions) ---------------------
 R = 0.005                      # particle radius [m]
 RHO = 2500.0                   # density [kg/m^3]
 M = 4.0 / 3.0 * math.pi * R**3 * RHO
@@ -82,7 +82,7 @@ NU = 0.3
 E_STAR = E_MAT / (2.0 * (1.0 - NU * NU))           # pair of identical mats
 G_MAT = E_MAT / (2.0 * (1.0 + NU))
 G_STAR = G_MAT / (2.0 * (2.0 - NU))
-BETA = 0.4                     # demcore Hertz damping factor (material 'beta')
+BETA = 0.4                     # simtalks Hertz damping factor (material 'beta')
 MU_S = 0.5                     # sliding friction, fixed/known in this PoC
 GRAV = 9.81                    # z-up, gravity -z
 M_EFF_PP = 0.5 * M             # pair of equal spheres

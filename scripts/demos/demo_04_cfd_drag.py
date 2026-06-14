@@ -14,8 +14,8 @@ import sys
 import pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
-from demcore.sim import DemSim, WALLS_ALL
-from demcore.coupling import UniformFlowDrag
+from simtalks.sim import DemSim, WALLS_ALL
+from simtalks.coupling import UniformFlowDrag
 
 
 def main():

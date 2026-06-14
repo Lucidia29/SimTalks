@@ -1,4 +1,4 @@
-"""Gate for the DEM contact-calibration S1-prep forward (demcore/dem_diff.py,
+"""Gate for the DEM contact-calibration S1-prep forward (simtalks/dem_diff.py,
 MULTIPHYSICS_OVERNIGHT §流B).
 
 S1-prep gate (the adjoint itself is E's later S2): forward determinism, the
@@ -9,14 +9,14 @@ Why ensemble: a single settled granular configuration is chaotic in theta
 (E-14), so a single-config finite difference of any macroscopic observable is
 microstructure noise. Seed-averaging cancels the chaos; the strong-theta-signal
 repose angle then yields a stable, physical d(observable)/d(theta). See the
-demcore/dem_diff.py module docstring.
+simtalks/dem_diff.py module docstring.
 """
 import math
 
 import numpy as np
 import pytest
 
-from demcore.dem_diff import (dem_scene, dem_forward, dem_forward_ensemble,
+from simtalks.dem_diff import (dem_scene, dem_forward, dem_forward_ensemble,
                               DiffDemForward, R)
 
 

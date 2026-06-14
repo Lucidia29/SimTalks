@@ -16,8 +16,8 @@ CalibrationSpec → compute_gradient 取精确梯度 → run_calibration 端到�
 | G3 | 自然语言 demo + showcase/report 写入 | ✅ gate PASS | MCP 工具层 demo 复现闭环；并入 V&V 回归（4 测全绿）|
 
 ## 产出
-- 生产：`demcore/calibration.py`（schema + forward + adjoint bridge + GN）·
-  `demcore/mcp_server.py`（+3 工具：get_calibration_schema / compute_gradient / run_calibration）。
+- 生产：`simtalks/calibration.py`（schema + forward + adjoint bridge + GN）·
+  `simtalks/mcp_server.py`（+3 工具：get_calibration_schema / compute_gradient / run_calibration）。
 - 线内：`loop_agent/gate/check_G0–G3.py` · `loop_agent/work/demo_calibration.py` ·
   `loop_agent/tasks/codex_G0_forward.md`。
 - 回归：`tests/test_calibration_tools.py`（4 测）并入 V&V gate。
@@ -34,4 +34,4 @@ CalibrationSpec → compute_gradient 取精确梯度 → run_calibration 端到�
 ## 升级/阻塞 + follow-up
 - **Codex G0 双盲已补完**（配额恢复 2026-06-13）：golden_G0_forward.json，calibration vs Codex rel 0。无阻塞。
 - follow-up（非阻塞）：几何泛化伴随（当前限验证床，越界显式报错）；纯 GPU BiCGStab；
-  把伴随从 loop/work 提升进 demcore/fluid（去耦 scratch 目录）。
+  把伴随从 loop/work 提升进 simtalks/fluid（去耦 scratch 目录）。

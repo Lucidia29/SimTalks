@@ -1,6 +1,6 @@
 """Terramechanics single-wheel rig (grouser wheel on a granular bed).
 
-Lifted from the case-3 showcase into demcore so it is a first-class,
+Lifted from the case-3 showcase into simtalks so it is a first-class,
 importable rig — the differentiable terramechanics-calibration line
 (mbd_diff) needs to drive it with *varying* contact parameters, and a
 package cannot import a scripts/ module cleanly. scripts/showcase/wheel_rig.py

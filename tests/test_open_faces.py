@@ -13,7 +13,7 @@ import math
 import numpy as np
 import pytest
 
-from demcore.sim import DemSim, INACTIVE
+from simtalks.sim import DemSim, INACTIVE
 
 R = 0.005
 RHO = 2500.0
@@ -80,7 +80,7 @@ def test_removed_particles_stop_interacting():
 
 
 def test_schema_rejects_periodic_open_conflict():
-    from demcore.schema import Scene
+    from simtalks.schema import Scene
     import json
     scene = {
         "materials": [{"name": "g", "density": 2500, "kn": 1e4}],

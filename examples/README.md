@@ -1,7 +1,7 @@
 # 示例场景库
 
 每个 `scenes/*.json` 都是一个完整的声明式仿真描述（schema 见
-`python -c "from demcore.schema import json_schema; import json; print(json.dumps(json_schema(), indent=1))"`）。
+`python -c "from simtalks.schema import json_schema; import json; print(json.dumps(json_schema(), indent=1))"`）。
 它们同时是：使用文档、MCP 演示输入、回归算例（tests/test_examples.py 以缩短时长跑全部场景）。
 
 | 场景 | 演示特性 | 对应验证 |
@@ -17,13 +17,13 @@
 
 命令行（仓库根目录）：
 ```
-python -c "import json; from demcore.runner import run_json; \
+python -c "import json; from simtalks.runner import run_json; \
 print(run_json(open('examples/scenes/02_pour_heap.json').read())['final'])"
 ```
 
 MCP（注册后由任意 agent 驱动）：
 ```
-claude mcp add demcore -- python -m demcore.mcp_server
+claude mcp add simtalks -- python -m simtalks.mcp_server
 # agent 调用: get_scene_schema -> validate_scene -> run_scene -> render_snapshot
 ```
 

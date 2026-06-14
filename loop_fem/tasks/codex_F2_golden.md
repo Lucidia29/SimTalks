@@ -11,7 +11,7 @@
 - 公开教科书：耦合准静态不动点、梁/柱接触刚度。
 
 ## 🚫 双盲禁用
-- ❌ 不得读 `demcore/coupling/particle_fem.py` 的**双向（bidirectional/_fem_to_skin）**部分。
+- ❌ 不得读 `simtalks/coupling/particle_fem.py` 的**双向（bidirectional/_fem_to_skin）**部分。
 - ❌ numpy 参考禁 warp；从理论独立推导耦合平衡。
 - ✅ 可读：F2.md、你自己的 fem_ref/fem_coupling_ref、test_couplers.py、文献。
 
@@ -49,7 +49,7 @@
 ## 边界
 - 只动 `scripts/fem_coupling_ref.py`、`tests/test_coupling_fem_bidirectional.py`、
   `loop_fem/gate/F2_gate.py`、`F2_result.md`、`loop_fem/work/`。
-- **不碰** `demcore/coupling/particle_fem.py`、`demcore/solid/`、`core/couplers.py`、sim.py。
+- **不碰** `simtalks/coupling/particle_fem.py`、`simtalks/solid/`、`core/couplers.py`、sim.py。
 - 完成写 `loop_fem/work/codex_F2_report.md`（做了什么、自检数字、对 spec 疑点）。
 - 验收：`python scripts/fem_coupling_ref.py`（含 F2 自检）、
   `python -m pytest -q tests/test_coupling_fem_bidirectional.py --basetemp=.pytest_tmp`、

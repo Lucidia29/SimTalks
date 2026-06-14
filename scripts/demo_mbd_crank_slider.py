@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.patches import Rectangle
 
-from demcore.mbd import MbdSystem
+from simtalks.mbd import MbdSystem
 from scripts.mbd_ref import slider_crank_kinematics
 
 

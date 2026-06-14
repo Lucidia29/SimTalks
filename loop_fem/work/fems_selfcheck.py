@@ -1,4 +1,4 @@
-"""FEM-S pre-review self-check for demcore.solid.fem_explicit (F0).
+"""FEM-S pre-review self-check for simtalks.solid.fem_explicit (F0).
 
 Independent of Codex's golden standard. Verifies, before the adversarial
 review, that the Warp kernels compile and the core anchors hold:
@@ -11,7 +11,7 @@ Run:  python loop_fem/work/fems_selfcheck.py
 import numpy as np
 import warp as wp
 
-from demcore.solid import FemSolid
+from simtalks.solid import FemSolid
 
 DEV = "cpu"
 

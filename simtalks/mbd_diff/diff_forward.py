@@ -1,6 +1,6 @@
 """fp64 autodiff-ready static-sinkage forward (S1 completion for the
-terramechanics line). Mirrors demcore/solid/fem_diff.py (DiffFemForward) and
-demcore/dem_diff.py (DiffDemForward): a leaf-reading, given-contact-set,
+terramechanics line). Mirrors simtalks/solid/fem_diff.py (DiffFemForward) and
+simtalks/dem_diff.py (DiffDemForward): a leaf-reading, given-contact-set,
 quasi-static forward E can tape for the d(sinkage)/d(kn,mu,mu_r) frozen adjoint
 (E_to_D_mbd_sinkage_diff_forward_spec.md).
 

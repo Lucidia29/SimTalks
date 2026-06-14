@@ -1,4 +1,4 @@
-"""Adversarial repros for demcore.solid.fem_explicit F0 review.
+"""Adversarial repros for simtalks.solid.fem_explicit F0 review.
 
 Run from repo root:
     python loop_fem/work/codex_F0_kernel_repros.py
@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from demcore.solid import FemSolid
-from demcore.solid.fem_explicit import _min_altitude, _tet_grad_volume
+from simtalks.solid import FemSolid
+from simtalks.solid.fem_explicit import _min_altitude, _tet_grad_volume
 from scripts.fem_ref import distorted_cube
 
 

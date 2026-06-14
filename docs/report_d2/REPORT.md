@@ -1,12 +1,12 @@
-# demcore 冲刺战报 — D2（2026-06-10）
+# simtalks 冲刺战报 — D2（2026-06-10）
 
-仓库：https://github.com/Lucidia29/demcore （main, commit c2f0088+）
+仓库：https://github.com/Lucidia29/simtalks （main, commit c2f0088+）
 本日模式：Ultracode（多 agent 工作流 + 对抗性交叉验证）
 
 ## 一页摘要
 
 D2 完成材料体系、能量/动量守恒审计、以及一个**真正有分量的系统验证**：
-T0-4 斜碰撞——demcore 的 Hertz-Mindlin 模型在 gross-sliding 区以 ~1% RMS 复现
+T0-4 斜碰撞——simtalks 的 Hertz-Mindlin 模型在 gross-sliding 区以 ~1% RMS 复现
 Kharaz et al. (2001) 实验的切向恢复系数曲线，并完整重现了"切向速度反转"这一
 只有正确历史依赖切向模型才能产生的特征。门禁从 33 扩到 41 个算例全绿。
 

@@ -1,5 +1,5 @@
 """Acceptance gate for the fp64 autodiff-ready static-sinkage forward
-(demcore/mbd_diff/diff_forward.py), per E_to_D_mbd_sinkage_diff_forward_spec.md
+(simtalks/mbd_diff/diff_forward.py), per E_to_D_mbd_sinkage_diff_forward_spec.md
 §8. The deliverable E transplants the D2-style frozen K-VJP adjoint onto.
 
   1. leaf read in-kernel   — the assembled force depends on the params leaf
@@ -19,8 +19,8 @@ one relaxed forward is built per process and shared.
 import numpy as np
 import warp as wp
 
-from demcore.mbd_diff import GroundParams, settle_bed, observe, CAL
-from demcore.mbd_diff.diff_forward import build_sinkage_forward
+from simtalks.mbd_diff import GroundParams, settle_bed, observe, CAL
+from simtalks.mbd_diff.diff_forward import build_sinkage_forward
 
 
 def _device():

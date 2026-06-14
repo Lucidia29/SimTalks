@@ -38,7 +38,7 @@ FD on fem_forward; 1e-3 is its own FD/relaxation precision, not an fp limit --
 fem_diff is fp64).  Cross-check: linear elasticity gives dL/dE = -L/E exactly.
 
 Output: loop_dfem/work/adjoint_fem.py (E + A).  Imports the merged S1 forward
-demcore/solid/fem_diff.py (run_to_rest / step / (E,nu) params leaf).
+simtalks/solid/fem_diff.py (run_to_rest / step / (E,nu) params leaf).
 """
 import json
 import sys
@@ -51,7 +51,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from demcore.solid.fem_diff import (                              # noqa: E402
+from simtalks.solid.fem_diff import (                              # noqa: E402
     d1_scene, fem_forward, _diff_internal_force, _diff_gather)
 
 wp.init()

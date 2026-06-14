@@ -17,8 +17,8 @@ import math
 
 import numpy as np
 
-from demcore.sim import DemSim
-from demcore.fields_thermal import ThermalField
+from simtalks.sim import DemSim
+from simtalks.fields_thermal import ThermalField
 
 RHO = 2500.0
 R = 0.01
@@ -184,7 +184,7 @@ def test_thermal_as_field_plugin():
     """Attached mode: the same two-sphere decay as T0-11, but conduction is
     advanced INSIDE sim.step through the FieldPlugin post_integrate hook
     (frozen contact pair, grid reused from the mechanical step)."""
-    from demcore.sim import FIX_TRANSLATION, FIX_ROTATION
+    from simtalks.sim import FIX_TRANSLATION, FIX_ROTATION
 
     sim = _static_sim([[1.0, 1.0, 1.0], [1.0 + 2.0 * R - DELTA, 1.0, 1.0]])
     sim.set_state(x=[[1.0, 1.0, 1.0], [1.0 + 2.0 * R - DELTA, 1.0, 1.0]],

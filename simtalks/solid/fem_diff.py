@@ -18,7 +18,7 @@ Codex's S4 finite-difference golden calls `fem_forward` directly (double-blind).
 fp64 throughout (gradient accuracy + CG conditioning; the production F0-F2
 solver in fem_explicit stays fp32). G-1 (device-only stepping; observable is a
 small readback), G-3 (read-old-write-new double buffer), G-4 (sigma=C:eps
-continuous). Does NOT touch demcore/calibration.py or sim.py (A's).
+continuous). Does NOT touch simtalks/calibration.py or sim.py (A's).
 
 Scope D1: FEM-only, no DEM, no contact. Material leaf = (E, nu); rho, geometry,
 BCs, external nodal load fixed per scene.

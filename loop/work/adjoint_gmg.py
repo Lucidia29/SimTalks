@@ -1,4 +1,4 @@
-"""L1 — adjoint-at-convergence on the REAL demcore variable-coefficient GMG.
+"""L1 — adjoint-at-convergence on the REAL simtalks variable-coefficient GMG.
 
 Single scalar parameter theta; converged-point adjoint of PoissonGMGVar3D.solve.
 This is the 1D->3D port of L0 (adjoint_poisson1d.py) onto the production operator
@@ -28,7 +28,7 @@ import numpy as np
 import warp as wp
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
-from demcore.fluid.poisson_gmg import PoissonGMGVar3D  # noqa: E402
+from simtalks.fluid.poisson_gmg import PoissonGMGVar3D  # noqa: E402
 
 wp.init()
 

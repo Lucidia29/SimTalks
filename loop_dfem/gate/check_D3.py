@@ -1,7 +1,7 @@
 """D3 gate — fem_deflection family in the G-line (second physics domain on the
 agent-native differentiable calibration surface).
 
-Verifies, through the SAME MCP tool layer an agent uses (demcore.mcp_server):
+Verifies, through the SAME MCP tool layer an agent uses (simtalks.mcp_server):
   (1) get_calibration_schema exposes both families (fluidbed + solid).
   (2) compute_gradient on a SolidScene returns the exact dL/dE — matches the
       linear-elastic analytic -L/E (rel < 1e-6).
@@ -22,8 +22,8 @@ _MAIN = os.path.abspath(os.path.join(_HERE, "..", ".."))
 sys.path.insert(0, _MAIN)
 wp.init()
 
-from demcore import mcp_server as srv                                       # noqa: E402
-from demcore.calibration import (CalibrationSpec, SolidScene, FluidbedScene,  # noqa: E402
+from simtalks import mcp_server as srv                                       # noqa: E402
+from simtalks.calibration import (CalibrationSpec, SolidScene, FluidbedScene,  # noqa: E402
                                  CalibrationParameter, Observable, OperatingPoint)
 
 E_TRUE = 2.0e7
@@ -75,7 +75,7 @@ def main():
         parameters=[CalibrationParameter(name="v", target="gidaspow_viscous", init=150.0)],
         observables=[Observable(name="dp", type="fluidbed_excess_dp",
                                 operating_points=[OperatingPoint(u_s=0.025)])])
-    from demcore.calibration import evaluate_observables
+    from simtalks.calibration import evaluate_observables
     excess = evaluate_observables(fb)["dp"]["value"][0]
     ok4 = abs(excess - 12.836469878083165) / 12.836469878083165 < 1e-9
     print(f"(4) fluidbed family unchanged: excess Δp = {excess:.10f}  {'OK' if ok4 else 'FAIL'}")

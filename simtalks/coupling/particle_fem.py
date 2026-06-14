@@ -1,7 +1,7 @@
 """Particle -> FEM one-way coupling (DEM contact forces drive FEM deformation).
 
 Stream D / FEM line, milestone F1. A FemCoupler attaches a FemSolid
-(demcore/solid, F0) to a DEM mesh boundary: the per-contact reaction
+(simtalks/solid, F0) to a DEM mesh boundary: the per-contact reaction
 forces the DEM stages on that mesh are distributed, by triangle
 barycentric weights, onto the FEM surface nodes, then the FEM solver
 takes one (sub-cycled) explicit step and deforms.

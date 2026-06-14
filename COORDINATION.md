@@ -69,7 +69,7 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | 日期 | 请求方 | 依赖 | 描述 | 状态 |
 |------|--------|------|------|------|
 | 06-11 | C | A | FieldPlugin 钩子(post_force/post_integrate) | **已交付** core/plugins.py, 已提交 ad1f21c, 9/9 绿 |
-| 06-11 | C | A | feat/fields rebase 到 main 授权(拿 FieldPlugin+Factory) | **已授权(A)**:Factory 已合(16da34a),现在 rebase 时机正好;API 见 core/plugins.py docstring,用例见 demcore/sim.py attach_plugin |
+| 06-11 | C | A | feat/fields rebase 到 main 授权(拿 FieldPlugin+Factory) | **已授权(A)**:Factory 已合(16da34a),现在 rebase 时机正好;API 见 core/plugins.py docstring,用例见 simtalks/sim.py attach_plugin |
 | 06-11 | D | A | 网格边界力回馈接口(MBD 体=动力学化网格边界) | **已设计** docs/coupling_mesh_feedback.md(3 路设计+对抗验证)。**atomic-add 否决**(破坏 T0-16 确定性+E-1/E-9 可微);改 atomic-free 反演 clump_reduce。**M0 不需此接口,D 可立即开**;sim.py 写窗口 A 在 D 到 M2/M3 时落地 |
 | 06-11 | E | A | 守则 G-4(力对状态连续→pathwise 可微)升格为 B/C/D 新 kernel 强制 review 项 | **已升格(A)**:PoC-2 二次实证后,G-1/G-3/G-4/G-6 列为新 kernel 强制 review 项(见上"可微护城河编码守则") |
 
@@ -84,7 +84,7 @@ A 流负责读 `progress/` 下所有 status → 更新 COORDINATION 中的流状
 | C 热→CFD | feat/fields | thermal/、fluid/、coupling/particle_fluid.py、tests | sim.py(钩子窗口除外) | 中 |
 | D MBD→FEM-DEM | feat/mbd | mbd/、coupling/particle_mbd.py、tests | sim.py(钩子窗口除外) | 中 |
 | E 可微 | feat/diff | experiments/diff/、docs/diff_* | 一切核心(PoC 验证后再谈) | 中 |
-| F 案例测试 | case/* | scripts/、edem_import、docs/report_*、ISSUES.md | demcore/ 其余(bug 登 ISSUES 不自修) | **大户** |
+| F 案例测试 | case/* | scripts/、edem_import、docs/report_*、ISSUES.md | simtalks/ 其余(bug 登 ISSUES 不自修) | **大户** |
 
 ## 合并协议
 1. main 唯一真相;合并前全量门禁绿(pytest tests -q);**一次只合一个流**;

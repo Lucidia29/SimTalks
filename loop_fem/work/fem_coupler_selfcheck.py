@@ -12,9 +12,9 @@ Run:  python loop_fem/work/fem_coupler_selfcheck.py
 import numpy as np
 import warp as wp
 
-from demcore.sim import DemSim, MESH_PARTNER
-from demcore.solid import FemSolid
-from demcore.coupling.particle_fem import FemCoupler
+from simtalks.sim import DemSim, MESH_PARTNER
+from simtalks.solid import FemSolid
+from simtalks.coupling.particle_fem import FemCoupler
 
 wp.init()
 DEV = "cpu"

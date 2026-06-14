@@ -1,7 +1,7 @@
 """PoC-1: analytic gradient validation for a differentiable two-ball collision.
 
 Two equal spheres, head-on, linear-spring(-dashpot) normal contact with the
-same sign convention as demcore/sim.py (`fn = kn*delta - cn*vn`), no friction,
+same sign convention as simtalks/sim.py (`fn = kn*delta - cn*vn`), no friction,
 no gravity, fixed-step symplectic Euler. Forward recorded with wp.Tape.
 
 Three cases, by event-smoothness of the force law:
@@ -12,7 +12,7 @@ Three cases, by event-smoothness of the force law:
        d(loss)/d(kn) = -U * (pi/2) * sqrt(m*) * kn^(-3/2)
      Gate: tape == FD (tight) and tape -> analytic as dt -> 0.
 
-  B. cn > 0, plain LSD (demcore convention, no tensile clamp): the damping
+  B. cn > 0, plain LSD (simtalks convention, no tensile clamp): the damping
      term JUMPS at contact start (0 -> cn*v0) and end (-cn*v_sep -> 0).
      The discrete loss(kn) is then a staircase: smooth pieces whose slope
      differs from the envelope slope; here they even have OPPOSITE SIGNS.
@@ -78,7 +78,7 @@ def step_lsd(
 
     Thread t owns ball (t % 2) of batch (t // 2); columns 2b, 2b+1 hold the
     pair simulated with kn[b]. Each thread evaluates the (antisymmetric)
-    pair force from its own side, mirroring demcore's both-sides pattern."""
+    pair force from its own side, mirroring simtalks's both-sides pattern."""
     t = wp.tid()
     b = t // 2
     me = t

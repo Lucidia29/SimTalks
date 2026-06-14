@@ -13,7 +13,7 @@ import argparse
 import json
 import sys
 
-from demcore import mcp_server as srv
+from simtalks import mcp_server as srv
 
 
 def main():

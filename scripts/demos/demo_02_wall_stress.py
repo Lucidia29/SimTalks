@@ -14,8 +14,8 @@ import pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
 import warp as wp
-from demcore.sim import DemSim
-from demcore.core.couplers import MeshReactionProbe
+from simtalks.sim import DemSim
+from simtalks.core.couplers import MeshReactionProbe
 
 
 def main():

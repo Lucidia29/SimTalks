@@ -1,4 +1,4 @@
-# demcore QUICKSTART
+# simtalks QUICKSTART
 
 目标：10 分钟内完成最小闭环：建环境、跑第一个 Scene JSON、看 VTP 输出、注册 MCP、跑 V&V gate。
 
@@ -37,7 +37,7 @@ python -m venv .venv
 运行：
 
 ```powershell
-.\.venv\Scripts\python.exe -c "from demcore.runner import run_json; print(run_json(open('examples/scenes/01_settle_box.json', encoding='utf-8').read())['final'])"
+.\.venv\Scripts\python.exe -c "from simtalks.runner import run_json; print(run_json(open('examples/scenes/01_settle_box.json', encoding='utf-8').read())['final'])"
 ```
 
 输出目录：
@@ -52,17 +52,17 @@ python -m venv .venv
 HDF5 示例在 `examples/scenes/03_packed_bed_h5.json`：
 
 ```powershell
-.\.venv\Scripts\python.exe -c "from demcore.runner import run_json; print(run_json(open('examples/scenes/03_packed_bed_h5.json', encoding='utf-8').read())['output_dir'])"
+.\.venv\Scripts\python.exe -c "from simtalks.runner import run_json; print(run_json(open('examples/scenes/03_packed_bed_h5.json', encoding='utf-8').read())['output_dir'])"
 ```
 
-它会写 `out/03_bed/result.h5`，可用 `demcore.h5io.H5Reader` 或 h5py 读取。
+它会写 `out/03_bed/result.h5`，可用 `simtalks.h5io.H5Reader` 或 h5py 读取。
 
 ## 4. MCP 注册
 
 安装 dev 依赖后，MCP server 可用 stdio 方式启动：
 
 ```powershell
-claude mcp add demcore -- .\.venv\Scripts\python.exe -m demcore.mcp_server
+claude mcp add simtalks -- .\.venv\Scripts\python.exe -m simtalks.mcp_server
 ```
 
 注册后 agent 应按以下顺序调用工具：

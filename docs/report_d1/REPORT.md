@@ -1,6 +1,6 @@
-# demcore 冲刺战报 — D0+D1（2026-06-09 ~ 06-10）
+# simtalks 冲刺战报 — D0+D1（2026-06-09 ~ 06-10）
 
-仓库：https://github.com/Lucidia29/demcore （main，本报告对应 commit 见 git log）
+仓库：https://github.com/Lucidia29/simtalks （main，本报告对应 commit 见 git log）
 
 ## 一页摘要
 
@@ -10,7 +10,7 @@
 
 ## 已完成
 
-**物理内核**（demcore/sim.py，~470 行）
+**物理内核**（simtalks/sim.py，~470 行）
 - 平动 + 转动自由度，多分散粒径（radius/mass 数组）
 - 接触模型：线性弹簧-阻尼 / Hertz（可切换）
 - Mindlin 切向历史弹簧 + Coulomb 摩擦锥投影回缩

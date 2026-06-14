@@ -19,7 +19,7 @@ sys.path.insert(0, _MAIN)
 
 wp.init()
 
-from demcore.calibration import (CalibrationSpec, FluidbedScene,            # noqa: E402
+from simtalks.calibration import (CalibrationSpec, FluidbedScene,            # noqa: E402
                                  CalibrationParameter, Observable, OperatingPoint,
                                  evaluate_observables, run_calibration)
 

@@ -20,7 +20,7 @@ import math
 import numpy as np
 import warp as wp
 
-from demcore.sim import DemSim
+from simtalks.sim import DemSim
 
 R = 0.01
 RHO = 2500.0
@@ -75,8 +75,8 @@ def test_no_overflow_when_slots_suffice():
 def test_report_surfaces_overflow_warning():
     """The run report carries slot_overflow and an explicit warning (no
     silent degradation), and stays silent when nothing overflows."""
-    from demcore.schema import Scene
-    from demcore.runner import run
+    from simtalks.schema import Scene
+    from simtalks.runner import run
 
     def scene(k_extra_safe):
         # 7 explicit spheres (hub + 6 neighbours); k_slots is auto-sized by the

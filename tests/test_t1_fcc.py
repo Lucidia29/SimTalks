@@ -7,7 +7,7 @@ tests pin its analytical outputs):
   Anchor A (pure geometry, no sim):
     - packing fraction = pi/(3 sqrt2) = 0.74048
     - interior spheres each have exactly 12 nearest neighbours
-  Anchor B (demcore contact detection, runs sim):
+  Anchor B (simtalks contact detection, runs sim):
     - activated coordination number Z = 12 for interior spheres
       (contact kernel finds every FCC neighbour; k_slots=16 > 12 so no
        contact is lost to slot overflow)
@@ -31,7 +31,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import case_fcc_triaxial as fcc          # noqa: E402
 
-from demcore.sim import DemSim, OPEN_ALL  # noqa: E402
+from simtalks.sim import DemSim, OPEN_ALL  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -68,7 +68,7 @@ class TestFccGeometry:
 
 
 class TestFccContactDetection:
-    """Anchor B: demcore's contact kernel recovers Z = 12 on the lattice."""
+    """Anchor B: simtalks's contact kernel recovers Z = 12 on the lattice."""
 
     N_SETTLE = 5     # frozen lattice: contacts fill on step 1, never break
 
@@ -145,7 +145,7 @@ class TestTriaxialCellScaffold:
 
 
 class TestFccPhase2:
-    """Anchor C: demcore Hertz reproduces the FCC bulk constitutive law.
+    """Anchor C: simtalks Hertz reproduces the FCC bulk constitutive law.
 
     Static multi-point isotropic compression read through A's section-6
     MeshReactionProbe: wall stress sigma = |F_normal|/plate_area. Verifies

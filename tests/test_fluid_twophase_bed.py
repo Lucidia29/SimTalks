@@ -24,7 +24,7 @@ import math
 import numpy as np
 import pytest
 
-from demcore.fluid.two_phase import TwoPhaseFluid3D
+from simtalks.fluid.two_phase import TwoPhaseFluid3D
 
 RHO_F = 1000.0
 MU_F = 1.0e-3

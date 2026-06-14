@@ -1,4 +1,4 @@
-# demcore — Platform State (2026-06-14)
+# simtalks — Platform State (2026-06-14)
 
 > 内部战略快照（planning discussion 用，非 Feng-facing）。Frame: **agent-native multi-physics CAE framework，particles 只是 peer 之一**。诚实分级，无 inflation。引用以 `file:line` / `provenance #NN` / test 为准。
 
@@ -6,7 +6,7 @@
 
 ## 1. 一句话定位
 
-demcore 是一个 **agent-native 多物理 CAE 框架**：DEM / CFD / FEM / MBD / thermal 五域，其中 4 个为各自独立的求解器（own `__init__` + `step(dt)`，互不 import DEM core `sim.py`），由一个耦合层做跨域力交换，并暴露一个**域无关的可微逆问题面**（4 family）给 agent。  
+simtalks 是一个 **agent-native 多物理 CAE 框架**：DEM / CFD / FEM / MBD / thermal 五域，其中 4 个为各自独立的求解器（own `__init__` + `step(dt)`，互不 import DEM core `sim.py`），由一个耦合层做跨域力交换，并暴露一个**域无关的可微逆问题面**（4 family）给 agent。  
 **关键诚实切分**：`particles = one domain among peers` 在 **求解器层** 与 **逆问题层** 已为真；在 **编排/Scene 入口层** 仍是 **DEM-centric**（`schema.py` 顶层 `Scene` 只有 `particles`，`run_scene → DemSim`）。Moats 真实且 code-backed，但目前活在「域专属 solver+adjoint 竖井 + 耦合层 + 逆问题 dispatcher」里，**尚未**在统一的域无关 orchestrator 之下。
 
 ---
@@ -92,7 +92,7 @@ demcore 是一个 **agent-native 多物理 CAE 框架**：DEM / CFD / FEM / MBD 
 | 严重度 | 债 | 出处 |
 |---|---|---|
 | **High（战略）** | **(d) MultiPhysicsEngine 重定位未起**：顶层编排 + Scene/MCP 入口仍 DEM-centric（`run_scene→build→DemSim`，`mcp_server.py:59-77`；`runner.py:204` 总 instantiate DemSim；FieldPlugin/Coupler 全挂 DEM step）。求解器已独立，**只欠编排层**。VISION §3 估 ~1.5-2 天，计划 wrap DemSim 为域、不拆。风险：回归 393→399→406 绿 | `VISION:30,33-37`；`schema.py:420-433`（Scene 仅 DEM 字段）|
-| **High（productionization）** | **(g) adjoint backend 在 scratch `loop*/work/`，运行时 sys.path 注入进 shipped demcore**：4 family 梯度后端均不在包内（`calibration.py:334-342,394-400,463-466,531-534`）。安装/迁移即断。已认列为 cleanup（`loop_agent/STATE.md:38`） | `calibration.py` 上述行 |
+| **High（productionization）** | **(g) adjoint backend 在 scratch `loop*/work/`，运行时 sys.path 注入进 shipped simtalks**：4 family 梯度后端均不在包内（`calibration.py:334-342,394-400,463-466,531-534`）。安装/迁移即断。已认列为 cleanup（`loop_agent/STATE.md:38`） | `calibration.py` 上述行 |
 | **Med** | **(a) mbd_sinkage magnitude + μ/μ_r cone 轴 deferred**：已知 blocker（granular-J ill-cond + D 平衡 marginal：f_wheel 0.35N@6000→2.99N@8000，即 0.05W→0.42W，common-mode FD 给 spurious sign）。v0 kn sign 四向锚定**不是错**，但要么加 wheel-mode damping 到真 rest，要么记为 window-equilibrium 留 magnitude 到 S2 | `tasks/D_review_marginal_equilibrium.md`；`adjoint_mbd.py:188-189,224-225` |
 | **Med** | **(b) pure-GPU case4b adjoint 仅部分解锁**：确定性树形归约 GMG residual **已落地**（`poisson_gmg.py`，8b3d204，n=4 GPU==CPU bitwise）；剩 BiCGStab 仍混合 CPU/GPU、per-matvec D2H，**无纯 GPU 路径、n=16 无加速** | `loop/LEDGER.md:50` |
 | **Med** | **(f) 几何受限 adjoint**：fluidbed adjoint hard-gate 到一个验证床（`calibration.py:310-331`），越界 **fail-loud** raise。forward 可观测是几何泛化的，**adjoint 不是**。对比 fem_deflection 几何泛化（`calibration.py:137`） | `calibration.py:310-331` |

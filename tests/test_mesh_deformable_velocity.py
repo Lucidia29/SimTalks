@@ -19,7 +19,7 @@ import math
 import numpy as np
 import warp as wp
 
-from demcore.sim import DemSim
+from simtalks.sim import DemSim
 
 R = 0.01
 RHO = 2500.0

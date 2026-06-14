@@ -8,9 +8,9 @@ import os
 
 import numpy as np
 
-from demcore.sim import DemSim
-from demcore.viz import dump_frame, snapshot
-from demcore.meshio import load_stl
+from simtalks.sim import DemSim
+from simtalks.viz import dump_frame, snapshot
+from simtalks.meshio import load_stl
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_d4")
 os.makedirs(OUT, exist_ok=True)

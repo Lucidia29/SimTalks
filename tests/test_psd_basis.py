@@ -8,7 +8,7 @@ CDF matches the analytic spec CDF; the number basis is byte-for-byte unchanged.
 import numpy as np
 import pytest
 
-from demcore.psd import sample_radii, cdf
+from simtalks.psd import sample_radii, cdf
 
 
 def _mass_weighted_cdf(r):

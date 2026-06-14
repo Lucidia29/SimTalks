@@ -1,6 +1,6 @@
 """Agent-native framework V&V: the full loop an LLM agent executes.
 
-These tests verify demcore's agent-facing contract — not the physics
+These tests verify simtalks's agent-facing contract — not the physics
 (that's T0/T1), but the ability to discover, validate, run, query, and
 judge simulations through the same API surface an agent uses.
 
@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip("mcp", reason="mcp SDK is an optional (dev) dependency")
-from demcore import mcp_server as srv  # noqa: E402
+from simtalks import mcp_server as srv  # noqa: E402
 
 
 def _good_scene():

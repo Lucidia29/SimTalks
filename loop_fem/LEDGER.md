@@ -7,7 +7,7 @@
 **日期** 2026-06-13 · **分支** feat/solid · **loop** FEM-S（Opus 4.8）∥ Codex（gpt-5.5 xhigh）双盲对抗
 
 ### 交付
-- `demcore/solid/__init__.py` + `demcore/solid/fem_explicit.py` —— FemSolid：Tet4 线弹性
+- `simtalks/solid/__init__.py` + `simtalks/solid/fem_explicit.py` —— FemSolid：Tet4 线弹性
   + lumped mass + central difference，atomic-free node-centric gather 装配，重心化抗 fp32 抵消。
 - `scripts/fem_ref.py` —— Codex 独立 numpy fp64 金标准（双盲，未读 FEM-S 实现）。
 - `tests/test_fem_explicit.py`（4 V&V）+ `tests/test_fem_review_fixes.py`（13 回归）。
@@ -65,7 +65,7 @@ docs/provenance_register.md，**编号暂用、待主线 A 合并统一**。
 **日期** 2026-06-13 · **分支** feat/solid · loop FEM-S ∥ Codex 双盲对抗
 
 ### 交付
-- `demcore/coupling/particle_fem.py` —— `FemCoupler`（继承 Coupler）+ 2 kernel：读 sim.py
+- `simtalks/coupling/particle_fem.py` —— `FemCoupler`（继承 Coupler）+ 2 kernel：读 sim.py
   现有 mw_force/mw_point 接触反作用 → mesh_query 定位三角 → **显式重心坐标**分到 FEM 表面节点
   → FEM f_ext → 子循环 fem.step。atomic-free（per-particle stage→per-surface-vertex 定序 reduce）。
   **owned_meshes=()，零写入 sim.py mesh**（单向）。放 coupling/（镜像 ParticleMbdCoupling，
@@ -128,7 +128,7 @@ charter 原假设 F2 碰 sim.py advance_mesh_points + 需 A 写窗口 + 与 B �
 自己写 `msh.points`+`refit()`，**零 sim.py 核心改动、无需写窗口/错峰**。`git diff sim.py` 空。
 
 ### 交付
-- `demcore/coupling/particle_fem.py`：`FemCoupler(fem, bidirectional=True)` + `_fem_to_skin`
+- `simtalks/coupling/particle_fem.py`：`FemCoupler(fem, bidirectional=True)` + `_fem_to_skin`
   kernel（msh.points[j]=fp64(fem.x[v2n[j]])+origin → fp32，G-1 device-only）+ owned_meshes
   +refit。F1 单向路径保留（bidirectional=False 默认）。
 - `scripts/fem_coupling_ref.py` 扩展：Codex 独立 fp64 双向准静态平衡参考（Hertz 反演 + 有效刚度）。

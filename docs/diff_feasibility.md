@@ -1,7 +1,7 @@
-# demcore 可微性可行性研究(E 流)
+# simtalks 可微性可行性研究(E 流)
 
 > 状态:**PoC-1 绿 + PoC-2 绿 + PoC-3 绿(曳力闭合反解)**——章程三 PoC 收官。
-> 基线:tag `diff-base-20260610`(commit 391f49d),`demcore/sim.py` 1493 行。
+> 基线:tag `diff-base-20260610`(commit 391f49d),`simtalks/sim.py` 1493 行。
 > 工作区:`experiments/diff/`(隔离区,不改核心)。
 > 公开文献:Warp diffsim 示例;DiffTaichi (Hu et al., ICLR 2020);gradSim (2021)。
 
@@ -223,7 +223,7 @@ loss 在翻转处跳变;tape(以及小步长 FD)只看见两次翻转之间的�
    此处给出 DEM 接触的定量复现);
 2. 力律**对状态连续**是 pathwise 梯度可用的判据:连续(case A/C)→ 梯度正确
    且 O(dt) 收敛;跳变(case B)→ 梯度符号都可能错。这是守则 G-4 的实证依据;
-3. demcore 的 Hertz 主路径阻尼 ∝√δ,接触起止天然连续,预期表现如 case C
+3. simtalks 的 Hertz 主路径阻尼 ∝√δ,接触起止天然连续,预期表现如 case C
    (PoC-2 将在多体场景验证);LSD 路径做标定时必须加阻尼斜坡 diff 变体;
 4. fp32 对本规模足够(tape 梯度噪声远低于 FD 小步长噪声);FD 在 fp32 下
    h_rel≤1e-4 已不可靠——标定环对照器应默认大步长+多步长交叉验证。

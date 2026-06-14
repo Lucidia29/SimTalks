@@ -11,12 +11,12 @@ _beta_gidaspow 进 β，β 同时进 drag 力 和 变系数压力算子。你这
 对 θ 做有限差分给金标准。冻结床（颗粒不动、孔隙场固定），单步，CPU，fp64。
 
 ## Problem Contract（与伴随侧双盲共享；两侧同一 setup，dL/dθ 各自独立求）
-基线必须用 **flow worktree** 的 demcore（params 块可标定，main 版是硬编码常数不可用）。
-文件在 main 的 loop/work/ 下，但 import flow 版 demcore，开头写：
+基线必须用 **flow worktree** 的 simtalks（params 块可标定，main 版是硬编码常数不可用）。
+文件在 main 的 loop/work/ 下，但 import flow 版 simtalks，开头写：
 ```python
 import sys
-sys.path.insert(0, r"C:\_Projects\SimTalks\flow")   # flow 版 demcore（params 可标定）在最前
-from demcore.fluid.two_phase import TwoPhaseFluid3D
+sys.path.insert(0, r"C:\_Projects\SimTalks\flow")   # flow 版 simtalks（params 可标定）在最前
+from simtalks.fluid.two_phase import TwoPhaseFluid3D
 import warp as wp
 ```
 
@@ -35,13 +35,13 @@ import warp as wp
 
 观测泛函：`L = sum(p_i^2) * h**3`，p = f.p.numpy()（单步后累积压力场）。
 
-## demcore 行为提醒（避免假性失败）
+## simtalks 行为提醒（避免假性失败）
 - 每次 FD 评估必须用**全新构造的 fluid**（或彻底重置 u/v/w/us/vs/ws/p/phi 全部归零），否则上次 step 的状态污染；最稳是每次评估重新 `TwoPhaseFluid3D(...)` + set_porosity + 设 params + 一次 step。
 - 改 θ 后直接替换 f.params（如上），不需要额外刷新（_beta_gidaspow 每步读 f.params）。
 - 首次 step 含 kernel 编译预热，别算进计时判断（数值不受影响）。
 
 ## 交付物
-唯一文件 `loop/work/fd_reference_step.py`（numpy + warp + demcore），含：
+唯一文件 `loop/work/fd_reference_step.py`（numpy + warp + simtalks），含：
 1. `objective(t0, t1) -> float`：按 Contract 构造 fluid、set_porosity、设 params=[t0,t1,...]、一次 step、返回 L。
 2. `fd_report(f1, base, idx, h_rels=(1e-1,3e-2,1e-2,3e-3,1e-3), tol=0.05) -> dict`：对第 idx 个参数
    （0 或 1）中心差分扫描（h=h_rel*|base[idx]|）+ 平台检测，返回 value/uncertainty/consistent/n_evals。
@@ -57,7 +57,7 @@ import warp as wp
 - **只创建** `loop/work/fd_reference_step.py` 一个文件，不碰其他任何文件；
 - **绝不查看/import 任何 loop/work/adjoint_* 文件**（双盲）；
 - **文件中绝不出现 token：`adjoint`、`lambda`、`lam`、`dA`、`record_func`、`tape`**（双盲接缝；出现即视为偷看）；
-- 允许 import：numpy、math、warp、demcore；禁止 scipy、随机数、git、联网；device 一律 "cpu"，全程确定性；
+- 允许 import：numpy、math、warp、simtalks；禁止 scipy、随机数、git、联网；device 一律 "cpu"，全程确定性；
 - θ 扰动保证 t0,t1 > 0（h_rel ≤ 1e-1 在 150/1.75 安全）；
 - 求解 tol 用 step() 默认（p_tol=1e-8），若最小步长 FD 落进残差噪声致 inconsistent，可在 fd_report 里调用 `f.step(p_tol=1e-10, p_max_cycles=40)` 收紧（注意两参一致）。
 

@@ -1,6 +1,6 @@
-# demcore 冲刺战报 — D4（2026-06-10/11）
+# simtalks 冲刺战报 — D4（2026-06-10/11）
 
-仓库：https://github.com/Lucidia29/demcore （main, commit 131fa1d+）
+仓库：https://github.com/Lucidia29/simtalks （main, commit 131fa1d+）
 
 ## 一页摘要
 
@@ -11,7 +11,7 @@ face/edge/vertex 退化情形由"最近点"构造天然统一处理（不需要�
 
 ## 新增能力
 
-**三角网格边界接触**（demcore/sim.py）
+**三角网格边界接触**（simtalks/sim.py）
 - wp.Mesh BVH + `mesh_query_point_no_sign` 最近点查询；接触法向取几何 (center−cp)/d
 - **face/edge/vertex 统一**：最近点查询直接返回正确的最近点，无论它落在面、边还是
   顶点上——经典的边/角退化（feature_inventory 经验点 #6）由构造消解，无需特判
@@ -22,7 +22,7 @@ face/edge/vertex 退化情形由"最近点"构造天然统一处理（不需要�
 - 刚体平移 + 绕 pivot 旋转（Rodrigues），每步推进网格点 + BVH refit
 - 接触点表面速度 v+ω×r 进入相对速度 → 移动壁面正确传递摩擦/曳引
 
-**STL 加载器**（demcore/meshio.py）
+**STL 加载器**（simtalks/meshio.py）
 - 依赖无关（二进制 + ASCII STL → 去重顶点 + 面索引），不引入 trimesh 重依赖
 
 ## 验证（T0-14 mesh，5 个新测试全绿）

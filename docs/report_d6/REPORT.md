@@ -1,6 +1,6 @@
-# demcore 冲刺战报 — D6（2026-06-10）
+# simtalks 冲刺战报 — D6（2026-06-10）
 
-仓库：https://github.com/Lucidia29/demcore （main, `28dd5cb`）
+仓库：https://github.com/Lucidia29/simtalks （main, `28dd5cb`）
 
 ## 一页摘要
 
@@ -39,21 +39,21 @@ CPU 预研先抓到关键物理：**球形颗粒成堆由滚动阻力主导**
 
 ## 3. Agent 层（提前进入阶段四）
 
-**声明式 Scene Schema**（demcore/schema.py，pydantic）
+**声明式 Scene Schema**（simtalks/schema.py，pydantic）
 - 一个 JSON 完整描述一次仿真：材料/域/网格边界/颗粒源（显式/填充/注入）/
   bond/求解设置/输出；字段级校验错误，agent 可精确自纠
 - `json_schema()` 导出 JSON Schema——agent 读它即可学会全部输入空间
 
-**Runner**（demcore/runner.py）：Scene → 构建 → 执行 → 机器可读报告
+**Runner**（simtalks/runner.py）：Scene → 构建 → 执行 → 机器可读报告
 （能量历史、有限性检查、bond 存活、帧清单）
 - **等价性验证**：纯 JSON 描述的 bonded 悬臂梁复现 T0-9 物理（<5%）——
   声明式路径与命令式路径等价
 
-**MCP server**（demcore/mcp_server.py，六工具）
+**MCP server**（simtalks/mcp_server.py，六工具）
 `get_scene_schema / validate_scene / run_scene / query_state /
 render_snapshot / run_vv_gate`——任意 MCP 客户端（Claude Code 等）注册后，
 agent 即可全链路驱动求解器并用 V&V 门禁自检。
-注册：`claude mcp add demcore -- python -m demcore.mcp_server`
+注册：`claude mcp add simtalks -- python -m simtalks.mcp_server`
 
 ## 4. 基础设施
 

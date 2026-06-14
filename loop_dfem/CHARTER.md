@@ -19,7 +19,7 @@ family**:把 agent-native 可微标定从单域（CFD-DEM）扩到双域（+DEM-
 ## 2. 角色（三流 + Codex + Rui）
 | 角色 | 谁 | 职责 / 落位 |
 |---|---|---|
-| Orchestrator/架构/adjoint 接口/G-line 接入/终审 | **A**=Claude Opus 4.8 | adjoint 接口设计、`demcore/calibration.py` 第二 family、merge 守门、维护 D-line 治理 |
+| Orchestrator/架构/adjoint 接口/G-line 接入/终审 | **A**=Claude Opus 4.8 | adjoint 接口设计、`simtalks/calibration.py` 第二 family、merge 守门、维护 D-line 治理 |
 | FEM 侧 autodiff + 耦合 | **FEM-S**（feat/solid worktree） | autodiff-ready FEM forward + 收敛态/step 暴露;**不碰** calibration.py / sim.py 核心 |
 | 可微 harness + 不连续套路 | **E**（feat/diff worktree） | 不动点伴随脚手架 + given-contact-set 冻结 + 线性化审;**不拥有**生产 calibration |
 | 双盲金标准 + 对抗审 | **Codex** gpt-5.5 xhigh | 独立 FD 金标准、对抗审 adjoint |
@@ -29,7 +29,7 @@ family**:把 agent-native 可微标定从单域（CFD-DEM）扩到双域（+DEM-
 - **D1 可微 FEM-only**：deflection 对 E 的梯度 vs Codex FD（无 DEM）。机制 = 不动点伴随
   （run-to-rest → x* → (I−Jᵀ)λ=−∂L/∂x，**FEM K 对称→CG**；dL/dθ=−λᵀ∂step/∂θ）。复用 L2b 机器。
 - **D2 梯度穿耦合**：DEM 接触力→一致节点载荷(F1)→FEM 解→deflection,given-contact-set 下穿过 vs FD 双盲。
-- **D3 反解 demo + 挂 G-line**：GN 从目标 deflection 反求 E;`demcore/calibration.py` 加
+- **D3 反解 demo + 挂 G-line**：GN 从目标 deflection 反求 E;`simtalks/calibration.py` 加
   `fem_deflection` observable + `youngs_modulus`/`poisson_ratio` 参数 + `SolidScene`。
 
 ## 4. 协调铁律（防三流撞车）

@@ -77,7 +77,7 @@ def release(uuid):
 
 
 def create(gpu_spec="4090D", image="base-image-l2t43iu6uk", cuda_from=121,
-           name="demcore-auto", data_centers=None):
+           name="simtalks-auto", data_centers=None):
     body = {"req_gpu_amount": 1, "expand_system_disk_by_gb": 0,
             "gpu_spec_uuid": gpu_spec, "image_uuid": image,
             "cuda_v_from": cuda_from, "instance_name": name,

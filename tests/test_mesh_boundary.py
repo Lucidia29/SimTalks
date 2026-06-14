@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pytest
 
-from demcore.sim import DemSim
+from simtalks.sim import DemSim
 
 R = 0.01
 RHO = 2500.0
@@ -56,7 +56,7 @@ def _incline_disp(tilt_deg, mu, steps=16000, dt=2e-5):
     """Sphere released on a tilted mesh plane; returns along-plane displacement."""
     V, F = _plate(y=0.0, size=2.0, tilt_deg=tilt_deg)
     cn = 2.0 * 0.7 * math.sqrt(KN * MASS)
-    from demcore.sim import FIX_ROTATION
+    from simtalks.sim import FIX_ROTATION
     sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-5, -5, -5), box_hi=(5, 5, 5),
                  model="linear", kn=KN, cn=cn, ct=20.0, mu=mu,
                  mesh_vertices=V, mesh_faces=F, gravity=(0.0, -9.81, 0.0))
@@ -113,7 +113,7 @@ def test_load_stl_and_contain_in_hopper():
     """Load the real hopper STL asset and confirm particles seeded inside the
     cone are contained (none leak below the orifice plane within a short run)."""
     import os
-    from demcore.meshio import load_stl
+    from simtalks.meshio import load_stl
     stl = os.path.join(os.path.dirname(__file__), "..", "assets", "meshes",
                        "hopper.stl")
     if not os.path.exists(stl):

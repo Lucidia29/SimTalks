@@ -12,7 +12,7 @@ they cannot regress:
 import numpy as np
 import pytest
 
-from demcore.solid import FemSolid
+from simtalks.solid import FemSolid
 
 DEV = "cpu"
 

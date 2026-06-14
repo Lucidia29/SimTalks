@@ -9,9 +9,9 @@ Run:  python loop_fem/work/fem_f2_spike.py
 import numpy as np
 import warp as wp
 
-from demcore.sim import DemSim, MESH_PARTNER
-from demcore.solid import FemSolid
-from demcore.coupling.particle_fem import FemCoupler
+from simtalks.sim import DemSim, MESH_PARTNER
+from simtalks.solid import FemSolid
+from simtalks.coupling.particle_fem import FemCoupler
 
 wp.init()
 DEV = "cpu"
@@ -42,7 +42,7 @@ def main():
     disp[top, 2] = -1.0e-3                       # push top down 1mm (visible)
     fem.set_displacement(disp)
     # launch the writeback kernel directly
-    from demcore.coupling.particle_fem import _fem_to_skin
+    from simtalks.coupling.particle_fem import _fem_to_skin
     wp.launch(_fem_to_skin, dim=cpl._n_vert, device=DEV,
               inputs=[fem.x, cpl._v2n, cpl._origin_vec, sim.meshes[0].points])
     pts = sim.meshes[0].points.numpy()

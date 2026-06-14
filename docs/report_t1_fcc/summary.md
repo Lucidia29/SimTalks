@@ -18,7 +18,7 @@ the Phase-2 section.
 | packing fraction phi | 0.74048 (= pi/(3 sqrt2)) | 0.74048 | PASS |
 | interior nearest neighbours | 12 | 12..12 (all ==12) | PASS |
 
-## Anchor B -- demcore contact detection (sim.ids)
+## Anchor B -- simtalks contact detection (sim.ids)
 | quantity | analytical | measured | result |
 | --- | --- | --- | --- |
 | interior coordination Z (mean) | 12 | 12.0000 | PASS |
@@ -67,7 +67,7 @@ wall stress sigma = |F_normal| / plate_area. Sweeping the pre-compression
 maps the bulk pressure-overlap law and its Makse p^(1/3) scaling.
 
 ## Analytical anchor (FCC isotropic, Hertz, affine-exact)
-demcore Hertz force f_n = (4/3) E* sqrt(R/2) delta^1.5 (r_eff=R/2). FCC
+simtalks Hertz force f_n = (4/3) E* sqrt(R/2) delta^1.5 (r_eff=R/2). FCC
 isotropic compression is affine-exact by cubic symmetry, giving the Voigt
 closed form (an upper bound, so measured/analytical <= 1):
 - p = (2/3) E* (delta/R)^1.5
@@ -94,7 +94,7 @@ Bulk modulus at peak load (delta=246.7 um):
 K_analytical = 1.481e+06 Pa. The measured pressure tracks the
 affine Voigt bound from below (ratio 0.82), confirming
 that FCC -- being highly coordinated and symmetric -- sits near the upper
-bound, and that demcore reproduces both the Hertz delta^1.5 constitutive law
+bound, and that simtalks reproduces both the Hertz delta^1.5 constitutive law
 and the Makse K ~ p^(1/3) granular scaling.
 
 ## Cross-stream note

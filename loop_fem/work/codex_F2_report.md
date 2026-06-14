@@ -27,7 +27,7 @@
 `python loop_fem/gate/F2_gate.py`
 
 - All anchors PASS.
-- `demcore/sim.py` diff check clean.
+- `simtalks/sim.py` diff check clean.
 
 ## Spec Notes
 

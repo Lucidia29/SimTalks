@@ -1,6 +1,6 @@
 # Codex Brief — F1 V&V 收敛（coupler 已就位，迭代测试到绿）
 
-> 继续 F1。FEM-S 的 `FemCoupler`（`demcore/coupling/particle_fem.py`）已实现且核心正确。
+> 继续 F1。FEM-S 的 `FemCoupler`（`simtalks/coupling/particle_fem.py`）已实现且核心正确。
 > 现在迭代你的 `tests/test_coupling_particle_fem.py` 到全绿（不再 skip）。
 > worktree `C:\_Projects\SimTalks\fem`，分支 feat/solid。
 
@@ -42,6 +42,6 @@
 ## 边界
 - 只动 `tests/test_coupling_particle_fem.py`、`loop_fem/gate/F1_gate.py`、`F1_result.md`、
   `scripts/fem_coupling_ref.py`（如需 FEM-only 锚的 numpy 侧）。
-- **不碰** `demcore/coupling/particle_fem.py`、`demcore/solid/`、`core/couplers.py`、sim.py。
+- **不碰** `simtalks/coupling/particle_fem.py`、`simtalks/solid/`、`core/couplers.py`、sim.py。
 - 验收：`python -m pytest -q tests/test_coupling_particle_fem.py --basetemp=.pytest_tmp` 全绿（0 skip 理想，
   FEM-only 锚不需 skip）；`python loop_fem/gate/F1_gate.py` exit 0。更新 `loop_fem/work/codex_F1_report.md`。

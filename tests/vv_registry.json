@@ -223,7 +223,7 @@
 
     {"id": "T1-9", "layer": "physics", "tier": "T1",
      "title": "FCC packing: lattice geometry + contact detection (Z=12, phi=0.7405)",
-     "description": "Face-centered cubic sphere packing, two verification phases. Phase 1 (probe-independent): generator geometry (packing fraction pi/(3 sqrt(2))=0.7405, 12 nearest neighbours) + demcore contact detection (interior coordination Z=12 read from sim.ids). Phase 2: isotropic compression in a 6-plate triaxial cell, wall stress via MeshReactionProbe (sigma=|F_normal|/plate_area) -> Hertz bulk constitutive law p~delta^1.5 and bulk modulus K vs FCC affine (Voigt) theory.",
+     "description": "Face-centered cubic sphere packing, two verification phases. Phase 1 (probe-independent): generator geometry (packing fraction pi/(3 sqrt(2))=0.7405, 12 nearest neighbours) + simtalks contact detection (interior coordination Z=12 read from sim.ids). Phase 2: isotropic compression in a 6-plate triaxial cell, wall stress via MeshReactionProbe (sigma=|F_normal|/plate_area) -> Hertz bulk constitutive law p~delta^1.5 and bulk modulus K vs FCC affine (Voigt) theory.",
      "reference": "FCC lattice constants: Kittel, Introduction to Solid State Physics (coordination 12, phi=pi/(3 sqrt(2))). Hertz-FCC effective moduli / K~p^(1/3) scaling: Makse, Gland, Johnson & Schwartz, Phys. Rev. Lett. 83 (1999) 5070.",
      "pass_criteria": "Phase 1: packing fraction within 1e-4 of pi/(3 sqrt(2))=0.74048; interior coordination Z=12 for all interior spheres. Phase 2: wall pressure p ~ delta^1.5 (Hertz exponent 1.35-1.6); measured/affine-Voigt pressure ratio 0.6-1.0 (FCC near upper bound); six-plate isotropy spread < 0.15; K=(2/3)E* sqrt(delta/R) ~ p^(1/3).",
      "tests": ["tests/test_t1_fcc.py::TestFccGeometry", "tests/test_t1_fcc.py::TestFccContactDetection", "tests/test_t1_fcc.py::TestTriaxialCellScaffold", "tests/test_t1_fcc.py::TestFccPhase2"],
@@ -239,7 +239,7 @@
        "tests/test_t1_rolling_clump.py::TestRollingClump"
      ],
      "status": "green",
-     "notes": "Self-consistent verification: uses demcore mass/inertia (no overlap correction) with matching analytical formulas. Three tests: rolling (phi=60), sliding (phi=10), transition invariance (phi=30/60/80)."},
+     "notes": "Self-consistent verification: uses simtalks mass/inertia (no overlap correction) with matching analytical formulas. Three tests: rolling (phi=60), sliding (phi=10), transition invariance (phi=30/60/80)."},
 
     {"id": "T1-11", "layer": "physics", "tier": "T1",
      "title": "Inclined plate bulk sliding angle",
@@ -437,7 +437,7 @@
     {"id": "AGENT-SCHEMA", "layer": "agent", "tier": "gate",
      "title": "Scene schema export and self-description",
      "description": "JSON Schema is well-formed, contains all component models, and is self-describing for an agent to discover the input space.",
-     "reference": "JSON Schema spec; demcore schema completeness",
+     "reference": "JSON Schema spec; simtalks schema completeness",
      "pass_criteria": "Title=Scene; contains all component defs; export is valid JSON Schema",
      "tests": [
        "tests/test_schema_runner.py::test_json_schema_export",
@@ -448,7 +448,7 @@
     {"id": "AGENT-VALIDATE", "layer": "agent", "tier": "gate",
      "title": "Scene validation with field-addressed errors",
      "description": "Agent can submit invalid scenes and get precise, field-addressed errors to self-correct.",
-     "reference": "Pydantic validation; demcore domain rules",
+     "reference": "Pydantic validation; simtalks domain rules",
      "pass_criteria": "Unknown material caught; bad domain caught; missing kn caught; PSD errors caught; all schema validation errors surfaced",
      "tests": [
        "tests/test_schema_runner.py::test_validation_field_errors",

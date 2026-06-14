@@ -6,11 +6,11 @@
 ```
 参数 θ=(E,ν)  --FEM-S-->  fem_forward(scene,θ) → x*(收敛态), observable L(标量 deflection)
                 --E+A-->   fixed-point adjoint: (I−Jᵀ)λ=−∂L/∂x [K 对称→CG] → dL/dθ=−λᵀ∂step/∂θ
-                --A-->     G-line: demcore/calibration.py 第二 family → compute_gradient/run_calibration
+                --A-->     G-line: simtalks/calibration.py 第二 family → compute_gradient/run_calibration
                 --Codex--> 独立 FD 金标准双盲对账
 ```
 
-## 接缝 S1 — FEM forward（FEM-S owns，落 demcore/solid/ + coupling/particle_fem.py）
+## 接缝 S1 — FEM forward（FEM-S owns，落 simtalks/solid/ + coupling/particle_fem.py）
 FEM-S 暴露一个**可微就绪**的前向 + 收敛态/step 钩子,镜像 two_phase 给 case4b 的方式：
 - **参数叶子**：材料 (E, ν) 放进一个可标定 `wp.array`（`requires_grad` 可置位），镜像
   `two_phase.params` 块。**不要硬编码 E/ν 进 kernel**（否则 θ 进不了梯度支链）。
@@ -18,7 +18,7 @@ FEM-S 暴露一个**可微就绪**的前向 + 收敛态/step 钩子,镜像 two_p
   暴露 x*（节点位移/速度）+ 单步 `step()`（供伴随复用,A 取 state-VJP）。
 - **观测量 L**：标量 deflection（探针点位移或 max|u|），从 x* 线性读出（给 ∂L/∂x 用）。
 - **G 守则**：G-1 零 host readback、G-3 读旧写新、G-4 力连续。FEM 线弹性天然满足;接触力支链同 #37。
-- **不碰**：`demcore/calibration.py`（A）、`demcore/sim.py` 核心（A）。
+- **不碰**：`simtalks/calibration.py`（A）、`simtalks/sim.py` 核心（A）。
 
 ## 接缝 S2 — 可微 harness（E owns + A 架构）
 - **机制锁定 = 不动点伴随**（不展开迭代,复用 L2b/`loop/work/adjoint_steady.py` 结构）：
@@ -37,7 +37,7 @@ FEM-S 暴露一个**可微就绪**的前向 + 收敛态/step 钩子,镜像 two_p
      （已在验收门）,FD 金标准步长按 fp32 噪声地板调。要 1e-6 需 fp64 FEM 路径（backlog）。
   3. 阻尼 run_to_rest 收敛性（ρ<1）对阻尼线性系统解析上成立,但**证它要 E 的 harness**,非 FD 预判。
 
-## 接缝 S3 — G-line 接入（A owns，落 demcore/calibration.py）
+## 接缝 S3 — G-line 接入（A owns，落 simtalks/calibration.py）
 - 注册表加：`OBSERVABLE_TYPES["fem_deflection"]`、`PARAM_TARGETS["youngs_modulus"]`/`["poisson_ratio"]`。
 - 新声明式块 `SolidScene`（FluidbedScene 的类比：几何/材料/载荷/探针）。
 - `compute_jacobian`/`run_calibration` 后端桥接到 FEM 不动点伴随（镜像现在桥到 `steady_adjoint_grad`）。
@@ -56,7 +56,7 @@ FEM-S 暴露一个**可微就绪**的前向 + 收敛态/step 钩子,镜像 two_p
 ## 落位/不撞车矩阵
 | 谁 | 只动 | 禁动 |
 |---|---|---|
-| FEM-S | demcore/solid/, demcore/coupling/particle_fem.py | calibration.py, sim.py 核心 |
+| FEM-S | simtalks/solid/, simtalks/coupling/particle_fem.py | calibration.py, sim.py 核心 |
 | E | harness pattern（feat/diff）, D-line work 的伴随脚手架 | 生产 calibration |
-| A | demcore/calibration.py, 伴随接口模块（loop_dfem/work→后续提 demcore/solid/adjoint.py）, sim.py, merge | — |
+| A | simtalks/calibration.py, 伴随接口模块（loop_dfem/work→后续提 simtalks/solid/adjoint.py）, sim.py, merge | — |
 | Codex | golden + review | 核心 kernel |

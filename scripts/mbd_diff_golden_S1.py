@@ -16,9 +16,9 @@ sys.path.insert(0, _ROOT)
 
 import numpy as np  # noqa: E402
 
-from demcore.mbd_diff import (GroundParams, settle_bed, observe, CAL,  # noqa
+from simtalks.mbd_diff import (GroundParams, settle_bed, observe, CAL,  # noqa
                               fd_consistency, check_signs, EXPECTED_SIGN, LEAVES)
-from demcore.mbd_diff.fd import CLEAN_ANCHOR as CLEAN  # noqa: E402
+from simtalks.mbd_diff.fd import CLEAN_ANCHOR as CLEAN  # noqa: E402
 
 OUT = os.path.join(_ROOT, "docs", "mbd_diff", "golden_S1.json")
 H_RELS = (1.5e-2, 7e-3)

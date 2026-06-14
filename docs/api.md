@@ -1,8 +1,8 @@
-# demcore API 简明参考
+# simtalks API 简明参考
 
 本文只整理当前仓库已有接口。更细的字段约束以 docstring、Pydantic schema 和测试为准。
 
-## demcore.sim
+## simtalks.sim
 
 ### `DemSim`
 
@@ -56,7 +56,7 @@ stable_timestep(
 
 导出常量：`MODEL_LINEAR`、`MODEL_HERTZ`、`FIX_TRANSLATION`、`FIX_ROTATION`。
 
-## demcore.schema
+## simtalks.schema
 
 ### `Scene`
 
@@ -96,7 +96,7 @@ json_schema() -> dict
 
 返回 `Scene.model_json_schema()`，供 agent 学习输入空间。
 
-## demcore.runner
+## simtalks.runner
 
 | 函数 | 说明 |
 |---|---|
@@ -118,7 +118,7 @@ json_schema() -> dict
 | `output_dir` | 有输出时的目录，否则为 `None`。 |
 | `warnings` | 可选，注入器饱和等非静默告警。 |
 
-## demcore.h5io
+## simtalks.h5io
 
 ### `H5Writer`
 
@@ -147,7 +147,7 @@ with H5Writer("out/result.h5", sim, description="case") as writer:
 H5Reader(path)
 ```
 
-读取 demcore HDF5 文件，支持 context manager。
+读取 simtalks HDF5 文件，支持 context manager。
 
 | 方法 | 说明 |
 |---|---|
@@ -158,12 +158,12 @@ H5Reader(path)
 | `topology()` | 返回 radius、mass、material、particle_id 等拓扑数组。 |
 | `close()` | 关闭文件。 |
 
-## demcore.mcp_server
+## simtalks.mcp_server
 
 启动：
 
 ```powershell
-.\.venv\Scripts\python.exe -m demcore.mcp_server
+.\.venv\Scripts\python.exe -m simtalks.mcp_server
 ```
 
 工具：
@@ -179,7 +179,7 @@ H5Reader(path)
 
 资源限制通过环境变量控制：`DEMCORE_MCP_MAX_PARTICLES` 和 `DEMCORE_MCP_MAX_STEPS`。
 
-## demcore.generate
+## simtalks.generate
 
 | 接口 | 说明 |
 |---|---|
@@ -189,7 +189,7 @@ H5Reader(path)
 | `park_inactive(sim, indices, anchor=None)` | 将颗粒停泊到域外并置为 `INACTIVE`。 |
 | `DiskInjector(sim, center, radius, direction=(0,-1,0), speed=1.0, rate=None, mass_rate=None, particle_radius=None, spacing_factor=1.1, seed=0, start_time=0.0, end_time=None, recycle=False)` | 圆盘源工厂；`rate`(个/s) 与 `mass_rate`(kg/s) 二选一；`[start_time, end_time]` 内开启；`recycle=True` 回收本源经开放面删除的颗粒（稳态输送）。调用 `update(t, dt)` 激活停泊颗粒。 |
 
-## demcore.meshio 与 demcore.viz
+## simtalks.meshio 与 simtalks.viz
 
 | 接口 | 说明 |
 |---|---|

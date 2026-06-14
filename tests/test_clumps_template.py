@@ -1,4 +1,4 @@
-"""V&V for the multi-sphere clump TEMPLATE / stamping layer (demcore.generate).
+"""V&V for the multi-sphere clump TEMPLATE / stamping layer (simtalks.generate).
 
 The clump rigid-body dynamics (free tumble conservation, floor settling,
 collisions, checkpoint) are already validated in test_clumps.py. This file
@@ -16,8 +16,8 @@ import math
 import numpy as np
 import pytest
 
-from demcore.sim import DemSim
-from demcore.generate import (ClumpTemplate, stamp_clumps,
+from simtalks.sim import DemSim
+from simtalks.generate import (ClumpTemplate, stamp_clumps,
                               assemble_clump_sources)
 
 RHO = 2500.0

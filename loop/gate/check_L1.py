@@ -1,4 +1,4 @@
-"""L1 gate — method-double-blind cross-check on the REAL demcore GMG.
+"""L1 gate — method-double-blind cross-check on the REAL simtalks GMG.
 
 Both sides drive the same PoissonGMGVar3D (so we validate the real operator);
 dL/dtheta is obtained independently — A by converged-point adjoint, Codex by

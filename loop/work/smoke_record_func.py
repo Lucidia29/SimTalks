@@ -22,7 +22,7 @@ import warp._src.context as _wpctx          # runtime.tape pause (1.14 public AP
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from demcore.fluid.poisson_gmg import PoissonGMGVar3D  # noqa: E402
+from simtalks.fluid.poisson_gmg import PoissonGMGVar3D  # noqa: E402
 from adjoint_gmg import N, H, _COSX, rhs               # reuse L1 scenario constants
 
 wp.init()

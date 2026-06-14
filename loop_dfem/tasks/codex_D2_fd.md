@@ -12,7 +12,7 @@ adjoint 与 FD 之间共模相消，唯一被检验的是 FEM 侧 dL/dE。
 ## 任务
 1. 取冻结载荷：调 `adjoint_fem_d2.build_frozen_load()`（返回冻结 fp64 f_ext + 诊断 dict）。
    **直接复用它**，不要自己重算接触（重算会破坏 common-mode）。
-2. 独立做中心 FD：用 fp64 `DiffFemForward`（`demcore/solid/fem_diff.py`），在该冻结 f_ext 下，
+2. 独立做中心 FD：用 fp64 `DiffFemForward`（`simtalks/solid/fem_diff.py`），在该冻结 f_ext 下，
    `dL/dE ≈ (L(E+h) − L(E−h))/(2h)`，h_rel ∈ {1e-2, 1e-3, 1e-4}，报收敛值 + 相邻 rtol。
    观测量 L 用与 D2 同一个（probe deflection，见 adjoint_fem_d2 / fem_diff `observable_probe`）。
 3. 对账 `ADJOINT_D2 dL/dE=...`（跑 `python loop_dfem/work/adjoint_fem_d2.py` 取标记行）。

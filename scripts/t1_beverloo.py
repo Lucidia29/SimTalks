@@ -24,9 +24,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 from gen_mesh_assets import hopper as gen_hopper          # noqa: E402
 
 import warp as wp                                          # noqa: E402
-from demcore.sim import DemSim, INACTIVE                   # noqa: E402
-from demcore.generate import DiskInjector, park_inactive   # noqa: E402
-from demcore.meshio import _from_tris                      # noqa: E402
+from simtalks.sim import DemSim, INACTIVE                   # noqa: E402
+from simtalks.generate import DiskInjector, park_inactive   # noqa: E402
+from simtalks.meshio import _from_tris                      # noqa: E402
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_t1_beverloo")
 

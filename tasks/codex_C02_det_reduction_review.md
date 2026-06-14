@@ -1,7 +1,7 @@
 # 任务编号: codex_C02_det_reduction_review
 
 ## 目标
-对 `demcore/fluid/poisson_gmg.py` 中新落地的**确定性定序归约**（替换原 float-atomic 归约）做**独立对抗性审查**：自己推导并验证它（1）正确（求和值与朴素参考一致），（2）确定性（同设备双跑必逐位一致），（3）无任何 atomic / 数据竞争 / 顺序不定。你**不要**预设它是对的——主动找它能错或漂移的地方。
+对 `simtalks/fluid/poisson_gmg.py` 中新落地的**确定性定序归约**（替换原 float-atomic 归约）做**独立对抗性审查**：自己推导并验证它（1）正确（求和值与朴素参考一致），（2）确定性（同设备双跑必逐位一致），（3）无任何 atomic / 数据竞争 / 顺序不定。你**不要**预设它是对的——主动找它能错或漂移的地方。
 
 ## 上下文（自包含）
 C 流的 CFD-DEM 用几何多重网格（GMG）解变系数压力泊松 ∇·(c∇p)=b。原实现用 `wp.atomic_add` 把整个数组求和进一个标量（残差范数 `_l2` + 规范化均值 `_mean`）。GPU 上 atomic-add 的累加顺序由硬件定，fp64 非结合律 → 末位漂移；实测 n=16 时使外层迭代次数在 GPU vs CPU 不一致（平台报告 §7 的 GPU gap）。
@@ -21,7 +21,7 @@ C 流的 CFD-DEM 用几何多重网格（GMG）解变系数压力泊松 ∇·(c�
 4. 跑 `python -m pytest tests/test_fluid_gpu_determinism.py tests/test_fluid_poisson_var3d.py -q` 确认绿（CPU），贴尾部。
 
 ## 红线
-- 只读 `demcore/fluid/poisson_gmg.py` 与测试；**不改任何库代码**（你是审查者，发现问题写进 findings，由 C 流修）。
+- 只读 `simtalks/fluid/poisson_gmg.py` 与测试；**不改任何库代码**（你是审查者，发现问题写进 findings，由 C 流修）。
 - 临时验证脚本不入库（放系统临时目录）。
 - 沙箱无 GPU/无网络——确定性的 GPU 部分靠**代码静态推理**，不要尝试跑 CUDA。
 

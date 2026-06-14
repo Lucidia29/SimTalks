@@ -1,7 +1,7 @@
 # 任务编号: codex_L1_gmg_fd_ref
 
 ## 目标
-写一个**独立的**有限差分金标准对照器 `loop/work/fd_reference_gmg.py`：对**真实 demcore 变系数
+写一个**独立的**有限差分金标准对照器 `loop/work/fd_reference_gmg.py`：对**真实 simtalks 变系数
 GMG 求解器**（`PoissonGMGVar3D`）的一个标量泛函 L(p(θ)) 关于单参数 θ 的导数 dL/dθ，
 用多步长中心差分 + 平台检测，输出带不确定度的金标准值。它用于双盲验证另一份（你不可查看的）
 收敛点伴随实现是否正确。
@@ -12,7 +12,7 @@ GMG 求解器**（`PoissonGMGVar3D`）的一个标量泛函 L(p(θ)) 关于单�
 反复整解、对 θ 做多步长中心差分——给出金标准 dL/dθ，与伴随侧双盲比对。fp64 全程。
 
 ## Problem Contract（必须严格按此，与伴随侧共享；两侧调同一个真实 GMG，但 dL/dθ 各自独立求）
-- 求解器：`from demcore.fluid.poisson_gmg import PoissonGMGVar3D`；构造
+- 求解器：`from simtalks.fluid.poisson_gmg import PoissonGMGVar3D`；构造
   `s = PoissonGMGVar3D(n=16, h=1.0/16, device="cpu", top_open=True)`。
 - 网格：n=16，立方 16×16×16，h=1/16。cell 中心坐标沿各轴 = `(arange(16)+0.5)/16` ∈ [0,1]。
 - 系数场：`c(x,y,z;θ) = 1 + θ*cos(pi*x)`，x 是**沿 axis 0**（i 方向）的 cell 中心坐标；
@@ -22,7 +22,7 @@ GMG 求解器**（`PoissonGMGVar3D`）的一个标量泛函 L(p(θ)) 关于单�
 - 观测泛函：`L(p) = sum_i p_i^2 * h**3`（对全场 p 平方和乘 h³）。
 - 每次前向评估 = **恰好一次** `solve`。
 
-## demcore API（已核实，直接用）
+## simtalks API（已核实，直接用）
 - `s.set_coefficients(c_wp)`：c_wp 是 `wp.array` 形状 (16,16,16) dtype fp64。**每次改 θ 必须重调**
   （它重建面系数/粗层层级；忘了 → 所有 FD 用旧系数 → 梯度≈0）。
 - `p_wp, info = s.solve(b_wp, tol=1e-12, max_cycles=60)`：b_wp 是 (16,16,16) fp64 wp.array；
@@ -30,7 +30,7 @@ GMG 求解器**（`PoissonGMGVar3D`）的一个标量泛函 L(p(θ)) 关于单�
   **p_wp 是求解器内部 buffer**——下次 solve 会覆盖它，所以拿到后立刻 `p = p_wp.numpy().copy()`。
 
 ## 交付物
-唯一文件 `loop/work/fd_reference_gmg.py`（numpy + warp + demcore，见红线），含：
+唯一文件 `loop/work/fd_reference_gmg.py`（numpy + warp + simtalks，见红线），含：
 1. `solve_forward(theta) -> np.ndarray`：构造 c(θ)、b，调 set_coefficients + solve（tol=1e-12,
    max_cycles=60），返回 p 的 (16,16,16) numpy 拷贝。
 2. `objective(theta) -> float`：f(θ)=L(solve_forward(θ))=Σp²·h³。
@@ -50,7 +50,7 @@ GMG 求解器**（`PoissonGMGVar3D`）的一个标量泛函 L(p(θ)) 关于单�
 - **绝对不要查看/打开/import `loop/work/adjoint_gmg.py`**（双盲；看了金标准失效）；
 - **你的文件中绝对不能出现这些 token：`dA/dtheta`、`lambda`、`lam`、`adjoint`**
   （双盲接缝；出现即视为偷看了伴随思路）；
-- 允许 import：numpy、warp、demcore（驱动真实 GMG 必需）；**禁止** scipy、随机数、git、联网；
+- 允许 import：numpy、warp、simtalks（驱动真实 GMG 必需）；**禁止** scipy、随机数、git、联网；
 - device 一律 "cpu"（沙箱无 GPU）；全程确定性；
 - θ 固定 0.3，FD 步长保证 θ±h 后 c 处处 >0（h_rel ≤ 1e-1 在 θ=0.3 安全）；
 - **tol=1e-12, max_cycles=60**（比默认 1e-10 紧）——否则最小步长 FD 落进求解器残差噪声、平台判 inconsistent；

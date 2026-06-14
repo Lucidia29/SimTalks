@@ -1,12 +1,12 @@
 # Codex Brief — F1 对抗审（敌意 review FemCoupler）
 
 > 双盲构建/收敛已结束（V&V 6 passed，gate 绿）。切换角色：**对抗审查者，默认敌意**，
-> 预设 `demcore/coupling/particle_fem.py` 的 FemCoupler 有 bug，主动找。
+> 预设 `simtalks/coupling/particle_fem.py` 的 FemCoupler 有 bug，主动找。
 > worktree `C:\_Projects\SimTalks\fem`，分支 feat/solid。
 
 ## 审查对象
-`demcore/coupling/particle_fem.py`（FEM-S 写的 DEM→FEM 单向耦合）。**通读它**，对照
-`loop_fem/spec/F1.md` 契约 + G 守则 + `demcore/coupling/particle_mbd.py`（同构范例）。
+`simtalks/coupling/particle_fem.py`（FEM-S 写的 DEM→FEM 单向耦合）。**通读它**，对照
+`loop_fem/spec/F1.md` 契约 + G 守则 + `simtalks/coupling/particle_mbd.py`（同构范例）。
 
 ## 已知现状（不重复，找新隐患）
 - V&V 全绿：力守恒精确、matches_numpy 3.6e-8、one-way mesh 字节不变、压缩沉降 FEM-only <5%。
@@ -32,4 +32,4 @@
 - `loop_fem/work/codex_F1_kernel_review.md`：每条 = 严重度（blocker/major/minor/nit）+ 最小复现/论证
   + 建议修法。找不到 blocker 也明说审了哪些、为何认为稳。
 - ⚠️ **只读审 + 写 review 文档 + 可写最小复现到 loop_fem/work/**。
-  **不改** `demcore/coupling/particle_fem.py` / `demcore/solid/` / sim.py（修法由 FEM-S 定夺）。
+  **不改** `simtalks/coupling/particle_fem.py` / `simtalks/solid/` / sim.py（修法由 FEM-S 定夺）。

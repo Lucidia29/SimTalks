@@ -1,4 +1,4 @@
-"""HDF5 result-file I/O for demcore format v0.1.
+"""HDF5 result-file I/O for simtalks format v0.1.
 
 Interpretations of docs/result_format_spec.md used here:
 - Frame groups are named from 0001 upward; H5Reader.frame(i) is zero-based.
@@ -29,7 +29,7 @@ from .sim import INACTIVE, MODEL_HERTZ, MODEL_LINEAR, _TAB_KEYS
 
 
 FORMAT_VERSION = "0.1"
-ENGINE = "demcore"
+ENGINE = "simtalks"
 
 _TAB_TO_SPEC = {
     "kn": "kn",
@@ -160,7 +160,7 @@ def _model_name(model: int) -> str:
         return "linear"
     if model_int == MODEL_HERTZ:
         return "hertz"
-    raise ValueError(f"unknown demcore model id {model_int}")
+    raise ValueError(f"unknown simtalks model id {model_int}")
 
 
 def _frame_name(index: int) -> str:
@@ -182,7 +182,7 @@ def _rotational_ke(sim: Any, active: np.ndarray) -> float:
 
 
 class H5Writer:
-    """Append-only writer for demcore HDF5 result files."""
+    """Append-only writer for simtalks HDF5 result files."""
 
     def __init__(
         self,
@@ -313,7 +313,7 @@ class H5Writer:
 
 
 class H5Reader:
-    """Reader for demcore HDF5 result files."""
+    """Reader for simtalks HDF5 result files."""
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)

@@ -1,7 +1,7 @@
 # Codex F2 对抗审 — FemCoupler bidirectional delta
 
-审查对象：`demcore/coupling/particle_fem.py` 的 F2 bidirectional 路径，对照
-`loop_fem/spec/F2.md`、`demcore/coupling/particle_mbd.py`、G 守则。
+审查对象：`simtalks/coupling/particle_fem.py` 的 F2 bidirectional 路径，对照
+`loop_fem/spec/F2.md`、`simtalks/coupling/particle_mbd.py`、G 守则。
 
 结论：未找到会推翻当前低坐标、准静态 F2 gate 的 blocker；找到 2 个应修边界 bug，
 以及 1 个 spec 已承认但必须继续标红的动态限制。官方 F2 V&V/gate 仍全绿，说明这些是
@@ -13,7 +13,7 @@
 python loop_fem/work/codex_F2_review_repros.py
 python -m pytest -q tests/test_coupling_fem_bidirectional.py --basetemp=.pytest_tmp_f2_review
 python loop_fem/gate/F2_gate.py
-git diff -- demcore/sim.py
+git diff -- simtalks/sim.py
 ```
 
 实测摘要：
@@ -43,16 +43,16 @@ five_repeated_outputs_bitwise_identical=True
 ```
 
 F2 pytest：`5 passed in 8.63s`。F2 gate：全部 PASS，`sim.py zero diff | clean`。
-`git diff -- demcore/sim.py` 输出为空。
+`git diff -- simtalks/sim.py` 输出为空。
 
 ## Findings
 
 ### 1. high — 大坐标下零变形 F2 writeback 也会移动 mesh，违反“回写机器精度/重心化”预期
 
 代码点：`_fem_to_skin()` 写 `points[j] = fem_x[v2n[j]] + origin`
-（`demcore/coupling/particle_fem.py:149`），`bind()` 中
+（`simtalks/coupling/particle_fem.py:149`），`bind()` 中
 `self._origin_vec = wp.vec3(float(o[0]), ...)`（`particle_fem.py:285`）。
-`FemSolid` 本身把参考坐标重心化（`demcore/solid/fem_explicit.py:428`），但 F2 回写把
+`FemSolid` 本身把参考坐标重心化（`simtalks/solid/fem_explicit.py:428`），但 F2 回写把
 fp64 `_origin` 先压成 fp32，再与 fp32 centroid-frame `fem.x` 相加。
 
 敌意复现：`loop_fem/work/codex_F2_review_repros.py:70` 构造 float64 大坐标 FEM/mesh，
@@ -92,7 +92,7 @@ mesh_driven_after_register=True
 ```
 
 这会造成 `bidirectional=False` 但 `register_coupler()` 仍把 mesh 标成 driven
-（`demcore/sim.py:1372`），`_advance_meshes()` 跳过它（`demcore/sim.py:1658`），而
+（`simtalks/sim.py:1372`），`_advance_meshes()` 跳过它（`simtalks/sim.py:1658`），而
 `FemCoupler.update()` 又因为 `self.bidirectional` 为 False 不写回（`particle_fem.py:356`）。
 结果是一个“F1 模式但 mesh 被锁成 coupler-driven”的半状态。
 
@@ -111,7 +111,7 @@ mesh_driven_after_register=True
 ### 3. accepted-risk / high for dynamics — F2 几何在动，但 DEM surface velocity 表仍为 0
 
 代码点：MBD 在 skin update 后还会更新 `_mesh_vels/_mesh_omegas/_mesh_pivots`
-（`demcore/coupling/particle_mbd.py` 的 `_surface_motion_update`）；F2 只写 points + `refit()`
+（`simtalks/coupling/particle_mbd.py` 的 `_surface_motion_update`）；F2 只写 points + `refit()`
 （`particle_fem.py:356`），不更新 `sim._mesh_vels`。
 
 敌意复现：`loop_fem/work/codex_F2_review_repros.py:104` 给 FEM surface nodes prescribed velocity，
@@ -143,7 +143,7 @@ DEM mesh contact kernel 用 `mesh_vels + omega x (cp-pivot)` 参与法向阻尼�
    `self.x, self.x_new = self.x_new, self.x`（`fem_explicit.py:481`），所以 update 末尾读到的是最后
    一个 substep 的新位置缓冲。
 2. owned-mesh / refit 时序：通过当前设计。`Coupler.update` 在 `_advance_meshes` 前
-   （`demcore/sim.py:1804`），owned mesh 被 `_advance_meshes` 跳过（`sim.py:1658`），F2 自己每步
+   （`simtalks/sim.py:1804`），owned mesh 被 `_advance_meshes` 跳过（`sim.py:1658`），F2 自己每步
    `refit()`（`particle_fem.py:360`）。这实现 spec 的一步显式交错延迟：本步 contact 用上步
    deformed mesh，本步 FEM step 后写回给下一步。`mesh_advance_every>1` 不会节流 owned mesh 的 F2
    refit。
@@ -161,5 +161,5 @@ DEM mesh contact kernel 用 `mesh_vels + omega x (cp-pivot)` 参与法向阻尼�
 
 - `bidirectional=False` 新构造路径仍是 F1：`owned_meshes=()`，不写 `msh.points`，现有 F2 pytest 覆盖。
 - `register_coupler()` 对 owned mesh 的 double-write guard 有效；late prescribed motion 两种顺序都拒绝。
-- F2 对 `demcore/sim.py` 零改动成立；本次 `git diff -- demcore/sim.py` 为空。
+- F2 对 `simtalks/sim.py` 零改动成立；本次 `git diff -- simtalks/sim.py` 为空。
 - 当前低坐标准静态 V&V 全绿：`tests/test_coupling_fem_bidirectional.py` 5 passed，`F2_gate.py` 全 PASS。

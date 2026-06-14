@@ -1,6 +1,6 @@
 """G1 gate — compute_gradient MCP surface (keystone: agent can request gradients).
 
-Drives demcore.calibration.compute_jacobian (exactly what the compute_gradient
+Drives simtalks.calibration.compute_jacobian (exactly what the compute_gradient
 MCP tool calls) and verifies the exact adjoint Jacobian against:
   (A) independent-method central finite differences of the forward observable,
       at ALL three operating points, both parameters (adjoint vs FD: different
@@ -26,7 +26,7 @@ sys.path.insert(0, _HERE)            # check_G0.default_spec
 
 wp.init()
 
-from demcore.calibration import (CalibrationSpec, FluidbedScene,            # noqa: E402
+from simtalks.calibration import (CalibrationSpec, FluidbedScene,            # noqa: E402
                                  CalibrationParameter, Observable, OperatingPoint,
                                  compute_jacobian, evaluate_observables)
 from check_G0 import default_spec, U_S_LIST                                 # noqa: E402

@@ -12,8 +12,8 @@ import math
 import numpy as np
 import pytest
 
-from demcore.schema import Scene, json_schema
-from demcore.runner import run_json
+from simtalks.schema import Scene, json_schema
+from simtalks.runner import run_json
 
 R = 0.005
 RHO = 2500.0
@@ -91,8 +91,8 @@ def test_run_json_bonded_beam_matches_t0_9():
                 "global_damping": 40.0},
     )
     sc = Scene.model_validate(scene)
-    from demcore.runner import build, _auto_dt
-    from demcore.sim import FIX_TRANSLATION, FIX_ROTATION
+    from simtalks.runner import build, _auto_dt
+    from simtalks.sim import FIX_TRANSLATION, FIX_ROTATION
     sim, _ = build(sc)
     flags = np.zeros(n_seg, dtype=np.int32)
     flags[0] = FIX_TRANSLATION | FIX_ROTATION

@@ -28,8 +28,8 @@ Two-stage verification, no external reference data needed:
 import numpy as np
 import pytest
 
-from demcore.fluid.mac2d import MACSolver2D
-from demcore.fluid.mac3d import MACSolver3D
+from simtalks.fluid.mac2d import MACSolver2D
+from simtalks.fluid.mac3d import MACSolver3D
 
 N = 32
 RE = 100.0

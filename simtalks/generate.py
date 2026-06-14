@@ -404,7 +404,7 @@ class DiskInjector:
 # A ClumpTemplate is a rigid multi-sphere SHAPE in its own body frame; stamping
 # it places many world-space copies (member spheres) that DemSim.bind_clumps
 # then rigidifies. The clump rigid-body dynamics, inertia tensor and contact
-# path are already implemented and V&V'd in demcore.sim (see test_clumps.py);
+# path are already implemented and V&V'd in simtalks.sim (see test_clumps.py);
 # this layer is pure placement geometry — it adds no new physics.
 
 def _quat_rotate(q, v):

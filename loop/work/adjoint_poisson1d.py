@@ -1,6 +1,6 @@
 """L0 — adjoint-at-convergence on a 1D variable-coefficient Poisson.
 
-Demonstrates the principle that L1/L2 will reuse on demcore's GMG: differentiate
+Demonstrates the principle that L1/L2 will reuse on simtalks's GMG: differentiate
 an ITERATIVE linear solve A(theta) p = b by the converged-point adjoint
 (implicit-function theorem), NOT by unrolling the iteration.
 
@@ -8,7 +8,7 @@ Problem Contract (shared, double-blind, with the Codex FD reference):
   domain [0,1], N=64 cell-centred CVs, h=1/N, x_i=(i+0.5)h
   c(x;theta)=theta0+theta1*x,  theta=[1.0, 0.5]
   -d/dx( c dp/dx ) = b,  b=sin(2 pi x),  Dirichlet p=0 both ends
-  harmonic-mean face coefficients (same as demcore variable-coeff GMG)
+  harmonic-mean face coefficients (same as simtalks variable-coeff GMG)
   L(p)=sum_i p_i^2 * h     ->  outputs dL/dtheta0, dL/dtheta1
 
 The operator A is symmetric positive-definite, so the adjoint system

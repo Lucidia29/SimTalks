@@ -1,14 +1,14 @@
 # Codex Brief — F2 对抗审（敌意 review FemCoupler 双向 delta）
 
 > F2 V&V 5 passed、gate 全 PASS、sim.py 零 diff。切换对抗审查者，默认敌意，
-> 预设 `demcore/coupling/particle_fem.py` 的**双向（F2）新增**有 bug。
+> 预设 `simtalks/coupling/particle_fem.py` 的**双向（F2）新增**有 bug。
 > worktree `C:\_Projects\SimTalks\fem`，分支 feat/solid。
 
 ## 审查对象（聚焦 F2 delta，F1 已审过）
-`demcore/coupling/particle_fem.py` 的 **bidirectional 路径**：`_fem_to_skin` kernel、
+`simtalks/coupling/particle_fem.py` 的 **bidirectional 路径**：`_fem_to_skin` kernel、
 `__init__(bidirectional=)`、bind 里 `owned_meshes=(mesh,)`/`_msh`/`_origin_vec`、
 update 末尾的 `_fem_to_skin` launch + `msh.refit()`。对照 `loop_fem/spec/F2.md`、
-`demcore/coupling/particle_mbd.py`（_skin_update + refit 范例）、G 守则。
+`simtalks/coupling/particle_mbd.py`（_skin_update + refit 范例）、G 守则。
 
 ## 已知现状（不重复，找 F2 新增的隐患）
 - spike + 5 V&V 绿：writeback 2.3e-9、mesh 追踪 FEM、F1/F2 差异、力守恒、单向回退、sim.py 零 diff。
@@ -32,4 +32,4 @@ update 末尾的 `_fem_to_skin` launch + `msh.refit()`。对照 `loop_fem/spec/F
 ## 交付
 - `loop_fem/work/codex_F2_kernel_review.md`：每条 = 严重度 + 复现/论证 + 建议修法。
   找不到 blocker 也明说审了哪些、为何认为稳。
-- ⚠️ **只读审 + 写 review 文档 + 复现到 loop_fem/work/**。**不改** demcore/。
+- ⚠️ **只读审 + 写 review 文档 + 复现到 loop_fem/work/**。**不改** simtalks/。

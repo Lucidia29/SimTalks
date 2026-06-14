@@ -5,7 +5,7 @@ declarative CalibrationSpec, the agent inspects EXACT sensitivities via the
 differentiable surface (not black-box probing), then closes the loop with one
 inverse solve — measured observations in, calibrated coefficients out.
 
-Every step goes through the real MCP tool functions in demcore.mcp_server
+Every step goes through the real MCP tool functions in simtalks.mcp_server
 (get_calibration_schema / compute_gradient / run_calibration), the same code an
 agent calls over stdio.
 
@@ -25,8 +25,8 @@ _MAIN = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, _MAIN)
 wp.init()
 
-from demcore import mcp_server as srv                                       # noqa: E402
-from demcore.calibration import (CalibrationSpec, FluidbedScene,           # noqa: E402
+from simtalks import mcp_server as srv                                       # noqa: E402
+from simtalks.calibration import (CalibrationSpec, FluidbedScene,           # noqa: E402
                                  CalibrationParameter, Observable, OperatingPoint,
                                  evaluate_observables)
 
