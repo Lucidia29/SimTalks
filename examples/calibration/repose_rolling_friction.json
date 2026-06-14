@@ -1,0 +1,38 @@
+{
+  "schema_version": "0.1",
+  "description": "Inverse of the angle-of-repose heap (cf. examples/scenes/02_pour_heap.json): given a MEASURED repose angle, recover the micro rolling friction by autodiff through the DEM solver. Sibling of the forward Scene JSON — same physics, opposite direction.",
+
+  "particle": {
+    "kind": "heap",
+    "scale": "tiny",
+    "ensemble_seeds": [42, 7, 123, 2024],
+    "mu_s": 0.5,
+    "mu_r": 0.32,
+    "e": 0.5,
+    "device": "cpu"
+  },
+
+  "parameters": [
+    {
+      "name": "rolling friction",
+      "target": "rolling_friction",
+      "init": 0.32,
+      "lower": 0.05,
+      "upper": 0.6
+    }
+  ],
+
+  "observables": [
+    {
+      "name": "angle of repose",
+      "type": "dem_repose",
+      "operating_points": [
+        {"target": 0.37753}
+      ]
+    }
+  ],
+
+  "method": "gauss_newton",
+  "max_iters": 8,
+  "tol": 5e-3
+}

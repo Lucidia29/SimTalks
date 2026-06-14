@@ -452,8 +452,11 @@ def _fem_jacobian(spec) -> dict:
 # The angle of repose is a CHAOTIC transient w.r.t. (mu_s, mu_r, e): a clean
 # per-trajectory gradient needs the autodiff adjoint, and it is ensemble-meaned
 # over seeds (chaos cancels in the mean).  The SIGN is the stable invariant;
-# magnitude is attenuated (~0.2-0.9x FD, the 60%-window bias).  GN still
-# converges on the sign-correct gradient (closed loop recovers mu_r to ~2e-3).
+# magnitude is attenuated (~0.2-0.9x FD, the 60%-window bias) — so a PURE GN
+# step overshoots here (it divides by the too-small slope; observed mu_r
+# 0.32 -> -0.31 -> singular JᵀJ).  run_calibration's LM damping + box
+# projection is what makes the closed loop converge on this sign-correct-
+# but-attenuated gradient (the smooth families need no damping; lambda -> floor).
 # ===========================================================================
 
 def _dem_adjoint_grad_fn():
@@ -616,9 +619,20 @@ def compute_jacobian(spec: CalibrationSpec) -> dict:
 # ===========================================================================
 
 def run_calibration(spec: CalibrationSpec, verbose: bool = False) -> dict:
-    """Fit the unknown parameters to the measured targets by Gauss-Newton over
-    the adjoint Jacobian.  Every operating point must carry a `target`.  Returns
-    {parameters, fitted, converged, iterations, residual_norm, history}."""
+    """Fit the unknown parameters to the measured targets by damped
+    (Levenberg-Marquardt) Gauss-Newton over the adjoint Jacobian, with box
+    projection.  Every operating point must carry a `target`.  Returns
+    {parameters, fitted, converged, iterations, residual_norm, history}.
+
+    Why LM and not pure GN: the well-conditioned smooth families (fluidbed,
+    fem) have exact O(1)-conditioned gradients and converge in ~1 step — there
+    plain GN is fine and LM reduces to it (lambda -> floor).  But the dem_repose
+    family's gradient is SIGN-stable yet MAGNITUDE-attenuated (~0.2-0.9x FD, the
+    60%-window/ensemble bias): pure GN divides by a too-small slope and
+    overshoots (observed mu_r 0.32 -> -0.31 -> singular JᵀJ).  LM damping is the
+    trust region that tames the attenuated/noisy gradient; the box projection
+    keeps theta inside its declared [lower, upper]; together they make the
+    closed loop robust across all four families."""
     if any(op.target is None for obs in spec.observables
            for op in obs.operating_points):
         raise ValueError("run_calibration needs a `target` on every operating point")
@@ -631,10 +645,14 @@ def run_calibration(spec: CalibrationSpec, verbose: bool = False) -> dict:
     work = spec.model_copy(deep=True)
     theta = np.array([p.init for p in spec.parameters], float)
     ref = np.maximum(np.abs(theta), 1e-8)         # column scaling to O(1)
-    history, converged = [], False
+    lo = np.array([p.lower if p.lower is not None else -np.inf
+                   for p in spec.parameters], float)
+    hi = np.array([p.upper if p.upper is not None else np.inf
+                   for p in spec.parameters], float)
 
-    for it in range(spec.max_iters):
-        for p, val in zip(work.parameters, theta):
+    def _eval(th):
+        """Residual vector r, Jacobian J and |r| at parameter vector th."""
+        for p, val in zip(work.parameters, th):
             p.init = float(val)
         res = compute_jacobian(work)
         rows, resid = [], []
@@ -643,17 +661,38 @@ def run_calibration(spec: CalibrationSpec, verbose: bool = False) -> dict:
             for k, op in enumerate(obs.operating_points):
                 rows.append(d["jacobian"][k])
                 resid.append(d["value"][k] - op.target)
-        J, r = np.array(rows), np.array(resid)
-        rn = float(np.linalg.norm(r))
-        history.append({"iter": it, "theta": theta.tolist(), "residual_norm": rn})
+        return np.array(rows, float), np.array(resid, float), \
+            float(np.linalg.norm(resid))
+
+    J, r, rn = _eval(theta)
+    lam = 1e-3                                     # LM damping on the scaled system
+    history, converged = [], False
+
+    for it in range(spec.max_iters):
+        history.append({"iter": it, "theta": theta.tolist(),
+                        "residual_norm": rn, "lambda": lam})
         if verbose:
-            print(f"  iter {it}: θ={theta.tolist()}  |r|={rn:.3e}")
+            print(f"  iter {it}: θ={theta.tolist()}  |r|={rn:.3e}  λ={lam:.1e}")
         if rn < spec.tol:
             converged = True
             break
         Js = J * ref                              # dr/d(θ/ref): columns O(1)
-        ds = np.linalg.solve(Js.T @ Js, -Js.T @ r)
-        theta = theta + ref * ds
+        A, g = Js.T @ Js, Js.T @ r
+        # LM trust region: damp, step, project to bounds, accept iff |r| drops;
+        # reject -> damp harder and retry (also guarantees A+λI is invertible).
+        accepted = False
+        for _try in range(10):
+            step = np.linalg.solve(A + lam * np.eye(nθ), -g)
+            theta_try = np.clip(theta + ref * step, lo, hi)
+            J_t, r_t, rn_t = _eval(theta_try)
+            if rn_t < rn:
+                theta, J, r, rn = theta_try, J_t, r_t, rn_t
+                lam = max(lam * 0.5, 1e-7)
+                accepted = True
+                break
+            lam = min(lam * 4.0, 1e8)
+        if not accepted:                          # no descent direction here
+            break
 
     return {"parameters": [p.name for p in spec.parameters],
             "targets": [p.target for p in spec.parameters],
