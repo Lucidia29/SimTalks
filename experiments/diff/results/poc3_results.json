@@ -1,0 +1,208 @@
+{
+  "setup": {
+    "g": 9.81,
+    "rho_f": 1000.0,
+    "rho_p": 2500.0,
+    "mu_f": 0.001,
+    "speed_floor": 1e-09,
+    "r_sn": 0.0001,
+    "r_bed": 0.0005,
+    "sn_true": [
+      0.15,
+      0.687
+    ],
+    "ergun_true": [
+      150.0,
+      1.75
+    ],
+    "dtype": "fp32",
+    "device": "cpu",
+    "mirrors": "coupling/particle_fluid.py + porous_drag.py @ origin/main (C, merged)"
+  },
+  "machinery": {
+    "steps": 1111,
+    "v_term": 0.022916804999113083,
+    "v_sn_bisection": 0.02291683026103409,
+    "rel_fwd": 1.1023305020236476e-06,
+    "re_t": 4.583360999822617,
+    "grad_sn_a": -0.03791521489620209,
+    "grad_sn_b": -0.008658509701490402,
+    "rerun_rel_diff": 0.0,
+    "g4_state_jac_floor_on": -1.8849625575967366e-06,
+    "g4_state_jac_floor_off": -1.8849556226996356e-06,
+    "g4_trap_on_state_grad": 0,
+    "pass": 1
+  },
+  "gate_a": {
+    "comparator": "fd_check.py (codex_E01)",
+    "points": [
+      {
+        "leaf": "SN_a(0.15)",
+        "tape": -0.03791521489620209,
+        "fd_value": -0.03791590117745929,
+        "fd_consistent": 1,
+        "fd_rel_spread": 3.820814706853504e-05,
+        "rel_diff_tape_vs_fd": 1.8100090882522847e-05,
+        "agree": 1
+      },
+      {
+        "leaf": "SN_b(0.687)",
+        "tape": -0.008658509701490402,
+        "fd_value": -0.00865822716687039,
+        "fd_consistent": 1,
+        "fd_rel_spread": 5.2189342936214824e-05,
+        "rel_diff_tape_vs_fd": 3.263086024648977e-05,
+        "agree": 1
+      }
+    ],
+    "pass": 1
+  },
+  "gate_b": {
+    "a_star": 0.15,
+    "a_init": 0.4,
+    "v_target": 0.022916804999113083,
+    "newton": {
+      "history": [
+        {
+          "it": 0,
+          "sn_a": 0.4,
+          "v_term": 0.016975462436676025,
+          "resid": -0.0059413425624370575,
+          "grad": -0.015339887700974941
+        },
+        {
+          "it": 1,
+          "sn_a": 0.012686697696004057,
+          "v_term": 0.03129987418651581,
+          "resid": 0.008383069187402725,
+          "grad": -0.10261081904172897
+        },
+        {
+          "it": 2,
+          "sn_a": 0.0943844101369657,
+          "v_term": 0.025384794920682907,
+          "resid": 0.0024679899215698242,
+          "grad": -0.052150923758745193
+        },
+        {
+          "it": 3,
+          "sn_a": 0.14170840257451034,
+          "v_term": 0.023238005116581917,
+          "resid": 0.0003212001174688339,
+          "grad": -0.03958161175251007
+        },
+        {
+          "it": 4,
+          "sn_a": 0.14982328479500165,
+          "v_term": 0.022923508659005165,
+          "resid": 6.703659892082214e-06,
+          "grad": -0.03794945031404495
+        },
+        {
+          "it": 5,
+          "sn_a": 0.14999993188307822,
+          "v_term": 0.022916806861758232,
+          "resid": 1.862645149230957e-09,
+          "grad": -0.037915218621492386
+        }
+      ],
+      "a_final": 0.14999993188307822,
+      "abs_err": 6.811692176977857e-08,
+      "n_sims": 7,
+      "converged": 1
+    },
+    "bisection": {
+      "a_final": 0.14994384765625002,
+      "n_sims": 12
+    },
+    "pass": 1
+  },
+  "gate_c": {
+    "eps": 0.5476956910931445,
+    "u_list": [
+      0.005,
+      0.02,
+      0.05,
+      0.1
+    ],
+    "u_crossover": 0.03876894076344475,
+    "jacobian_check": [
+      {
+        "u_s": 0.005,
+        "dp": 11.070723533630371,
+        "dp_analytic": 11.070726994003605,
+        "rel_fwd": 3.12569647508313e-07,
+        "grad_visc_tape": 0.06537363678216934,
+        "grad_visc_exact": 0.06537365714171103,
+        "grad_iner_tape": 0.7226732969284058,
+        "grad_iner_exact": 0.722673384426829,
+        "rel_grad_visc": 3.1143342106906643e-07,
+        "rel_grad_iner": 1.210760284938271e-07
+      },
+      {
+        "u_s": 0.02,
+        "dp": 59.45902633666992,
+        "dp_analytic": 59.459049048977825,
+        "rel_fwd": 3.819823603997014e-07,
+        "grad_visc_tape": 0.26149454712867737,
+        "grad_visc_exact": 0.26149462856684413,
+        "grad_iner_tape": 11.562772750854492,
+        "grad_iner_exact": 11.562774150829265,
+        "rel_grad_visc": 3.1143342106906643e-07,
+        "rel_grad_iner": 1.210760284938271e-07
+      },
+      {
+        "u_s": 0.05,
+        "dp": 224.52828979492188,
+        "dp_analytic": 224.52832798726163,
+        "rel_fwd": 1.7010031696531332e-07,
+        "grad_visc_tape": 0.653736412525177,
+        "grad_visc_exact": 0.6537365714171103,
+        "grad_iner_tape": 72.26732635498047,
+        "grad_iner_exact": 72.2673384426829,
+        "rel_grad_visc": 2.4305192676142814e-07,
+        "rel_grad_iner": 1.6726370018033954e-07
+      },
+      {
+        "u_s": 0.1,
+        "dp": 701.9921875,
+        "dp_analytic": 701.9923405239134,
+        "rel_fwd": 2.179851610609424e-07,
+        "grad_visc_tape": 1.307472825050354,
+        "grad_visc_exact": 1.3074731428342206,
+        "grad_iner_tape": 289.0693054199219,
+        "grad_iner_exact": 289.0693537707316,
+        "rel_grad_visc": 2.4305192676142814e-07,
+        "rel_grad_iner": 1.6726370018033954e-07
+      }
+    ],
+    "gn_history": [
+      {
+        "it": 0,
+        "visc": 100.0,
+        "iner": 1.0,
+        "rms_resid": 148.03705926382705
+      },
+      {
+        "it": 1,
+        "visc": 150.00003389714436,
+        "iner": 1.7499995639924464,
+        "rms_resid": 3.844384073399806e-06
+      }
+    ],
+    "recovered_visc": 150.00003389714436,
+    "recovered_iner": 1.7499995639924464,
+    "err_visc": 3.389714436252689e-05,
+    "err_iner": 4.360075536169461e-07,
+    "grad_matches_analytic": 1,
+    "note": "dp linear in both leaves -> convex inverse, one GN step exact; one tape backward/point yields the full (d/d150, d/d1.75) Jacobian row (adjoint advantage: FD costs 2 evals per parameter).",
+    "pass": 1
+  },
+  "verdict": {
+    "machinery": 1,
+    "A": 1,
+    "B": 1,
+    "C": 1,
+    "all_pass": 1
+  }
+}
