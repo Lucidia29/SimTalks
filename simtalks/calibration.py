@@ -332,13 +332,8 @@ def _require_validated_geometry(fb: FluidbedScene) -> None:
 
 
 def _fluidbed_adjoint_grad_fn():
-    """Import the proven steady fixed-point adjoint (lazy; sets up sys.path)."""
-    import sys
-    wpath = os.path.abspath(os.path.join(os.path.dirname(__file__),
-                                         "..", "loop", "work"))
-    if wpath not in sys.path:
-        sys.path.insert(0, wpath)
-    from adjoint_steady import steady_adjoint_grad
+    """Import the proven steady fixed-point adjoint (in-package)."""
+    from simtalks.adjoint.adjoint_steady import steady_adjoint_grad
     return steady_adjoint_grad
 
 
@@ -391,13 +386,8 @@ def _fluidbed_jacobian(spec) -> dict:
 # ===========================================================================
 
 def _fem_adjoint_grad_fn():
-    """Import the proven symmetric-K FEM adjoint (lazy; sets up sys.path)."""
-    import sys
-    wpath = os.path.abspath(os.path.join(os.path.dirname(__file__),
-                                         "..", "loop_dfem", "work"))
-    if wpath not in sys.path:
-        sys.path.insert(0, wpath)
-    from adjoint_fem import fem_adjoint_grad
+    """Import the proven symmetric-K FEM adjoint (in-package)."""
+    from simtalks.adjoint.adjoint_fem import fem_adjoint_grad
     return fem_adjoint_grad
 
 
@@ -460,13 +450,8 @@ def _fem_jacobian(spec) -> dict:
 # ===========================================================================
 
 def _dem_adjoint_grad_fn():
-    """Import the windowed pathwise DEM contact ensemble adjoint (lazy)."""
-    import sys
-    wpath = os.path.abspath(os.path.join(os.path.dirname(__file__),
-                                         "..", "loop_agent", "work"))
-    if wpath not in sys.path:
-        sys.path.insert(0, wpath)
-    from adjoint_dem import dem_adjoint_grad_ensemble
+    """Import the windowed pathwise DEM contact ensemble adjoint (in-package)."""
+    from simtalks.adjoint.adjoint_dem import dem_adjoint_grad_ensemble
     return dem_adjoint_grad_ensemble
 
 
@@ -528,13 +513,8 @@ def _dem_jacobian(spec) -> dict:
 # ===========================================================================
 
 def _mbd_adjoint_grad_fn():
-    """Import the given-contact-set static-sinkage adjoint (lazy)."""
-    import sys
-    wpath = os.path.abspath(os.path.join(os.path.dirname(__file__),
-                                         "..", "loop_agent", "work"))
-    if wpath not in sys.path:
-        sys.path.insert(0, wpath)
-    from adjoint_mbd import mbd_sinkage_adjoint_grad
+    """Import the given-contact-set static-sinkage adjoint (in-package)."""
+    from simtalks.adjoint.adjoint_mbd import mbd_sinkage_adjoint_grad
     return mbd_sinkage_adjoint_grad
 
 
