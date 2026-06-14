@@ -1,0 +1,165 @@
+{
+  "scene": {
+    "n": 350,
+    "steps": 4000,
+    "window": 2400,
+    "soft_q": 8.0,
+    "estimator": "moment-cone repose angle"
+  },
+  "target": {
+    "mu_r_true": 0.2,
+    "mu_s": 0.5,
+    "angle_deg": 24.187631087002973,
+    "tol_deg": 0.3
+  },
+  "calibration": {
+    "autodiff": {
+      "mu_r": 0.2,
+      "abs_err": 0.0,
+      "n_sims": 5,
+      "history": [
+        {
+          "n_sims": 1,
+          "mu_r": 0.32,
+          "angle": 26.98772007121577,
+          "abs_err_deg": 2.8000889842127954,
+          "grad_mu_r": 3.388601134989542,
+          "grad_mu_s": 3.00460854018166
+        },
+        {
+          "n_sims": 3,
+          "mu_r": 0.26,
+          "angle": 25.619197755902626,
+          "abs_err_deg": 1.4315666688996522,
+          "grad_mu_r": 9.456116014353038,
+          "grad_mu_s": 5.270719524941794
+        },
+        {
+          "n_sims": 5,
+          "mu_r": 0.2,
+          "angle": 24.187631087002973,
+          "abs_err_deg": 0.0,
+          "grad_mu_r": 21.170369407940452,
+          "grad_mu_s": 4.329540801655193
+        }
+      ]
+    },
+    "bisection": {
+      "mu_r": 0.18125000000000002,
+      "n_sims": 5
+    },
+    "grid": {
+      "n": 16,
+      "first_within_tol": 7,
+      "curve": [
+        {
+          "mu_r": 0.05,
+          "angle": 13.062090480999174,
+          "abs_err_deg": 11.1255406060038
+        },
+        {
+          "mu_r": 0.07333333333333333,
+          "angle": 15.194684714420486,
+          "abs_err_deg": 8.992946372582487
+        },
+        {
+          "mu_r": 0.09666666666666668,
+          "angle": 17.56589929045901,
+          "abs_err_deg": 6.621731796543962
+        },
+        {
+          "mu_r": 0.12000000000000001,
+          "angle": 20.244631181046312,
+          "abs_err_deg": 3.942999905956661
+        },
+        {
+          "mu_r": 0.14333333333333334,
+          "angle": 21.5008754316882,
+          "abs_err_deg": 2.686755655314773
+        },
+        {
+          "mu_r": 0.16666666666666669,
+          "angle": 23.1148747457716,
+          "abs_err_deg": 1.072756341231372
+        },
+        {
+          "mu_r": 0.19,
+          "angle": 24.410804103038554,
+          "abs_err_deg": 0.22317301603558093
+        },
+        {
+          "mu_r": 0.21333333333333332,
+          "angle": 24.900180326880797,
+          "abs_err_deg": 0.7125492398778235
+        },
+        {
+          "mu_r": 0.2366666666666667,
+          "angle": 25.011001853711548,
+          "abs_err_deg": 0.8233707667085746
+        },
+        {
+          "mu_r": 0.26,
+          "angle": 25.619197755902626,
+          "abs_err_deg": 1.4315666688996522
+        },
+        {
+          "mu_r": 0.2833333333333333,
+          "angle": 25.682870486892774,
+          "abs_err_deg": 1.495239399889801
+        },
+        {
+          "mu_r": 0.30666666666666664,
+          "angle": 26.35708358250661,
+          "abs_err_deg": 2.169452495503638
+        },
+        {
+          "mu_r": 0.33,
+          "angle": 27.145727959927548,
+          "abs_err_deg": 2.9580968729245747
+        },
+        {
+          "mu_r": 0.35333333333333333,
+          "angle": 26.802867831518544,
+          "abs_err_deg": 2.6152367445155704
+        },
+        {
+          "mu_r": 0.37666666666666665,
+          "angle": 27.400801374481677,
+          "abs_err_deg": 3.213170287478704
+        },
+        {
+          "mu_r": 0.4,
+          "angle": 27.340608624873646,
+          "abs_err_deg": 3.1529775378706724
+        }
+      ]
+    }
+  },
+  "sensitivity_spectrum": {
+    "mu_r": {
+      "mean": 26.63430502380937,
+      "std": 10.899946246074892,
+      "samples": [
+        21.170369407940452,
+        16.883392637645485,
+        41.84915302584216
+      ]
+    },
+    "mu_s": {
+      "mean": 7.561600546465996,
+      "std": 2.3396168444169487,
+      "samples": [
+        4.329540801655193,
+        8.56439895971473,
+        9.79086187802807
+      ]
+    },
+    "seeds": [
+      42,
+      7,
+      123
+    ]
+  },
+  "scaling_note": "autodiff calibration cost = O(#observables) backward passes, independent of #parameters; finite-difference = O(#obs * #params); grid = O(resolution^#params). Multi-parameter proof executed in PoC-3 gate C (Ergun 150/1.75, one Gauss-Newton step, tape Jacobian = analytic to 1e-7).",
+  "moat": "the DEM solver itself is differentiable (discrete adjoint via wp.Tape); EDEM and commercial DEM are not -- this is solver-level gradient-based calibration + sensitivity, not a bolted-on ML surrogate."
+}

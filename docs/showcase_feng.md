@@ -89,12 +89,16 @@ EDEM/商业 DEM 绝对做不到。**对冯教授最有说服力**（他近年做
 
 **场景（建议两个子 demo）**：
 - **4a 接触参数标定**：给"实测"休止角目标（如 30°），autodiff 梯度反解滑动/滚动摩擦 μ/μ_r。
-  E 的 PoC-2 已证：μ_r 标定 6 次仿真收敛 vs 传统 bisection 18 次。
+  **E 实测（case4a 已完成）**：autodiff 5 / 单参数 bisection 5（**持平，诚实不夸大**）/ 网格 16。
+  真护城河是**敏感性谱**（∂α/∂μ_r≈4×∂α/∂μ_s，一次 backward 免费，bisection 给不出）+ 多参数
+  O(K) 反向。真实数字见 docs/showcase/case4a_calibration.md（E 交付，待 cherry-pick 入 main）。
 - **4b 曳力闭合反解**（与案例 2 联动）：给"实测"终端速度/压降曲线，autodiff 反解 Schiller-Naumann /
   Ergun 闭合系数。E 的 PoC-3 已证（一步 Gauss-Newton 收敛）。
 
-**对标锚**：① **autodiff 梯度下降 vs 传统试错/bisection 的收敛步数对比**（快一个量级）；
-② 梯度即敏感性（参数→目标的 ∂，免费副产品，标定+敏感性分析一体）；③ 反解参数 vs 真值。
+**对标锚**：① 步数 autodiff 5 / 单参数 bisection 5 持平 / 网格 16（**诚实不夸大**）；② **敏感性谱**
+∂α/∂μ_r≈4×∂α/∂μ_s（一次 backward 免费——bisection 给不出的真护城河，数据驱动可辨识性真痛点）；
+③ 多参数 O(K) 反向（PoC-3 实证）；④ 反解 μ_r 精确命中。**技术诚实**：接触梯度是可微边界难端
+（耗散窗+软化+FD 抽查、绝对休止角依赖观测量定义），对学者是可信度资产；光滑端（曳力 4b）梯度才 pristine。
 
 **预期输出**：**收敛曲线对比图**（autodiff N 步 vs bisection/试错 M 步，M≫N）+ 参数敏感性谱 +
 "给目标行为→自动反解微观参数"的端到端 demo（这是方法论新范式，学者最买账）。
@@ -165,7 +169,7 @@ showcase 案例 4：可微标定（皇冠，对口冯教授 ML/data-driven 方�
 4a（现在可做，PoC-2 已绿）：给目标休止角（如 30°），autodiff 梯度反解滑动/滚动摩擦 μ/μ_r。
 4b（等 C 落 E-INFO-1/2 闭合 params 一致后）：给目标终端速度/压降曲线，autodiff 反解
 SN/Ergun 闭合系数（"可微×多物理"护城河交点）。对标：① autodiff 梯度下降 vs 传统
-bisection/试错收敛步数对比（快一个量级）② 梯度=敏感性（免费副产品）③ 反解参数 vs 真值。
+步数 autodiff 5/bisection 5 持平/网格 16（诚实不夸大）② 敏感性谱 ∂α/∂μ_r≈4×∂α/∂μ_s（一次 backward 免费，真护城河）③ 多参数 O(K) 反向 ④ 反解精确命中。接触梯度边界诚实（耗散窗+软化+FD）。
 交付：scripts/showcase/case4_calibrate.py + 收敛曲线对比图（autodiff N 步 vs bisection M 步）+
 参数敏感性谱 + 端到端"给目标→反解参数"demo + 一页说明（体现：端到端可微护城河，EDEM 做不到）。
 模型 E Opus（PoC 包装）+ F 集成。前置：4a 无；4b 等 C INFO-1/2。
