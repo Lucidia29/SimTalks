@@ -29,6 +29,7 @@
 - **依据**：BACKLOG f；`calibration.py:316-331`。
 - **gate（双盲）**：≥3 个新几何（不同 n_cells/rows/layers）上 Codex 盲写中心 FD 金标准，adjoint dL/dθ 对得上 `rel<1e-3`；原验证床仍 bitwise 不变（回归）。
 - **人工校验**：抽一新几何手验梯度量级合理、FD 步长收敛。
+- **起点/难点（今夜分析）**：`simtalks/adjoint/adjoint_steady.py` 与 `adjoint_step.py` 把 bed 几何常数（`N`、`L`、`H`、`EPS_BED`、`ROW/LAYERS`…）硬编码为**模块级常量**（从验证床烘焙）。几何泛化 = 把这些参数化为按 scene 计算 + 保证验证床 `bitwise` 不变（回归锚）。这是实质数值重构（非改 import），建议留给有充足时间的窗口或 Rui 在场时跑。
 
 ## ② 拓扑优化 MVP — profile: numerical（起步 setup Rui 扫一眼再放手）
 
@@ -50,6 +51,6 @@
 | 任务 | 状态 | 分支 | review packet |
 |---|---|---|---|
 | ① adjoint 进包 | **GATE GREEN** | `auto/01-adjoint-into-pkg` (442d7c5) | `review_packets/01_adjoint_into_pkg.md` |
-| ⑤ 边界地图草稿 | in_progress | — | — |
+| ⑤ 边界地图草稿 | **GATE GREEN**（1 轮 repair）| `auto/01-adjoint-into-pkg` | `review_packets/05_boundary_map_article.md` |
 | ③ 几何泛化 fluidbed | queued (需较大数值重构) | — | — |
 | ② 拓扑优化 MVP | queued (起步 setup 需 Rui 扫一眼) | — | — |
