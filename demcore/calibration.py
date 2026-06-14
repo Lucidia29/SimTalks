@@ -40,7 +40,11 @@ PARAM_REGISTRY = {
     "sliding_friction":  ("dem_repose", 0),            # DEM (mu_s, mu_r, e) leaf -> mu_s
     "rolling_friction":  ("dem_repose", 1),            # DEM leaf -> mu_r
     "restitution":       ("dem_repose", 2),            # DEM leaf -> e
+    "terrain_kn":        ("mbd_sinkage", 0),           # MBD ground (kn,mu,mu_r) leaf -> kn (v0)
 }
+# v0 scope: only terrain_kn is wired for mbd_sinkage — the kn axis is sign-exact
+# (reduced-1-DOF IFT, Bekker, production golden all NEG). terrain_mu/mu_r (cone
+# axes) are deferred behind the granular-J regularization + D's equilibrium fix.
 
 # observable type -> human description
 OBSERVABLE_TYPES = {
@@ -48,11 +52,14 @@ OBSERVABLE_TYPES = {
     "fem_deflection": "quasi-static probe-node deflection of a loaded FEM body [m]",
     "dem_repose": "static-heap angle of repose [rad], ensemble-mean over seeds "
                   "(chaotic transient: sign-stable, magnitude-attenuated ~0.2-0.9x FD)",
+    "mbd_sinkage": "static wheel sinkage [m] on a granular bed, given-contact-set "
+                   "adjoint (v0: kn axis, sign-anchored by physics+production golden; "
+                   "magnitude/cone deferred — D's equilibrium is marginal)",
 }
 
 # observable family -> which CalibrationSpec scene field it consumes
 FAMILY_SCENE = {"fluidbed_excess_dp": "fluidbed", "fem_deflection": "solid",
-                "dem_repose": "particle"}
+                "dem_repose": "particle", "mbd_sinkage": "terrain"}
 
 # backward-compatible alias: the fluidbed parameter -> two_phase.params index map
 PARAM_TARGETS = {t: i for t, (fam, i) in PARAM_REGISTRY.items()
@@ -161,6 +168,18 @@ class ParticleContactScene(BaseModel):
     device: Literal["cpu", "cuda"] = Field("cpu", description="solver device")
 
 
+class TerrainScene(BaseModel):
+    """Declarative granular bed + wheel for terramechanics calibration (D-line
+    family #4, v0).  Static wheel sinkage on a settled bed; the gated axis is
+    `terrain_kn` (grain normal stiffness), sign-exact via a reduced-1-DOF IFT
+    adjoint.  Baseline (kn, mu, mu_r) become GroundParams; only kn is calibrated
+    in v0 (mu/mu_r cone axes deferred — see OBSERVABLE_TYPES note)."""
+    kn: float = Field(2.0e4, gt=0, description="init grain normal stiffness N/m")
+    mu: float = Field(0.6, ge=0, description="grain sliding friction (fixed in v0)")
+    mu_r: float = Field(0.15, ge=0, description="grain rolling friction (fixed in v0)")
+    device: Literal["cpu", "cuda"] = Field("cpu", description="solver device")
+
+
 class CalibrationParameter(BaseModel):
     """One unknown coefficient to fit."""
     name: str = Field(..., description="human label, e.g. 'Ergun viscous'")
@@ -214,6 +233,7 @@ class CalibrationSpec(BaseModel):
     fluidbed: FluidbedScene = FluidbedScene()
     solid: Optional[SolidScene] = None
     particle: Optional[ParticleContactScene] = None
+    terrain: Optional[TerrainScene] = None
     parameters: List[CalibrationParameter] = Field(..., min_length=1)
     observables: List[Observable] = Field(..., min_length=1)
     method: Literal["gauss_newton"] = "gauss_newton"
@@ -494,13 +514,74 @@ def _dem_jacobian(spec) -> dict:
 
 
 # ===========================================================================
+# mbd family (D-line #4, v0) — static-sinkage given-contact-set adjoint backend
+#
+# v0 = kn axis only, SIGN-anchored: d(sinkage)/d(kn) < 0 confirmed four ways
+# (reduced-1-DOF IFT, full-adjoint sign, Bekker physics, D's production golden).
+# NOT FD-double-blind — D's forward equilibrium is marginal (creeps), so the
+# common-mode FD is compromised; the anchor is physics + the production golden
+# sign, weaker than families ①②③.  Magnitude + mu/mu_r cone axes are deferred
+# (granular-J regularization + D's equilibrium fix; see tasks/D_review_*).
+# ===========================================================================
+
+def _mbd_adjoint_grad_fn():
+    """Import the given-contact-set static-sinkage adjoint (lazy)."""
+    import sys
+    wpath = os.path.abspath(os.path.join(os.path.dirname(__file__),
+                                         "..", "loop_agent", "work"))
+    if wpath not in sys.path:
+        sys.path.insert(0, wpath)
+    from adjoint_mbd import mbd_sinkage_adjoint_grad
+    return mbd_sinkage_adjoint_grad
+
+
+def _mbd_ground(spec):
+    from demcore.mbd_diff.params import GroundParams
+    sc = spec.terrain
+    pvals = {p.target: p.init for p in spec.parameters}
+    return GroundParams(kn=float(pvals.get("terrain_kn", sc.kn)),
+                        mu=float(sc.mu), mu_r=float(sc.mu_r))
+
+
+def _mbd_forward(spec) -> dict:
+    grad_fn = _mbd_adjoint_grad_fn()        # the validated path also yields L (sinkage)
+    out = {}
+    for obs in spec.observables:
+        vals, tgts = [], []
+        for op in obs.operating_points:
+            r = grad_fn(_mbd_ground(spec), device=spec.terrain.device)
+            vals.append(float(r["L"]))
+            tgts.append(op.target)
+        out[obs.name] = {"type": obs.type, "value": vals, "target": tgts}
+    return out
+
+
+def _mbd_jacobian(spec) -> dict:
+    grad_fn = _mbd_adjoint_grad_fn()
+    idxs = spec.param_indices()             # v0: only {0: terrain_kn}
+    out = {}
+    for obs in spec.observables:
+        vals, tgts, jac = [], [], []
+        for op in obs.operating_points:
+            r = grad_fn(_mbd_ground(spec), device=spec.terrain.device)
+            full = {0: float(r["dsinkage_dkn"])}   # v0 reduced-1-DOF kn axis (NOT full_dL_dkn)
+            vals.append(float(r["L"]))
+            tgts.append(op.target)
+            jac.append([full[i] for i in idxs])
+        out[obs.name] = {"type": obs.type,
+                         "parameters": [p.name for p in spec.parameters],
+                         "value": vals, "target": tgts, "jacobian": jac}
+    return out
+
+
+# ===========================================================================
 # public dispatchers (family-agnostic) — what the MCP tools call
 # ===========================================================================
 
 _FORWARD = {"fluidbed_excess_dp": None, "fem_deflection": _fem_forward,
-            "dem_repose": _dem_forward}
+            "dem_repose": _dem_forward, "mbd_sinkage": _mbd_forward}
 _JACOBIAN = {"fluidbed_excess_dp": _fluidbed_jacobian, "fem_deflection": _fem_jacobian,
-             "dem_repose": _dem_jacobian}
+             "dem_repose": _dem_jacobian, "mbd_sinkage": _mbd_jacobian}
 
 
 def evaluate_observables(spec: CalibrationSpec,
