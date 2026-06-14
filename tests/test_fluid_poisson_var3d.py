@@ -1,4 +1,4 @@
-"""Variable-coefficient GMG V&V (sprint-3 rung #3a).
+﻿"""Variable-coefficient GMG V&V (sprint-3 rung #3a).
 
 div( c grad p ) = b, pure Neumann, on the unit cube -- the operator of the
 two-phase (porosity-weighted) pressure projection.
@@ -26,6 +26,11 @@ import warp as wp
 from demcore.fluid.poisson_gmg import PoissonGMG3D, PoissonGMGVar3D
 
 
+def _dev():
+    wp.init()
+    return "cuda" if wp.is_cuda_available() else "cpu"
+
+
 def _grid(n):
     h = 1.0 / n
     xs = (np.arange(n) + 0.5) * h
@@ -44,9 +49,9 @@ def _mms_var(n, amp=0.3):
 
 def _solve_var(n, c, b, h, tol=1e-10, max_cycles=60):
     wp.init()
-    s = PoissonGMGVar3D(n, h, device="cpu")
-    s.set_coefficients(wp.array(c, dtype=wp.float64, device="cpu"))
-    p_wp, info = s.solve(wp.array(b, dtype=wp.float64, device="cpu"),
+    s = PoissonGMGVar3D(n, h, device=_dev())
+    s.set_coefficients(wp.array(c, dtype=wp.float64, device=_dev()))
+    p_wp, info = s.solve(wp.array(b, dtype=wp.float64, device=_dev()),
                          tol=tol, max_cycles=max_cycles)
     return p_wp.numpy(), info
 
@@ -66,9 +71,9 @@ def test_var3d_constant_coeff_matches_laplacian():
     p_var, info_var = _solve_var(n, np.ones((n, n, n)), b, h)
     assert info_var["converged"]
 
-    s_const = PoissonGMG3D(n, h, device="cpu")
+    s_const = PoissonGMG3D(n, h, device=_dev())
     p_const, info_const = s_const.solve(
-        wp.array(b, dtype=wp.float64, device="cpu"), tol=1e-10)
+        wp.array(b, dtype=wp.float64, device=_dev()), tol=1e-10)
     assert info_const["converged"]
 
     # identical operator -> identical solution to solver-tolerance level
@@ -109,8 +114,8 @@ def test_var3d_strong_variation_converges():
 
 
 def test_var3d_requires_coefficients():
-    s = PoissonGMGVar3D(8, 1.0 / 8, device="cpu")
-    b = wp.zeros((8, 8, 8), dtype=wp.float64, device="cpu")
+    s = PoissonGMGVar3D(8, 1.0 / 8, device=_dev())
+    b = wp.zeros((8, 8, 8), dtype=wp.float64, device=_dev())
     with pytest.raises(RuntimeError):
         s.solve(b)
 
@@ -127,10 +132,10 @@ def test_var3d_top_open_dirichlet_mms():
                    * np.cos(np.pi * Z))
         b = -(9.0 * np.pi ** 2 / 4.0) * p_exact
         wp.init()
-        s = PoissonGMGVar3D(n, h, device="cpu", top_open=True)
+        s = PoissonGMGVar3D(n, h, device=_dev(), top_open=True)
         s.set_coefficients(wp.array(np.ones((n, n, n)), dtype=wp.float64,
-                                    device="cpu"))
-        p_wp, info = s.solve(wp.array(b, dtype=wp.float64, device="cpu"),
+                                    device=_dev()))
+        p_wp, info = s.solve(wp.array(b, dtype=wp.float64, device=_dev()),
                              tol=1e-10, max_cycles=60)
         assert info["converged"], (n, info)
         # absolute comparison -- no mean removal (non-singular system)
