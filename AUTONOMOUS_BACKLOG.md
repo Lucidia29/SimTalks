@@ -49,7 +49,7 @@
 
 | 任务 | 状态 | 分支 | review packet |
 |---|---|---|---|
-| ① adjoint 进包 | queued | — | — |
-| ③ 几何泛化 fluidbed | queued | — | — |
-| ② 拓扑优化 MVP | queued | — | — |
-| ⑤ 边界地图草稿 | queued | — | — |
+| ① adjoint 进包 | **GATE GREEN** | `auto/01-adjoint-into-pkg` (442d7c5) | `review_packets/01_adjoint_into_pkg.md` |
+| ⑤ 边界地图草稿 | in_progress | — | — |
+| ③ 几何泛化 fluidbed | queued (需较大数值重构) | — | — |
+| ② 拓扑优化 MVP | queued (起步 setup 需 Rui 扫一眼) | — | — |
