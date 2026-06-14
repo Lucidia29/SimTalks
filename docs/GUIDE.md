@@ -166,19 +166,24 @@ python -m venv .venv
 ### 4.1 分层（当前真实态）
 
 ```
-┌─ 声明面（agent-native 输入）─────────────────────────────┐
-│  Scene JSON (schema.py)        CalibrationSpec JSON (calibration.py)
-│  正向"模拟什么"                  逆向"拟合什么" + family registry
-├─ 控制面（MCP control surface, mcp_server.py，9 工具）──────┤
-│  正向: get_scene_schema/validate_scene/run_scene/query_state/render_snapshot/run_vv_gate
-│  逆向: get_calibration_schema/compute_gradient/run_calibration
-├─ 引擎层（两套引擎，未统一）──────────────────────────────┤
-│  生产正向: DemSim (sim.py, fp32, GPU)  + peer solvers:
-│            two_phase / FemSolid / MbdSystem / ThermalField（各有独立 step()）
-│  可微逆向: 4 个 adjoint backend（fixed-point / IFT / windowed-pathwise）
-├─ 耦合层（一等公民, coupling/）───────────────────────────┤
-│  fluid↔particle / particle↔FEM / particle↔MBD（显式交换算子，禁止物理藏在两侧）
-└─ 执行基座: NVIDIA Warp（CPU/GPU 同源 kernel, wp.Tape 自动微分, 确定性树形归约）┘
+声明面（agent-native 输入）
+   • Scene JSON (schema.py) — 正向「模拟什么」
+   • CalibrationSpec JSON (calibration.py) — 逆向「拟合什么」+ family registry
+        │
+控制面（MCP control surface · mcp_server.py · 9 工具）
+   • 正向  get_scene_schema · validate_scene · run_scene · query_state · render_snapshot · run_vv_gate
+   • 逆向  get_calibration_schema · compute_gradient · run_calibration
+        │
+引擎层（两套引擎，未统一）
+   • 生产正向  DemSim (sim.py · fp32 · GPU)
+   • peer 求解器  two_phase · FemSolid · MbdSystem · ThermalField（各有独立 step()）
+   • 可微逆向  4 个 adjoint backend（fixed-point / IFT / windowed-pathwise）
+        │
+耦合层（一等公民 · coupling/）
+   • fluid↔particle · particle↔FEM · particle↔MBD（显式交换算子，禁止物理藏两侧）
+        │
+执行基座
+   • NVIDIA Warp（CPU/GPU 同源 kernel · wp.Tape 自动微分 · 确定性树形归约）
 ```
 
 ### 4.2 两套引擎为什么并存
