@@ -98,6 +98,10 @@ def main():
                          "jittering and you have the endpoint + a started "
                          "instance. Implies --keep-on (you manage power).")
     ap.add_argument("--port", type=int, default=None, help="SSH port (with --host)")
+    ap.add_argument("--upload", action="append", default=[],
+                    help="local:remote file to scp after deploy, before the "
+                         "command (e.g. case-data npz too big for git). "
+                         "Repeatable.")
     args = ap.parse_args()
     if args.host:
         args.keep_on = True   # given endpoint: caller manages instance power
@@ -117,7 +121,7 @@ def main():
                 log(f"power on {uuid} (status={st[0]})")
                 _retry(lambda: power_on(uuid))
                 powered_here = True
-                if not wait_status(uuid, "running"):
+                if not wait_status(uuid, "running", timeout=600):
                     log("power on timeout"); sys.exit(2)
             snap = _retry(lambda: snapshot(uuid)).get("data", {})
             host, port = snap["proxy_host"], int(snap["ssh_port"])
@@ -133,6 +137,14 @@ def main():
         subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes",
                         "-o", "StrictHostKeyChecking=accept-new", tgz,
                         f"root@{host}:/root/"], check=True)
+
+        for spec in args.upload:
+            local, _, rpath = spec.partition(":")
+            if not rpath:
+                rpath = "/root/" + os.path.basename(local)
+            log(f"upload {local} -> {rpath}")
+            subprocess.run(["scp", "-P", str(port), "-o", "BatchMode=yes",
+                            local, f"root@{host}:{rpath}"], check=True)
 
         remote = ("cd /root && tar xzf demcore.tgz && cd demcore && "
                   "sed -i 's/\\r$//' gates/gate_gpu.sh && "

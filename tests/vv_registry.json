@@ -1,0 +1,602 @@
+{
+  "schema_version": "1.0",
+  "updated": "2026-06-11",
+  "description": "V&V case registry: maps every verification/validation case to its pytest test(s), reference, and pass criteria. Four layers (physics/agent/mcp/integration) x tiers (T0/T1/T2/T3/gate). The report generator reads this + pytest JSON output to produce the V&V document.",
+  "cases": [
+
+    {"id": "T0-1", "layer": "physics", "tier": "T0",
+     "title": "Free-fall integration",
+     "description": "Semi-implicit Euler gravity integration vs closed-form discrete solution and continuum reference.",
+     "reference": "Elementary kinematics",
+     "pass_criteria": "Relative position error < 1e-4; velocity exact for symplectic Euler",
+     "tests": ["tests/test_t0.py::test_t0_1_free_fall"],
+     "status": "green"},
+
+    {"id": "T0-2", "layer": "physics", "tier": "T0",
+     "title": "Normal restitution (linear spring-dashpot)",
+     "description": "Sphere-wall normal impact; restitution coefficient vs analytic e-eta relation.",
+     "reference": "Schwager & Poschel, Granular Matter 9, 465 (2007)",
+     "pass_criteria": "e error < 1%",
+     "tests": ["tests/test_t0.py::test_t0_2_restitution_linear"],
+     "status": "green"},
+
+    {"id": "T0-3", "layer": "physics", "tier": "T0",
+     "title": "Hertz head-on impact",
+     "description": "Two-sphere elastic Hertz collision: max overlap and contact time vs analytic.",
+     "reference": "Hertz (1882); Johnson, Contact Mechanics (1985)",
+     "pass_criteria": "delta_max error < 1%; contact time error < 1.5%",
+     "tests": ["tests/test_t0.py::test_t0_3_hertz_impact"],
+     "status": "green"},
+
+    {"id": "T0-4", "layer": "physics", "tier": "T0",
+     "title": "Oblique impact (Mindlin tangential history)",
+     "description": "Sphere-wall oblique impact: tangential restitution curve, negative rebound window, gross-sliding analytic, and normal calibration.",
+     "reference": "Kharaz et al. 2001 (experimental); Maw-Barber-Fawcett theory",
+     "pass_criteria": "e_t RMS < 3% (>=9 deg); dip at 15-25 deg; rebound angle < 0 in 10-30 deg window; gross-sliding < 2%",
+     "tests": [
+       "tests/test_t0_4.py::test_t0_4_normal_restitution_calibration",
+       "tests/test_t0_4.py::test_t0_4_tangential_restitution_curve",
+       "tests/test_t0_4.py::test_t0_4_gross_sliding_analytic",
+       "tests/test_t0_4.py::test_t0_4_negative_rebound_window"
+     ],
+     "status": "green"},
+
+    {"id": "T0-5", "layer": "physics", "tier": "T0",
+     "title": "Sliding friction critical angle",
+     "description": "Inclined plane static friction: sphere stays below mu_s angle, slides above.",
+     "reference": "Coulomb statics; tan(theta_c) = mu_s",
+     "pass_criteria": "Static drift < 1e-5; slides above critical angle",
+     "tests": [
+       "tests/test_t0_friction.py::test_t0_5_static_below_friction_angle",
+       "tests/test_t0_friction.py::test_t0_5_slides_above_friction_angle"
+     ],
+     "status": "green"},
+
+    {"id": "T0-6", "layer": "physics", "tier": "T0",
+     "title": "Rolling resistance critical angle (EPSD)",
+     "description": "Inclined plane rolling: sphere stays below mu_r angle, rolls above.",
+     "reference": "Ai, Chen, Rotter & Ooi, Powder Tech. 206 (2011)",
+     "pass_criteria": "Static drift < 1e-5; rolls above critical angle",
+     "tests": [
+       "tests/test_t0_friction.py::test_t0_6_static_below_rolling_angle",
+       "tests/test_t0_friction.py::test_t0_6_rolls_above_rolling_angle"
+     ],
+     "status": "green"},
+
+    {"id": "T0-7", "layer": "physics", "tier": "T0",
+     "title": "Energy conservation (elastic multi-sphere)",
+     "description": "Undamped frictionless 4-sphere system: free-flight energy drift bounded.",
+     "reference": "Energy conservation invariant",
+     "pass_criteria": "Free-flight drift < 1e-3; in-contact excursion < 2e-2",
+     "tests": ["tests/test_t0_energy.py::test_t0_7_energy_conservation_elastic"],
+     "status": "green"},
+
+    {"id": "T0-8", "layer": "physics", "tier": "T0",
+     "title": "Momentum and angular momentum conservation",
+     "description": "Two-sphere oblique frictional collision in free space: linear and angular momentum conserved while friction converts translation to spin.",
+     "reference": "Conservation laws (internal forces only)",
+     "pass_criteria": "Linear momentum drift < 1e-5; angular momentum drift < 2e-3 of scale",
+     "tests": ["tests/test_t0_energy.py::test_t0_8_momentum_and_angular_momentum"],
+     "status": "green"},
+
+    {"id": "T0-9", "layer": "physics", "tier": "T0",
+     "title": "Bonded cantilever deflection (BPM)",
+     "description": "N-sphere bonded chain under gravity: tip deflection vs discrete-joint and Euler-Bernoulli references.",
+     "reference": "Potyondy & Cundall 2004; Euler-Bernoulli beam theory",
+     "pass_criteria": "Discrete-exact error < 2%; continuum EB error < 15% (N=10 discretization)",
+     "tests": [
+       "tests/test_bonds.py::test_t0_9_bonded_cantilever_euler_bernoulli",
+       "tests/test_schema_runner.py::test_run_json_bonded_beam_matches_t0_9"
+     ],
+     "status": "green"},
+
+    {"id": "T0-10", "layer": "physics", "tier": "T0",
+     "title": "Bond tensile/bending failure",
+     "description": "Two-sphere tensile break at sigma_c * A; overloaded cantilever breaks at root (max moment).",
+     "reference": "Potyondy & Cundall 2004 (bond failure criteria)",
+     "pass_criteria": "Break force error < 3%; root-failure location correct",
+     "tests": [
+       "tests/test_bonds.py::test_t0_10_tensile_break_force",
+       "tests/test_bonds.py::test_t0_10_overloaded_cantilever_breaks_at_root"
+     ],
+     "status": "green"},
+
+    {"id": "T0-11", "layer": "physics", "tier": "T0",
+     "title": "Contact heat conduction (two-sphere)",
+     "description": "Batchelor & O'Brien 1977 contact conductance model.",
+     "reference": "Batchelor & O'Brien, Proc. R. Soc. Lond. A 355 (1977)",
+     "pass_criteria": "Conductance error < 1%",
+     "tests": [],
+     "status": "not_implemented"},
+
+    {"id": "T0-12", "layer": "physics", "tier": "T0",
+     "title": "1D granular chain heat conduction",
+     "description": "Steady-state temperature distribution vs 1D continuum analytic.",
+     "reference": "1D Fourier conduction (analytical)",
+     "pass_criteria": "Temperature profile error < 2%",
+     "tests": [],
+     "status": "not_implemented"},
+
+    {"id": "T0-13", "layer": "physics", "tier": "T0",
+     "title": "Timestep convergence order",
+     "description": "Stable timestep keeps Hertz collision energy-bounded; max overlap converges to analytic as dt decreases.",
+     "reference": "Rayleigh time step; Hertz analytic contact time",
+     "pass_criteria": "Safety=0.2 restitution error < 5%; finer dt converges; overlap converges",
+     "tests": [
+       "tests/test_checkpoint.py::test_stable_timestep_linear_elastic_restitution",
+       "tests/test_checkpoint.py::test_stable_timestep_hertz_max_overlap_converges"
+     ],
+     "status": "green"},
+
+    {"id": "T0-14", "layer": "physics", "tier": "T0",
+     "title": "Polyhedra contact (GJK/EPA)",
+     "description": "Non-spherical geometry contact: static rest on plane, sphere-polyhedron contact point.",
+     "reference": "Analytic geometry",
+     "pass_criteria": "Penetration < tolerance; static rest stable",
+     "tests": [],
+     "status": "not_implemented"},
+
+    {"id": "T0-15", "layer": "physics", "tier": "T0",
+     "title": "Periodic boundary (position wrap)",
+     "description": "Single sphere traverses periodic axes: velocity/energy preserved, no phantom wall forces.",
+     "reference": "Periodic boundary invariants",
+     "pass_criteria": "Velocity unchanged atol=1e-7; energy drift < 1e-6; no force on periodic axis",
+     "tests": [
+       "tests/test_t0_periodic.py::test_t0_15_wrap_preserves_velocity_and_energy",
+       "tests/test_t0_periodic.py::test_t0_15_no_wall_on_periodic_axis"
+     ],
+     "status": "green"},
+
+    {"id": "T0-16", "layer": "physics", "tier": "T0",
+     "title": "Deterministic restart (checkpoint bit-identity)",
+     "description": "Save/load mid-run produces bit-identical results to uninterrupted run; contact history round-trips.",
+     "reference": "Self-consistency (determinism)",
+     "pass_criteria": "max|dx| = max|dv| = 0 (bitwise); contact ids/xi_t/th_r preserved",
+     "tests": [
+       "tests/test_checkpoint.py::test_restart_matches_uninterrupted",
+       "tests/test_checkpoint.py::test_restart_preserves_contact_history"
+     ],
+     "status": "green"},
+
+    {"id": "T1-1", "layer": "physics", "tier": "T1",
+     "title": "Repose angle (glass beads)",
+     "description": "Granular heap angle of repose across friction/rolling-resistance parameter space.",
+     "reference": "Zhou, Xu, Yu & Zulli, Powder Tech. 125 (2002)",
+     "pass_criteria": "Angle within +/-3 deg of experimental; R2 >= 0.986",
+     "tests": [],
+     "status": "green_external",
+     "notes": "Run via scripts/t1_repose.py on cloud GPU; results in docs/report_t1_repose/"},
+
+    {"id": "T1-2", "layer": "physics", "tier": "T1",
+     "title": "Beverloo hopper discharge",
+     "description": "Flat-bottom hopper mass flow rate vs Beverloo correlation across D/d ratios.",
+     "reference": "Beverloo et al., Chem. Eng. Sci. 15 (1961); Nedderman (1992)",
+     "pass_criteria": "C = 0.58-0.65; rate within +/-10%; level-independence < 3%",
+     "tests": [],
+     "status": "green_external",
+     "notes": "Run via scripts/t1_beverloo.py on cloud GPU; results in docs/report_t1_beverloo/"},
+
+    {"id": "T1-3", "layer": "physics", "tier": "T1",
+     "title": "Rotating drum flow regimes",
+     "description": "Transverse flow pattern transitions (slumping/rolling/cascading/cataracting).",
+     "reference": "Mellmann, Powder Tech. 118 (2001); GDR MiDi, EPJE 14 (2004)",
+     "pass_criteria": "Flow regime classification correct; rolling dynamic repose angle +/-3 deg",
+     "tests": [],
+     "status": "not_implemented"},
+
+    {"id": "T1-4", "layer": "physics", "tier": "T1",
+     "title": "Random close packing (monodisperse)",
+     "description": "Radius-growth packer jams near RCP; packing fraction in expected band.",
+     "reference": "Scott & Kilgour, J. Phys. D 2 (1969); RCP ~ 0.634",
+     "pass_criteria": "phi in [0.62, 0.66]",
+     "tests": [
+       "tests/test_t1_packing.py::test_t1_4_random_close_packing",
+       "tests/test_t1_packing.py::test_packing_fraction_analytic_cubic"
+     ],
+     "status": "green"},
+
+    {"id": "T1-5", "layer": "physics", "tier": "T1",
+     "title": "Granular column collapse",
+     "description": "Runout distance vs initial aspect ratio: scaling law comparison.",
+     "reference": "Lube et al., J. Fluid Mech. 508 (2004); Lajeunesse et al., PoF 17 (2005)",
+     "pass_criteria": "Scaling exponent and coefficient within literature band",
+     "tests": [],
+     "status": "in_progress",
+     "notes": "First results in docs/report_t1_collapse/; resolution study ongoing"},
+
+    {"id": "T1-6", "layer": "physics", "tier": "T1",
+     "title": "Silo wall pressure (Janssen)",
+     "description": "Wall pressure saturation depth vs Janssen 1895 analytic.",
+     "reference": "Janssen, Z. Ver. Dtsch. Ing. 39 (1895)",
+     "pass_criteria": "Saturation pressure +/-10%",
+     "tests": [],
+     "status": "not_implemented"},
+
+    {"id": "T1-8", "layer": "physics", "tier": "T1",
+     "title": "Single-sphere sedimentation (drag law)",
+     "description": "Terminal settling velocity vs Stokes/Schiller-Naumann.",
+     "reference": "Stokes analytical; Schiller & Naumann correlation",
+     "pass_criteria": "Terminal velocity error < 2%",
+     "tests": [],
+     "status": "not_implemented",
+     "notes": "Requires CFD-DEM (C stream)"},
+
+    {"id": "T1-9", "layer": "physics", "tier": "T1",
+     "title": "FCC packing: lattice geometry + contact detection (Z=12, phi=0.7405)",
+     "description": "Face-centered cubic sphere packing, two verification phases. Phase 1 (probe-independent): generator geometry (packing fraction pi/(3 sqrt(2))=0.7405, 12 nearest neighbours) + demcore contact detection (interior coordination Z=12 read from sim.ids). Phase 2: isotropic compression in a 6-plate triaxial cell, wall stress via MeshReactionProbe (sigma=|F_normal|/plate_area) -> Hertz bulk constitutive law p~delta^1.5 and bulk modulus K vs FCC affine (Voigt) theory.",
+     "reference": "FCC lattice constants: Kittel, Introduction to Solid State Physics (coordination 12, phi=pi/(3 sqrt(2))). Hertz-FCC effective moduli / K~p^(1/3) scaling: Makse, Gland, Johnson & Schwartz, Phys. Rev. Lett. 83 (1999) 5070.",
+     "pass_criteria": "Phase 1: packing fraction within 1e-4 of pi/(3 sqrt(2))=0.74048; interior coordination Z=12 for all interior spheres. Phase 2: wall pressure p ~ delta^1.5 (Hertz exponent 1.35-1.6); measured/affine-Voigt pressure ratio 0.6-1.0 (FCC near upper bound); six-plate isotropy spread < 0.15; K=(2/3)E* sqrt(delta/R) ~ p^(1/3).",
+     "tests": ["tests/test_t1_fcc.py::TestFccGeometry", "tests/test_t1_fcc.py::TestFccContactDetection", "tests/test_t1_fcc.py::TestTriaxialCellScaffold", "tests/test_t1_fcc.py::TestFccPhase2"],
+     "status": "green",
+     "notes": "Phase 1 + 2 green (7 pytest anchors). Phase 2 uses A's merged section-6 MeshReactionProbe (commit 55d3a79; ISSUES I-6 closed -- was a commit-timing gap, not a defect). Measured p~delta^1.457 (Hertz 1.5), pressure ratio 0.82 (FCC sits just below the affine Voigt bound). Corrections: prior reference (Salomon/Zenodo 10411062) was the T1-10 dataset copy-pasted in error; the 'sigma_zz/sigma_xx=6' criterion was removed (isotropic FCC stress ratio is 1; the triaxial ratio is load-path dependent with no single analytical value)."},
+
+    {"id": "T1-10", "layer": "physics", "tier": "T1",
+     "title": "Rolling clump on inclined plane (analytical angular velocity)",
+     "description": "Two-sphere dumbbell (AR=1.5) on 45-deg incline with tilted gravity. Verifies rolling and sliding regime angular velocities against closed-form torque-balance solution, plus regime transition invariance.",
+     "reference": "Salomon et al., Data in Brief 53 (2024); Zenodo 10.5281/zenodo.10411062",
+     "pass_criteria": "Angular velocity error < 5% vs analytical solution; regime transition spread < 2%",
+     "tests": [
+       "tests/test_t1_rolling_clump.py::TestRollingClump"
+     ],
+     "status": "green",
+     "notes": "Self-consistent verification: uses demcore mass/inertia (no overlap correction) with matching analytical formulas. Three tests: rolling (phi=60), sliding (phi=10), transition invariance (phi=30/60/80)."},
+
+    {"id": "T1-11", "layer": "physics", "tier": "T1",
+     "title": "Inclined plate bulk sliding angle",
+     "description": "Bulk granular sample on inclined plate; measure critical sliding angle and residual material. EDEM calibration kit test geometry.",
+     "reference": "EDEM Inclined Plate Calibration Kit (Altair); Coetzee, Powder Tech. 310 (2017)",
+     "pass_criteria": "Bulk sliding angle within +/-3 deg of calibrated value; residual heap shape qualitatively correct",
+     "tests": [],
+     "status": "planned",
+     "notes": "EDEM kit provides geometry + post-processing scripts; need to define own reference data"},
+
+    {"id": "T1-12", "layer": "physics", "tier": "T1",
+     "title": "Particle segregation in rotating drum (size ratio)",
+     "description": "Binary mixture (size ratio 3:1) in MBD-driven rotating drum; radial segregation index over 10 revolutions. First cross-stream case: F-stream V&V exercising D-stream MBD M0 (revolute + angle driver).",
+     "reference": "Cantelaube & Bideau, Europhys. Lett. 30 (1995); Liao & Hsiau, Powder Tech. 178 (2008)",
+     "pass_criteria": "|S| > 0.05 (measurable segregation); no leakage; sign of S regime-dependent",
+     "tests": [],
+     "status": "green_external",
+     "notes": "Run via scripts/case_drum_segregation.py; results in docs/report_t1_drum/. Measured |S| = 0.069 (within 0.05-0.30 literature band). Observed inverse segregation (large-to-core) consistent with low-Fr boundary regime; mass-dependent damping artefact also plausible — see ISSUES.md."},
+
+    {"id": "T2-1", "layer": "physics", "tier": "T2",
+     "title": "Weak scaling throughput (particle-per-second vs N)",
+     "description": "Measure simulation throughput (pps) at 1k/10k/100k/1M particles. Track regression against recorded baseline.",
+     "reference": "Self-consistency (performance scaling law)",
+     "pass_criteria": "pps within 20% of recorded baseline at each N; no regression > 20%",
+     "tests": [],
+     "status": "planned",
+     "notes": "Baseline from 4090D: 303M pps at 300k (screw conveyor). CPU baseline TBD."},
+
+    {"id": "T2-2", "layer": "physics", "tier": "T2",
+     "title": "Contact detection scaling vs density",
+     "description": "Neighbor-search overhead as fraction of total step time, measured across packing fractions 0.1-0.6.",
+     "reference": "Self-consistency (algorithmic complexity)",
+     "pass_criteria": "Contact search < 40% of total step time at packing fraction 0.5; scales sub-quadratically with N",
+     "tests": [],
+     "status": "planned"},
+
+    {"id": "T3-SCREW", "layer": "physics", "tier": "T3",
+     "title": "Screw conveyor (industrial benchmark)",
+     "description": "300k-particle screw conveyor 10s: steady-state throughput, EDEM geometry import, performance.",
+     "reference": "EDEM benchmark case (public geometry + parameters)",
+     "pass_criteria": "Finite; steady-state throughput converged; 303M pps baseline",
+     "tests": [],
+     "status": "green_external",
+     "notes": "Run via scripts/case_screw_conveyor.py; results in docs/report_screw/"},
+
+    {"id": "T3-CHUTE", "layer": "physics", "tier": "T3",
+     "title": "Transfer chute (belt-to-belt)",
+     "description": "Particle stream from conveyor belt end through chute to receiving belt; measure stream trajectory, impact zone, and deposition pattern.",
+     "reference": "EDEM/Rocky transfer chute tutorial; Roberts, Bulk Solids Handling 23 (2003)",
+     "pass_criteria": "Stream lands within target zone; no spillage; steady-state mass flow rate converged within 5%",
+     "tests": [],
+     "status": "planned",
+     "notes": "Classic EDEM/Rocky demo case; requires mesh boundaries + injection + conveyor belt motion"},
+
+    {"id": "T3-DRUM", "layer": "physics", "tier": "T3",
+     "title": "Rotating drum flow regime classification (industrial scale)",
+     "description": "Large-scale rotating drum at varying speeds; classify flow regime (slumping/rolling/cascading/cataracting) from free-surface profile and velocity field.",
+     "reference": "Mellmann, Powder Tech. 118 (2001); EDEM Rotating Drum Calibration Kit",
+     "pass_criteria": "Correct regime classification at 3+ rotation speeds; dynamic angle of repose within +/-3 deg",
+     "tests": [],
+     "status": "planned",
+     "notes": "Extends T1-3 to industrial scale; EDEM kit provides geometry + automated AoR measurement scripts"},
+
+    {"id": "T3-SCREEN", "layer": "physics", "tier": "T3",
+     "title": "Vibrating screen separation efficiency",
+     "description": "Multi-size feed onto vibrating screen deck; measure screening efficiency and PSD of overflow/underflow streams.",
+     "reference": "Rocky DEM Vibrating Screen tutorial (Ansys 2025 R2); Cleary et al., Minerals Eng. 22 (2009)",
+     "pass_criteria": "Screening efficiency within +/-10% of reference; underflow d50 < mesh aperture; overflow contains < 5% undersize",
+     "tests": [],
+     "status": "planned",
+     "notes": "Rocky provides batch processing + automated post-processing; needs vibrating mesh + PSD + injection"},
+
+    {"id": "T3-HOPPER-FLOW", "layer": "physics", "tier": "T3",
+     "title": "Hopper flow pattern classification (funnel vs mass flow)",
+     "description": "Cylindrical hopper with varying half-angle and wall friction; classify funnel flow vs mass flow and compare to Jenike design chart.",
+     "reference": "Jenike, Gravity Flow of Bulk Solids (1961); LIGGGHTS-PFM hopper examples",
+     "pass_criteria": "Correct flow regime classification; no arching for design conditions; velocity profile shape matches regime",
+     "tests": [],
+     "status": "planned",
+     "notes": "Extends T1-2 Beverloo (discharge rate) to flow pattern classification; LIGGGHTS provides example input scripts"},
+
+
+    {"id": "PHYS-BOND-REG", "layer": "physics", "tier": "T0",
+     "title": "Bond kernel regression guards",
+     "description": "Torsional oscillator frequency, periodic-seam bond direction, inactive-bond freeze, checkpoint preserves periodic+mesh.",
+     "reference": "D6 adversarial review findings",
+     "pass_criteria": "All four regression tests pass",
+     "tests": [
+       "tests/test_bonds_review_fixes.py::test_torsional_oscillator_bounded_and_frequency",
+       "tests/test_bonds_review_fixes.py::test_bond_across_periodic_seam_pulls_together",
+       "tests/test_bonds_review_fixes.py::test_bond_to_inactive_particle_is_frozen",
+       "tests/test_bonds_review_fixes.py::test_checkpoint_preserves_periodic_and_mesh"
+     ],
+     "status": "green"},
+
+    {"id": "PHYS-CLUMP", "layer": "physics", "tier": "T0",
+     "title": "Multi-sphere clumps (rigid clusters)",
+     "description": "Dumbbell free tumble (conservation), floor settling, clump-sphere collision, checkpoint.",
+     "reference": "Conservation laws; rigid-body dynamics with gyroscopic term",
+     "pass_criteria": "Momentum conserved; KE+L conserved in torque-free precession; checkpoint roundtrip bitwise",
+     "tests": [
+       "tests/test_clumps.py::test_clump_free_tumble_conservation",
+       "tests/test_clumps.py::test_clump_settles_on_floor",
+       "tests/test_clumps.py::test_clump_sphere_collision_momentum",
+       "tests/test_clumps.py::test_clump_checkpoint_roundtrip"
+     ],
+     "status": "green"},
+
+    {"id": "PHYS-MATERIAL", "layer": "physics", "tier": "T0",
+     "title": "Multi-material pair-table routing",
+     "description": "Per-particle material index routes correct parameters; combination rules; override API; single-vs-multi path consistency.",
+     "reference": "Hertz E* combination; harmonic-mean G*",
+     "pass_criteria": "Combination rules correct; scalar path bitwise matches; two-species restitution differs",
+     "tests": [
+       "tests/test_materials.py::test_pair_tables_combination_rules",
+       "tests/test_materials.py::test_pair_overrides",
+       "tests/test_materials.py::test_single_material_matches_scalar_path",
+       "tests/test_materials.py::test_two_materials_differ_in_restitution"
+     ],
+     "status": "green"},
+
+    {"id": "PHYS-MESH", "layer": "physics", "tier": "T0",
+     "title": "Triangle-mesh boundary contact",
+     "description": "Mesh floor reproduces box-wall; inclined mesh reproduces friction angle; moving mesh drags sphere; STL hopper contains particles.",
+     "reference": "T0-5 analytic (incline); T0-14 scope (mesh geometry)",
+     "pass_criteria": "Floor state matches box-wall; friction angle correct; drag displacement > 0; hopper contains",
+     "tests": [
+       "tests/test_mesh_boundary.py::test_mesh_floor_matches_box_floor",
+       "tests/test_mesh_boundary.py::test_mesh_incline_static_below_angle",
+       "tests/test_mesh_boundary.py::test_mesh_incline_slides_above_angle",
+       "tests/test_mesh_boundary.py::test_mesh_moving_floor_drags_sphere",
+       "tests/test_mesh_boundary.py::test_load_stl_and_contain_in_hopper"
+     ],
+     "status": "green"},
+
+    {"id": "PHYS-MULTIMESH", "layer": "physics", "tier": "T0",
+     "title": "Multi-mesh boundaries",
+     "description": "Two stacked plates (nearest wins); static floor + rotating paddle (per-mesh motion); checkpoint roundtrip.",
+     "reference": "Self-consistency",
+     "pass_criteria": "Sphere rests on upper plate; paddle sweeps sphere; checkpoint preserves both meshes",
+     "tests": [
+       "tests/test_multi_mesh.py::test_two_plates_rest_on_upper",
+       "tests/test_multi_mesh.py::test_static_floor_with_rotating_paddle",
+       "tests/test_multi_mesh.py::test_checkpoint_two_meshes_roundtrip"
+     ],
+     "status": "green"},
+
+    {"id": "PHYS-OPENFACE", "layer": "physics", "tier": "T0",
+     "title": "Domain outflow (open faces)",
+     "description": "EDEM-style particle deletion on exit: becomes INACTIVE, counted, stops interacting.",
+     "reference": "EDEM semantics",
+     "pass_criteria": "Falls through; removed_count correct; stopped interacting; periodic+open conflict rejected",
+     "tests": [
+       "tests/test_open_faces.py::test_falls_through_open_floor_and_is_removed",
+       "tests/test_open_faces.py::test_closed_faces_still_wall",
+       "tests/test_open_faces.py::test_removed_particles_stop_interacting",
+       "tests/test_open_faces.py::test_schema_rejects_periodic_open_conflict"
+     ],
+     "status": "green"},
+
+    {"id": "PHYS-INJECT", "layer": "physics", "tier": "T0",
+     "title": "Particle injection and INACTIVE mask",
+     "description": "Inactive particles are inert; injector rate accurate; overlap-free birth; stream settles.",
+     "reference": "Self-consistency (injection semantics)",
+     "pass_criteria": "Rate within 15%; min pairwise distance >= 2R; settled fraction > 80%",
+     "tests": [
+       "tests/test_injector.py::test_inactive_particles_are_inert",
+       "tests/test_injector.py::test_injector_rate_and_separation",
+       "tests/test_injector.py::test_injector_overlap_free_birth",
+       "tests/test_injector.py::test_injector_end_to_end_settles"
+     ],
+     "status": "green"},
+
+    {"id": "PHYS-PSD", "layer": "physics", "tier": "T0",
+     "title": "Particle size distributions",
+     "description": "Fixed/uniform/normal/lognormal PSD: KS test vs analytic CDF, bounds, moments, reproducibility, polydisperse packing.",
+     "reference": "Kolmogorov-Smirnov test; truncated distribution theory",
+     "pass_criteria": "KS distance < 0.012; moments recovered; pack_poly overlap < 2%",
+     "tests": [
+       "tests/test_psd.py::test_sampler_matches_analytic_cdf",
+       "tests/test_psd.py::test_sampler_respects_bounds",
+       "tests/test_psd.py::test_sampler_moments_recovered",
+       "tests/test_psd.py::test_sampler_std_pins_transform_independent",
+       "tests/test_psd.py::test_sampler_reproducible",
+       "tests/test_psd.py::test_fixed_distribution_degenerates",
+       "tests/test_psd.py::test_sampler_rejects_empty_truncation_window",
+       "tests/test_psd.py::test_pack_poly_jams_loudly",
+       "tests/test_psd.py::test_pack_poly_rejects_impossible_phi",
+       "tests/test_psd.py::test_pack_poly_rejects_oversize_sphere",
+       "tests/test_psd.py::test_pack_poly_honors_radii"
+     ],
+     "status": "green"},
+
+
+    {"id": "AGENT-SCHEMA", "layer": "agent", "tier": "gate",
+     "title": "Scene schema export and self-description",
+     "description": "JSON Schema is well-formed, contains all component models, and is self-describing for an agent to discover the input space.",
+     "reference": "JSON Schema spec; demcore schema completeness",
+     "pass_criteria": "Title=Scene; contains all component defs; export is valid JSON Schema",
+     "tests": [
+       "tests/test_schema_runner.py::test_json_schema_export",
+       "tests/test_psd.py::test_json_schema_encodes_exclusivity"
+     ],
+     "status": "green"},
+
+    {"id": "AGENT-VALIDATE", "layer": "agent", "tier": "gate",
+     "title": "Scene validation with field-addressed errors",
+     "description": "Agent can submit invalid scenes and get precise, field-addressed errors to self-correct.",
+     "reference": "Pydantic validation; demcore domain rules",
+     "pass_criteria": "Unknown material caught; bad domain caught; missing kn caught; PSD errors caught; all schema validation errors surfaced",
+     "tests": [
+       "tests/test_schema_runner.py::test_validation_field_errors",
+       "tests/test_psd.py::test_schema_validation_errors",
+       "tests/test_psd.py::test_schema_size_distribution_errors",
+       "tests/test_codex_006.py::test_packed_bed_rejects_inverted_region",
+       "tests/test_codex_006.py::test_explicit_particles_reject_velocity_count_mismatch",
+       "tests/test_codex_006.py::test_injector_rejects_disk_too_small_for_lattice_capacity",
+       "tests/test_codex_006.py::test_scene_rejects_packed_bed_region_outside_domain",
+       "tests/test_codex_006.py::test_runner_rejects_frame_interval_smaller_than_dt",
+       "tests/test_codex_006.py::test_runner_rejects_zero_step_duration"
+     ],
+     "status": "green"},
+
+    {"id": "AGENT-RUN", "layer": "agent", "tier": "gate",
+     "title": "Scene run end-to-end (JSON in, report out)",
+     "description": "Agent submits a valid Scene JSON; runner executes and returns a machine-readable report with counts, energy, finiteness.",
+     "reference": "Runner contract",
+     "pass_criteria": "Report has finite=True, n_particles > 0, energy_history populated",
+     "tests": [
+       "tests/test_schema_runner.py::test_run_json_end_to_end_injector",
+       "tests/test_psd.py::test_runner_polydisperse_injector_end_to_end",
+       "tests/test_psd.py::test_runner_packed_bed_with_size"
+     ],
+     "status": "green"},
+
+    {"id": "AGENT-ROUNDTRIP", "layer": "agent", "tier": "gate",
+     "title": "Scene JSON round-trip idempotency",
+     "description": "validate(dump(scene)) stays valid: agents archive scenes via model_dump and resubmit them.",
+     "reference": "Agent workflow contract",
+     "pass_criteria": "model_dump -> model_validate succeeds; model_dump_json -> model_validate_json succeeds",
+     "tests": ["tests/test_psd.py::test_scene_round_trip_idempotent"],
+     "status": "green"},
+
+    {"id": "AGENT-EXAMPLES", "layer": "agent", "tier": "gate",
+     "title": "Example scene library (executable documentation)",
+     "description": "Every example scene validates against the schema and runs sanely (shortened for gate).",
+     "reference": "Self-consistency (examples = API spec)",
+     "pass_criteria": "All examples validate; all examples run finite with n_particles > 0",
+     "tests": [
+       "tests/test_examples.py::test_examples_exist",
+       "tests/test_examples.py::test_example_validates",
+       "tests/test_examples.py::test_example_runs_shortened"
+     ],
+     "status": "green",
+     "notes": "Parametrized over 6 example scenes"},
+
+    {"id": "AGENT-LOOP", "layer": "agent", "tier": "gate",
+     "title": "Full agent loop (schema -> validate -> run -> query -> verdict)",
+     "description": "End-to-end agent workflow: discover schema, generate scene, validate, run, query multiple state aspects, make verdict.",
+     "reference": "Agent-native architecture (README)",
+     "pass_criteria": "All six steps return structured data; verdict inputs are actionable",
+     "tests": [
+       "tests/test_agent_loop.py::TestAgentFullLoop",
+       "tests/test_agent_loop.py::TestAgentErrorRecovery",
+       "tests/test_agent_loop.py::TestAgentQueryAllModes"
+     ],
+     "status": "green"},
+
+
+    {"id": "MCP-SCHEMA", "layer": "mcp", "tier": "gate",
+     "title": "MCP get_scene_schema tool",
+     "description": "The MCP schema tool returns a complete JSON Schema that an agent can use to learn the input space.",
+     "reference": "MCP server contract",
+     "pass_criteria": "Returns dict with title=Scene",
+     "tests": ["tests/test_mcp_tools.py::test_schema_tool"],
+     "status": "green"},
+
+    {"id": "MCP-VALIDATE", "layer": "mcp", "tier": "gate",
+     "title": "MCP validate_scene tool",
+     "description": "Validates good scenes (valid=True) and rejects bad ones with field-addressed errors.",
+     "reference": "MCP server contract",
+     "pass_criteria": "Good scene valid; bad scene invalid with error mentioning the bad field",
+     "tests": ["tests/test_mcp_tools.py::test_validate_tool_good_and_bad"],
+     "status": "green"},
+
+    {"id": "MCP-RUN-QUERY", "layer": "mcp", "tier": "gate",
+     "title": "MCP run_scene + query_state cycle",
+     "description": "Run a scene through MCP, then query state: particles finite, time advanced, bounds sensible.",
+     "reference": "MCP server contract",
+     "pass_criteria": "Report finite; n_active correct; query returns time > 0 and valid bounds",
+     "tests": ["tests/test_mcp_tools.py::test_run_query_cycle"],
+     "status": "green"},
+
+    {"id": "MCP-VV-GATE", "layer": "mcp", "tier": "gate",
+     "title": "MCP run_vv_gate tool",
+     "description": "The V&V gate tool runs the test suite and returns structured green/fail status.",
+     "reference": "MCP server contract",
+     "pass_criteria": "Returns {green: bool, exit_code: int, summary: list}",
+     "tests": ["tests/test_agent_loop.py::TestMCPVVGate::test_vv_gate_returns_structured_result"],
+     "status": "green"},
+
+
+    {"id": "INT-CHECKPOINT", "layer": "integration", "tier": "gate",
+     "title": "Checkpoint / restart integrity",
+     "description": "Save/load preserves all state (positions, velocities, contact history, bonds, periodic flags, mesh boundaries).",
+     "reference": "Checkpoint contract",
+     "pass_criteria": "Bit-identical continuation; contact history preserved; periodic+mesh survive",
+     "tests": [
+       "tests/test_checkpoint.py::test_restart_matches_uninterrupted",
+       "tests/test_checkpoint.py::test_restart_preserves_contact_history",
+       "tests/test_bonds_review_fixes.py::test_checkpoint_preserves_periodic_and_mesh",
+       "tests/test_clumps.py::test_clump_checkpoint_roundtrip",
+       "tests/test_multi_mesh.py::test_checkpoint_two_meshes_roundtrip"
+     ],
+     "status": "green"},
+
+    {"id": "INT-H5IO", "layer": "integration", "tier": "gate",
+     "title": "HDF5 I/O (clean-room format)",
+     "description": "Write/read cycle: 3-frame settling, root attributes, ParaView compatibility.",
+     "reference": "docs/result_format_spec.md",
+     "pass_criteria": "Frames round-trip; attrs present; h5py re-open succeeds",
+     "tests": [
+       "tests/test_h5io.py::test_h5_write_read_three_frame_settling",
+       "tests/test_h5io.py::test_h5_root_attrs_and_topology",
+       "tests/test_h5io.py::test_h5py_paraview_smoke_reopen_and_visit_datasets",
+       "tests/test_codex_006.py::test_runner_writes_h5_frames_and_times"
+     ],
+     "status": "green"},
+
+    {"id": "INT-MESH-ASSETS", "layer": "integration", "tier": "gate",
+     "title": "Mesh geometry assets (STL self-checks)",
+     "description": "Generated STL assets: valid triangles, correct normals, bounding boxes match, normals point into particle domain.",
+     "reference": "gen_mesh_assets.py specifications",
+     "pass_criteria": "All 6 meshes valid; normals correct; bboxes match; boundary simulation works",
+     "tests": [
+       "tests/test_mesh_assets.py::test_generator_docstring_declares_normal_convention_and_marker",
+       "tests/test_mesh_assets.py::test_mesh_files_exist_nonempty_and_have_valid_triangles",
+       "tests/test_mesh_assets.py::test_bounding_boxes_match_default_parameters",
+       "tests/test_mesh_assets.py::test_flat_and_inclined_plate_normals_point_to_particle_side",
+       "tests/test_mesh_assets.py::test_hopper_normals_point_into_internal_particle_domain",
+       "tests/test_mesh_assets.py::test_drum_normals_point_inward_and_mesh_is_closed",
+       "tests/test_mesh_assets.py::test_chute_normals_point_into_open_flow_domain",
+       "tests/test_mesh_assets.py::test_box_open_normals_point_inside_and_top_is_open",
+       "tests/test_mesh_assets.py::test_mesh_boundary_closed_state_matches_geometry"
+     ],
+     "status": "green"},
+
+    {"id": "INT-PSD-WIRING", "layer": "integration", "tier": "gate",
+     "title": "PSD schema-to-runner wiring",
+     "description": "Size distributions wire correctly through schema/runner: explicit radii, packed bed, injector; per-particle mass consistent; k_slots auto-sized.",
+     "reference": "Schema-runner integration contract",
+     "pass_criteria": "Radii preserved; mass = 4/3 pi rho r^3; k_slots scaled; RNG streams independent",
+     "tests": [
+       "tests/test_psd.py::test_explicit_radii_wiring",
+       "tests/test_psd.py::test_k_slots_sized_from_psd_spread",
+       "tests/test_psd.py::test_injector_radii_use_independent_stream"
+     ],
+     "status": "green"}
+  ]
+}
