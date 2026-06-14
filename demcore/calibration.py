@@ -6,11 +6,15 @@ observables they should reproduce, and (optionally) the measured target values.
 It is the agent-native entry point to demcore's differentiable capability —
 `compute_gradient` / `run_calibration` (MCP) consume exactly this object.
 
-Honest scope (G-line, 2026-06-13): the only wired observable family is the
-two-phase CFD-DEM fluidised bed (Case 4b) — steady-state excess pressure drop,
-calibrating the Gidaspow/Ergun coefficients.  The schema is built to extend
-(observables and parameters resolve through registries), but ships with one
-proven family.  Anything else fails loudly at `resolve` time, never silently.
+Multi-physics scope (G-line + D-line, 2026-06-13): two observable families are
+wired, each backed by a proven fixed-point adjoint:
+  - `fluidbed_excess_dp` — two-phase CFD-DEM fluidised bed (Case 4b), steady
+    excess Δp, calibrating Gidaspow/Ergun coefficients (loop/work/adjoint_steady).
+  - `fem_deflection`     — quasi-static FEM body, probe deflection, calibrating
+    elastic material (E, ν) (loop_dfem/work/adjoint_fem, symmetric-K CG adjoint).
+A family is selected by the observable `type`; parameters and the scene must
+match it.  New families plug in through the registries below (one observable
+type + one adjoint backend) — anything unregistered fails loudly, never silently.
 
 Design goals mirror `demcore.schema`: one validated object, machine-discoverable
 (`json_schema()`), SI units with field descriptions, field-addressed errors.
@@ -24,19 +28,29 @@ import numpy as np
 from pydantic import BaseModel, Field, model_validator
 
 # ---------------------------------------------------------------------------
-# registries — the only extensibility seams (observable family, parameter slot)
+# registries — the extensibility seams (observable family, parameter slot, scene)
 # ---------------------------------------------------------------------------
 
-# parameter target -> index into TwoPhaseFluid3D.params (the calibratable leaf)
-PARAM_TARGETS = {
-    "gidaspow_viscous": 0,    # params[0]=150  Ergun viscous (laminar) coefficient
-    "gidaspow_inertial": 1,   # params[1]=1.75 Ergun inertial (turbulent) coefficient
+# parameter target -> (observable family, local theta index within that family)
+PARAM_REGISTRY = {
+    "gidaspow_viscous":  ("fluidbed_excess_dp", 0),   # two_phase.params[0]=150 Ergun viscous
+    "gidaspow_inertial": ("fluidbed_excess_dp", 1),   # two_phase.params[1]=1.75 Ergun inertial
+    "youngs_modulus":    ("fem_deflection", 0),        # FEM (E, nu) leaf -> E
+    "poisson_ratio":     ("fem_deflection", 1),        # FEM (E, nu) leaf -> nu
 }
 
-# observable type -> readout family (only the fluidised-bed excess Δp for now)
+# observable type -> human description
 OBSERVABLE_TYPES = {
     "fluidbed_excess_dp": "steady inlet excess pressure drop, p_face - rho_f*g*L [Pa]",
+    "fem_deflection": "quasi-static probe-node deflection of a loaded FEM body [m]",
 }
+
+# observable family -> which CalibrationSpec scene field it consumes
+FAMILY_SCENE = {"fluidbed_excess_dp": "fluidbed", "fem_deflection": "solid"}
+
+# backward-compatible alias: the fluidbed parameter -> two_phase.params index map
+PARAM_TARGETS = {t: i for t, (fam, i) in PARAM_REGISTRY.items()
+                 if fam == "fluidbed_excess_dp"}
 
 
 class FluidbedScene(BaseModel):
@@ -101,19 +115,42 @@ class FluidbedScene(BaseModel):
         return eps
 
 
+class SolidScene(BaseModel):
+    """Declarative Tet4 elastic column for FEM material calibration (D-line).
+
+    A column fixed at the bottom, a downward load distributed on the top nodes;
+    the observable is the top-centre node deflection.  Geometry generates the
+    canonical `fem_diff.d1_scene` dict; the adjoint (symmetric-K CG) is
+    geometry-general, so any size is valid (unlike the fluidbed family)."""
+    width: float = Field(0.04, gt=0, description="m; column cross-section side a")
+    height: float = Field(0.08, gt=0, description="m; column height H")
+    n_axial: int = Field(8, ge=1, description="axial element layers")
+    rho: float = Field(1000.0, gt=0, description="kg/m^3; density (inertia only, quasi-static L)")
+    youngs_modulus: float = Field(1.0e7, gt=0, description="Pa; init E (overridden by a param)")
+    poisson_ratio: float = Field(0.0, ge=0, lt=0.5, description="init nu (overridden by a param)")
+    device: Literal["cpu", "cuda"] = Field("cpu", description="solver device")
+
+    def scene_dict(self, load: float) -> dict:
+        """Build the fem_diff scene dict at a given applied load (N)."""
+        from demcore.solid.fem_diff import d1_scene
+        return d1_scene(a=self.width, H=self.height, nz=self.n_axial,
+                        F=float(load), rho=self.rho,
+                        device=None if self.device == "cpu" else self.device)
+
+
 class CalibrationParameter(BaseModel):
     """One unknown coefficient to fit."""
     name: str = Field(..., description="human label, e.g. 'Ergun viscous'")
-    target: str = Field(..., description=f"calibration slot; one of {list(PARAM_TARGETS)}")
+    target: str = Field(..., description=f"calibration slot; one of {list(PARAM_REGISTRY)}")
     init: float = Field(..., description="initial guess (forward uses this value)")
     lower: Optional[float] = Field(None, description="optional lower bound")
     upper: Optional[float] = Field(None, description="optional upper bound")
 
     @model_validator(mode="after")
     def _check(self):
-        if self.target not in PARAM_TARGETS:
+        if self.target not in PARAM_REGISTRY:
             raise ValueError(f"unknown parameter target '{self.target}'; "
-                             f"known: {list(PARAM_TARGETS)}")
+                             f"known: {list(PARAM_REGISTRY)}")
         if (self.lower is not None and self.upper is not None
                 and self.upper <= self.lower):
             raise ValueError(f"parameter '{self.name}': upper must exceed lower")
@@ -121,9 +158,13 @@ class CalibrationParameter(BaseModel):
 
 
 class OperatingPoint(BaseModel):
-    """One experimental condition: a superficial velocity and (for calibration)
-    the measured observable value to reproduce."""
-    u_s: float = Field(..., gt=0, description="superficial velocity m/s")
+    """One experimental condition + (for calibration) the measured observable to
+    reproduce.  The swept control is family-specific: `u_s` (fluidbed superficial
+    velocity) or `load` (fem applied load)."""
+    u_s: Optional[float] = Field(None, gt=0,
+                                 description="superficial velocity m/s (fluidbed family)")
+    load: Optional[float] = Field(None,
+                                  description="applied load N (fem_deflection family)")
     target: Optional[float] = Field(None, description="measured observable value "
                                                       "(required to calibrate)")
 
@@ -148,6 +189,7 @@ class CalibrationSpec(BaseModel):
     schema_version: Literal["0.1"] = "0.1"
     description: str = ""
     fluidbed: FluidbedScene = FluidbedScene()
+    solid: Optional[SolidScene] = None
     parameters: List[CalibrationParameter] = Field(..., min_length=1)
     observables: List[Observable] = Field(..., min_length=1)
     method: Literal["gauss_newton"] = "gauss_newton"
@@ -161,11 +203,26 @@ class CalibrationSpec(BaseModel):
             if p.target in seen:
                 raise ValueError(f"duplicate parameter target '{p.target}'")
             seen.add(p.target)
+        fam = self.family()                          # single, known family
+        for p in self.parameters:
+            if PARAM_REGISTRY[p.target][0] != fam:
+                raise ValueError(f"parameter '{p.target}' belongs to family "
+                                 f"'{PARAM_REGISTRY[p.target][0]}', not the "
+                                 f"observable family '{fam}'")
+        scene_attr = FAMILY_SCENE[fam]
+        if getattr(self, scene_attr) is None:
+            raise ValueError(f"observable family '{fam}' needs a '{scene_attr}' scene")
         return self
 
+    def family(self) -> str:
+        fams = {o.type for o in self.observables}
+        if len(fams) != 1:
+            raise ValueError(f"all observables must share one family; got {fams}")
+        return fams.pop()
+
     def param_indices(self) -> List[int]:
-        """params[] indices for the unknowns, in declared order."""
-        return [PARAM_TARGETS[p.target] for p in self.parameters]
+        """Local theta indices (within the family) for the unknowns, in order."""
+        return [PARAM_REGISTRY[p.target][1] for p in self.parameters]
 
 
 def json_schema() -> dict:
@@ -174,9 +231,9 @@ def json_schema() -> dict:
     return CalibrationSpec.model_json_schema()
 
 
-# ---------------------------------------------------------------------------
-# forward backend (G0) — declarative scene -> observed values
-# ---------------------------------------------------------------------------
+# ===========================================================================
+# fluidbed family (Case 4b) — forward + adjoint backend
+# ===========================================================================
 
 def _build_fluid(fb: FluidbedScene, params: np.ndarray, u_s: float):
     """Construct a TwoPhaseFluid3D from the declarative scene at one operating
@@ -206,42 +263,6 @@ def _excess_dp(f, fb: FluidbedScene) -> float:
     return float(p_face - fb.rho_f * fb.g * fb.height)
 
 
-def evaluate_observables(spec: CalibrationSpec,
-                         steady_tol: float = 1e-9,
-                         max_steps: int = 12000,
-                         check_every: int = 50) -> dict:
-    """Forward model: run each observable at each operating point and return the
-    predicted values (no gradients).  Returns
-    {observable_name: {'type', 'u_s': [...], 'value': [...], 'target': [...]}}."""
-    fb = spec.fluidbed
-    params = _full_params(spec)
-    out = {}
-    for obs in spec.observables:
-        if obs.type != "fluidbed_excess_dp":
-            raise ValueError(f"observable type '{obs.type}' not wired in the "
-                             f"forward backend (known: ['fluidbed_excess_dp'])")
-        us, vals, tgts = [], [], []
-        for op in obs.operating_points:
-            f = _build_fluid(fb, params, op.u_s)
-            f.run_to_steady(steady_tol=steady_tol, max_steps=max_steps,
-                            check_every=check_every)
-            us.append(op.u_s)
-            vals.append(_excess_dp(f, fb))
-            tgts.append(op.target)
-        out[obs.name] = {"type": obs.type, "u_s": us, "value": vals, "target": tgts}
-    return out
-
-
-# ---------------------------------------------------------------------------
-# gradient backend (G1) — declarative scene -> exact dObservable/dParameter
-#
-# Bridges to the PROVEN fixed-point adjoint (loop/work/adjoint_steady, L2b
-# double-blind rel ~1e-6).  v0.1 honest scope: the adjoint is validated only at
-# the bed geometry below.  The forward (above) runs at any geometry; gradients
-# require the validated bed, else we raise — never a silent wrong gradient.
-# Promoting a geometry-general adjoint into demcore/fluid/ is a planned hardening.
-# ---------------------------------------------------------------------------
-
 # the adjoint-validated configuration (matches loop/work/adjoint_step constants)
 VALIDATED_FLUIDBED = dict(rho_f=1000.0, mu_f=1.0e-3, rho_p=2500.0, g=9.81,
                           particle_radius=5.0e-4, spacing=2.1,
@@ -266,7 +287,7 @@ def _require_validated_geometry(fb: FluidbedScene) -> None:
             "freely; geometry is fixed for now.)")
 
 
-def _adjoint_grad_fn():
+def _fluidbed_adjoint_grad_fn():
     """Import the proven steady fixed-point adjoint (lazy; sets up sys.path)."""
     import sys
     wpath = os.path.abspath(os.path.join(os.path.dirname(__file__),
@@ -277,22 +298,36 @@ def _adjoint_grad_fn():
     return steady_adjoint_grad
 
 
-def compute_jacobian(spec: CalibrationSpec) -> dict:
-    """Exact dObservable/dParameter at the current parameter values, via the
-    fixed-point adjoint (no finite differencing).  Returns
-    {observable_name: {'type','parameters','u_s','value','target','jacobian'}}
-    where jacobian[i] is the gradient row at operating point i, ordered by the
-    declared parameters."""
+# legacy alias (kept for callers that imported the old private name)
+_adjoint_grad_fn = _fluidbed_adjoint_grad_fn
+
+
+def _fluidbed_forward(spec, steady_tol, max_steps, check_every) -> dict:
+    fb = spec.fluidbed
+    params = _full_params(spec)
+    out = {}
+    for obs in spec.observables:
+        us, vals, tgts = [], [], []
+        for op in obs.operating_points:
+            f = _build_fluid(fb, params, op.u_s)
+            f.run_to_steady(steady_tol=steady_tol, max_steps=max_steps,
+                            check_every=check_every)
+            us.append(op.u_s)
+            vals.append(_excess_dp(f, fb))
+            tgts.append(op.target)
+        out[obs.name] = {"type": obs.type, "u_s": us, "value": vals, "target": tgts}
+    return out
+
+
+def _fluidbed_jacobian(spec) -> dict:
     _require_validated_geometry(spec.fluidbed)
-    grad_fn = _adjoint_grad_fn()
+    grad_fn = _fluidbed_adjoint_grad_fn()
     pvals = {p.target: p.init for p in spec.parameters}
     t0 = pvals.get("gidaspow_viscous", 150.0)
     t1 = pvals.get("gidaspow_inertial", 1.75)
     idxs = spec.param_indices()                 # subset of {0:viscous, 1:inertial}
     out = {}
     for obs in spec.observables:
-        if obs.type != "fluidbed_excess_dp":
-            raise ValueError(f"observable type '{obs.type}' has no adjoint backend")
         us, vals, tgts, jac = [], [], [], []
         for op in obs.operating_points:
             g0, g1, excess, _info, _hist = grad_fn(t0, t1, u_s=op.u_s)
@@ -307,20 +342,109 @@ def compute_jacobian(spec: CalibrationSpec) -> dict:
     return out
 
 
-# ---------------------------------------------------------------------------
-# calibration backend (G2) — declarative scene -> fitted parameters
+# ===========================================================================
+# fem family (D-line) — forward + symmetric-K adjoint backend
+# ===========================================================================
+
+def _fem_adjoint_grad_fn():
+    """Import the proven symmetric-K FEM adjoint (lazy; sets up sys.path)."""
+    import sys
+    wpath = os.path.abspath(os.path.join(os.path.dirname(__file__),
+                                         "..", "loop_dfem", "work"))
+    if wpath not in sys.path:
+        sys.path.insert(0, wpath)
+    from adjoint_fem import fem_adjoint_grad
+    return fem_adjoint_grad
+
+
+def _fem_theta(spec):
+    sc = spec.solid
+    pvals = {p.target: p.init for p in spec.parameters}
+    E = pvals.get("youngs_modulus", sc.youngs_modulus)
+    nu = pvals.get("poisson_ratio", sc.poisson_ratio)
+    return float(E), float(nu)
+
+
+def _fem_forward(spec) -> dict:
+    from demcore.solid.fem_diff import fem_forward
+    sc = spec.solid
+    E, nu = _fem_theta(spec)
+    out = {}
+    for obs in spec.observables:
+        loads, vals, tgts = [], [], []
+        for op in obs.operating_points:
+            fwd = fem_forward(sc.scene_dict(op.load), (E, nu))
+            loads.append(op.load)
+            vals.append(float(fwd["L"]))
+            tgts.append(op.target)
+        out[obs.name] = {"type": obs.type, "load": loads, "value": vals, "target": tgts}
+    return out
+
+
+def _fem_jacobian(spec) -> dict:
+    grad_fn = _fem_adjoint_grad_fn()
+    sc = spec.solid
+    E, nu = _fem_theta(spec)
+    idxs = spec.param_indices()                 # subset of {0:E, 1:nu}
+    out = {}
+    for obs in spec.observables:
+        loads, vals, tgts, jac = [], [], [], []
+        for op in obs.operating_points:
+            r = grad_fn(sc.scene_dict(op.load), theta=(E, nu))
+            full = {0: float(r["dL_dE"]), 1: float(r["dL_dnu"])}
+            loads.append(op.load)
+            vals.append(float(r["L"]))
+            tgts.append(op.target)
+            jac.append([full[i] for i in idxs])
+        out[obs.name] = {"type": obs.type,
+                         "parameters": [p.name for p in spec.parameters],
+                         "load": loads, "value": vals, "target": tgts, "jacobian": jac}
+    return out
+
+
+# ===========================================================================
+# public dispatchers (family-agnostic) — what the MCP tools call
+# ===========================================================================
+
+_FORWARD = {"fluidbed_excess_dp": None, "fem_deflection": _fem_forward}
+_JACOBIAN = {"fluidbed_excess_dp": _fluidbed_jacobian, "fem_deflection": _fem_jacobian}
+
+
+def evaluate_observables(spec: CalibrationSpec,
+                         steady_tol: float = 1e-9,
+                         max_steps: int = 12000,
+                         check_every: int = 50) -> dict:
+    """Forward model: predict each observable at each operating point (no
+    gradients).  Dispatches on the observable family.  Returns
+    {observable_name: {'type', <control>: [...], 'value': [...], 'target': [...]}}."""
+    fam = spec.family()
+    if fam == "fluidbed_excess_dp":
+        return _fluidbed_forward(spec, steady_tol, max_steps, check_every)
+    return _FORWARD[fam](spec)
+
+
+def compute_jacobian(spec: CalibrationSpec) -> dict:
+    """Exact dObservable/dParameter at the current parameter values, via the
+    family's fixed-point adjoint (no finite differencing).  Returns
+    {observable_name: {'type','parameters',<control>,'value','target','jacobian'}}
+    where jacobian[i] is the gradient row at operating point i, ordered by the
+    declared parameters."""
+    return _JACOBIAN[spec.family()](spec)
+
+
+# ===========================================================================
+# calibration backend (G2/D3) — declarative scene -> fitted parameters
 #
 # Gradient-driven Gauss-Newton on the adjoint Jacobian (case4b_invert logic,
-# generalised to read parameters/observables/targets from the spec).  Column
-# scaling by parameter magnitude conditions JᵀJ when the unknowns span orders
-# of magnitude (e.g. viscous ~150 vs inertial ~1.75).
-# ---------------------------------------------------------------------------
+# generalised to read parameters/observables/targets from the spec; family-
+# agnostic).  Column scaling by parameter magnitude conditions JᵀJ when the
+# unknowns span orders of magnitude (viscous ~150 vs inertial ~1.75; E ~1e7).
+# ===========================================================================
 
 def run_calibration(spec: CalibrationSpec, verbose: bool = False) -> dict:
     """Fit the unknown parameters to the measured targets by Gauss-Newton over
     the adjoint Jacobian.  Every operating point must carry a `target`.  Returns
     {parameters, fitted, converged, iterations, residual_norm, history}."""
-    _require_validated_geometry(spec.fluidbed)
     if any(op.target is None for obs in spec.observables
            for op in obs.operating_points):
         raise ValueError("run_calibration needs a `target` on every operating point")
