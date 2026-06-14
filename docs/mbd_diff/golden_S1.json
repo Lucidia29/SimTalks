@@ -1,0 +1,60 @@
+{
+ "config": "CAL",
+ "leaves": [
+  "kn",
+  "mu",
+  "mu_r"
+ ],
+ "baseline_params": [
+  20000.0,
+  0.6,
+  0.15
+ ],
+ "baseline_observables": {
+  "traction": 0.07851882474460348,
+  "sinkage_mm": 3.48329096215097
+ },
+ "h_rels": [
+  0.015,
+  0.007
+ ],
+ "jacobian_per_h": [
+  {
+   "traction/kn": -1.573385717540917e-05,
+   "traction/mu": 0.3226524859756037,
+   "traction/mu_r": -0.2697595934809932,
+   "sinkage_mm/kn": -3.854140562447063e-06,
+   "sinkage_mm/mu": -2.0551060320950083,
+   "sinkage_mm/mu_r": -13.74882752392407
+  },
+  {
+   "traction/kn": -3.788489489128075e-05,
+   "traction/mu": 0.5608735219441984,
+   "traction/mu_r": 2.0765736641552315,
+   "sinkage_mm/kn": -1.8381780713532802e-05,
+   "sinkage_mm/mu": -2.2393926128670065,
+   "sinkage_mm/mu_r": -20.388052962213298
+  }
+ ],
+ "jacobian": {
+  "traction/kn": -1.573385717540917e-05,
+  "traction/mu": 0.3226524859756037,
+  "traction/mu_r": -0.2697595934809932,
+  "sinkage_mm/kn": -3.854140562447063e-06,
+  "sinkage_mm/mu": -2.0551060320950083,
+  "sinkage_mm/mu_r": -13.74882752392407
+ },
+ "signs_ok": {
+  "sinkage_mm/kn": true,
+  "sinkage_mm/mu": true,
+  "sinkage_mm/mu_r": true
+ },
+ "sign_stable": true,
+ "clean_anchor": [
+  "sinkage_mm",
+  "mu"
+ ],
+ "clean_anchor_rtol": 0.08229310917305534,
+ "consistent": true,
+ "n_grains": 315
+}
