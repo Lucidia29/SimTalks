@@ -83,6 +83,47 @@ def _diff_internal_force(
 
 
 @wp.kernel
+def _diff_internal_force_pe(
+    x: wp.array(dtype=wp.vec3d),
+    X: wp.array(dtype=wp.vec3d),
+    conn: wp.array2d(dtype=wp.int32),
+    grad_N: wp.array2d(dtype=wp.vec3d),
+    vol: wp.array(dtype=wp.float64),
+    E_elem: wp.array(dtype=wp.float64),       # per-element Young's modulus
+    nu_arr: wp.array(dtype=wp.float64),       # shared Poisson ratio (len 1)
+    fe: wp.array2d(dtype=wp.vec3d),
+):
+    """Per-element-modulus variant of _diff_internal_force (SIMP topopt, D-line).
+
+    Identical strain/stress path to _diff_internal_force, but the Lame pair is
+    formed from a PER-ELEMENT modulus E_elem[e] (shared nu). This is the minimal
+    extension needed for density-modulated material E_e = E(rho_e); the original
+    single-(E,nu) kernel is left untouched so the existing adjoint_fem keeps its
+    fixed launch signature. E_elem is the differentiable leaf the SIMP closed-
+    form sensitivity reads (autodiff not required — sensitivity is analytic)."""
+    e = wp.tid()
+    E = E_elem[e]
+    nu = nu_arr[0]
+    mu = E / (wp.float64(2.0) * (wp.float64(1.0) + nu))
+    lam = E * nu / ((wp.float64(1.0) + nu) * (wp.float64(1.0) - wp.float64(2.0) * nu))
+    n0 = conn[e, 0]
+    u0 = x[n0] - X[n0]
+    H = wp.mat33d(wp.float64(0.0), wp.float64(0.0), wp.float64(0.0),
+                  wp.float64(0.0), wp.float64(0.0), wp.float64(0.0),
+                  wp.float64(0.0), wp.float64(0.0), wp.float64(0.0))
+    for b in range(4):
+        nb = conn[e, b]
+        ub = (x[nb] - X[nb]) - u0
+        H += wp.outer(ub, grad_N[e, b])
+    eps = wp.float64(0.5) * (H + wp.transpose(H))
+    tr = eps[0, 0] + eps[1, 1] + eps[2, 2]
+    sig = lam * tr * _eye3d() + wp.float64(2.0) * mu * eps
+    ve = vol[e]
+    for a in range(4):
+        fe[e, a] = ve * (sig * grad_N[e, a])
+
+
+@wp.kernel
 def _diff_gather(
     ne_ptr: wp.array(dtype=wp.int32),
     ne_elem: wp.array(dtype=wp.int32),
@@ -134,7 +175,8 @@ class DiffFemForward:
     """
 
     def __init__(self, nodes, elements, *, E, nu, rho, f_ext,
-                 fixed_nodes=None, global_damping=None, device=None):
+                 fixed_nodes=None, global_damping=None, device=None,
+                 E_elem=None):
         X = np.ascontiguousarray(nodes, np.float64)
         conn = np.ascontiguousarray(elements, np.int64)
         n_node, n_elem = X.shape[0], conn.shape[0]
@@ -197,6 +239,38 @@ class DiffFemForward:
         # the calibratable parameter leaf (theta = [E, nu])
         self.params = wp.array(np.array([E, nu], np.float64), dtype=wp.float64, device=dev)
 
+        # --- optional per-element modulus path (SIMP topology optimisation) ---
+        # When E_elem is provided, step() uses the per-element kernel with a
+        # shared nu. self.nu_arr is a length-1 leaf so nu stays a device read.
+        self.nu = float(nu)
+        self.nu_arr = wp.array(np.array([nu], np.float64), dtype=wp.float64, device=dev)
+        if E_elem is not None:
+            Ee = np.ascontiguousarray(E_elem, np.float64)
+            if Ee.shape != (n_elem,):
+                raise ValueError(f"E_elem must be ({n_elem},), got {Ee.shape}")
+            self.E_elem = wp.array(Ee, dtype=wp.float64, device=dev)
+            self.use_per_element = True
+        else:
+            self.E_elem = None
+            self.use_per_element = False
+
+    def update_E_elem(self, E_elem):
+        """Replace the per-element modulus array (length n_elem) and switch the
+        forward onto the per-element kernel. Used by the SIMP outer loop to push
+        E_e = E_min + rho_e**p (E0 - E_min) each design iteration."""
+        Ee = np.ascontiguousarray(E_elem, np.float64)
+        if Ee.shape != (self.n_elem,):
+            raise ValueError(f"E_elem must be ({self.n_elem},), got {Ee.shape}")
+        self.E_elem = wp.array(Ee, dtype=wp.float64, device=self.device)
+        self.use_per_element = True
+
+    def reset_state(self):
+        """Zero the displacement/velocity state back to the rest reference so a
+        fresh relaxation starts from x = X (needed when re-solving after a design
+        update so the previous solution doesn't bias run_to_rest convergence)."""
+        self.x = wp.array(self.X.numpy().copy(), dtype=wp.vec3d, device=self.device)
+        self.v = wp.zeros(self.n_node, dtype=wp.vec3d, device=self.device)
+
     def set_params(self, E, nu):
         self.params = wp.array(np.array([E, nu], np.float64),
                                dtype=wp.float64, device=self.device)
@@ -211,10 +285,16 @@ class DiffFemForward:
 
     def step(self, dt):
         """One damped central-difference step (device-only; the adjoint reuses
-        this for the state-VJP). Double-buffered read-old-write-new."""
-        wp.launch(_diff_internal_force, dim=self.n_elem, device=self.device,
-                  inputs=[self.x, self.X, self.conn, self.grad_N, self.vol,
-                          self.params, self.fe])
+        this for the state-VJP). Double-buffered read-old-write-new. Dispatches
+        to the per-element-modulus kernel when use_per_element is set (SIMP)."""
+        if self.use_per_element:
+            wp.launch(_diff_internal_force_pe, dim=self.n_elem, device=self.device,
+                      inputs=[self.x, self.X, self.conn, self.grad_N, self.vol,
+                              self.E_elem, self.nu_arr, self.fe])
+        else:
+            wp.launch(_diff_internal_force, dim=self.n_elem, device=self.device,
+                      inputs=[self.x, self.X, self.conn, self.grad_N, self.vol,
+                              self.params, self.fe])
         wp.launch(_diff_gather, dim=self.n_node, device=self.device,
                   inputs=[self.ne_ptr, self.ne_elem, self.ne_local, self.fe, self.f_int])
         wp.launch(_diff_integrate, dim=self.n_node, device=self.device,

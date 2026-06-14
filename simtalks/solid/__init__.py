@@ -8,5 +8,13 @@ solver; F0 itself touches neither DEM nor sim.py.
 """
 
 from .fem_explicit import FemSolid
+from .topopt import (
+    SimpTopOpt, cantilever_scene, save_density_png,
+    unit_element_stiffness, direct_static_solve, DensityFilter)
 
-__all__ = ["FemSolid"]
+__all__ = [
+    "FemSolid",
+    # SIMP topology-optimisation MVP (compliance minimisation on Tet4)
+    "SimpTopOpt", "cantilever_scene", "save_density_png",
+    "unit_element_stiffness", "direct_static_solve", "DensityFilter",
+]

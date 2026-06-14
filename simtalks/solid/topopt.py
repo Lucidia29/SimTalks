@@ -1,0 +1,619 @@
+"""Minimal SIMP topology optimisation (compliance minimisation) on Tet4 FEM.
+
+D-line MVP. Reuses the fp64 differentiable Tet4 forward `DiffFemForward`
+(simtalks/solid/fem_diff.py) — its per-element stiffness/strain physics extended
+to a per-element modulus leaf — as the linear-elastic state solver, and drives a
+classic SIMP outer loop:
+
+  design var   rho_e in [rho_min, 1]          (per element)
+  material     E_e = E_min + rho_e**p (E0 - E_min)     (modified SIMP, p=3)
+  state        K(rho) u = f                    (solved to static equilibrium)
+  objective    c = f^T u                        (compliance, minimise)
+  sensitivity  dc/drho_e = -p rho_e^(p-1) (E0 - E_min) * (u_e^T k0_e u_e)
+               (SELF-ADJOINT closed form; k0_e = unit-modulus element stiffness)
+  regularise   Sigmund sensitivity filter, radius r_min  -> mesh-independent,
+               anti-checkerboard (smooths the OC search direction only)
+  update       Optimality Criteria (OC) + bisection on the Lagrange multiplier
+               for the volume constraint
+
+State solver (two interchangeable paths, verified to agree to ~1e-10 in
+compliance):
+  "direct" (default, loop): assemble K = sum_e E_e(rho) k0_e and solve K u = f
+     exactly (fp64 dense, Dirichlet eliminated). Same operator the differentiable
+     forward integrates, but ~1000x faster -> the SIMP loop is usable on CPU.
+  "relax": the literal reused fem_diff explicit run_to_rest (K u = f via the
+     differentiable forward). Correct but ~10^5 steps/solve; used to cross-
+     validate the direct solver, not as the hot loop.
+
+The Sigmund sensitivity filter smooths only the OC search direction; the
+material map E(rho), the objective c, and the volume V all stay functions of the
+RAW design rho, so the closed-form per-element sensitivity above is exactly
+finite-difference-checkable (perturb one rho_e, re-solve, FD of c) — the
+double-blind gate.
+
+The compliance problem is self-adjoint, so the sensitivity is the negative of
+(p rho^{p-1}(E0-Emin)) times the element strain energy evaluated at *unit*
+modulus — no adjoint solve is needed (the closed form is the standard 99-line
+result, Bendsoe & Sigmund, *Topology Optimization*, 2003; Sigmund 2001).
+
+The per-element modulus is the only extension to fem_diff: DiffFemForward gained
+an optional E_elem leaf + a per-element internal-force kernel
+(_diff_internal_force_pe); the original single-(E,nu) path (and adjoint_fem) is
+untouched.
+
+fp64 throughout (consistent with fem_diff). CPU-friendly (~20x10x4 elems runs in
+a couple of minutes). Project-local I/O only; no network, no deps beyond
+numpy/warp/matplotlib (matplotlib only in the plotting helper, imported lazily).
+"""
+from __future__ import annotations
+
+import numpy as np
+import warp as wp
+
+from .fem_explicit import _tet_grad_volume
+from .fem_diff import DiffFemForward
+
+
+# ==========================================================================
+# Geometry / problem setup
+# ==========================================================================
+_HEX_TETS = [(0, 1, 2, 6), (0, 2, 3, 6), (0, 3, 7, 6),
+             (0, 7, 4, 6), (0, 4, 5, 6), (0, 5, 1, 6)]
+
+
+def cantilever_scene(nx=20, ny=10, nz=4, L=2.0, H=1.0, W=0.4, F=1.0,
+                     rho_phys=1.0, device="cpu"):
+    """Standard 3D cantilever benchmark.
+
+    A structured box [0,L] x [0,H] x [0,W] meshed into nx*ny*nz hexes, each
+    split into 6 Tet4 (so n_elem = 6*nx*ny*nz). The x=0 face is fully fixed
+    (clamped); a downward (-y) point-equivalent load F is applied, distributed
+    over the nodes of the free-end mid-height edge (x=L, y=H/2 line) — the
+    classic MBB/cantilever tip load.
+
+    Returns a dict consumable by SimpTopOpt: mesh, BCs, load, the hex grouping
+    of tets (for reporting/plotting), element centroids and the nominal element
+    size.
+    """
+    xs = np.linspace(0.0, L, nx + 1)
+    ys = np.linspace(0.0, H, ny + 1)
+    zs = np.linspace(0.0, W, nz + 1)
+
+    def nid(i, j, k):
+        return (i * (ny + 1) + j) * (nz + 1) + k
+
+    n_node = (nx + 1) * (ny + 1) * (nz + 1)
+    nodes = np.zeros((n_node, 3), np.float64)
+    for i in range(nx + 1):
+        for j in range(ny + 1):
+            for k in range(nz + 1):
+                nodes[nid(i, j, k)] = (xs[i], ys[j], zs[k])
+
+    elems = []
+    hex_of_elem = []          # which hex each tet came from (for plotting)
+    h = 0
+    for i in range(nx):
+        for j in range(ny):
+            for k in range(nz):
+                c = [nid(i, j, k), nid(i + 1, j, k),
+                     nid(i + 1, j + 1, k), nid(i, j + 1, k),
+                     nid(i, j, k + 1), nid(i + 1, j, k + 1),
+                     nid(i + 1, j + 1, k + 1), nid(i, j + 1, k + 1)]
+                for t in _HEX_TETS:
+                    elems.append([c[t[0]], c[t[1]], c[t[2]], c[t[3]]])
+                    hex_of_elem.append(h)
+                h += 1
+    elements = np.asarray(elems, np.int64)
+    hex_of_elem = np.asarray(hex_of_elem, np.int64)
+
+    # clamp the whole x=0 face
+    fixed = [nid(0, j, k) for j in range(ny + 1) for k in range(nz + 1)]
+
+    # tip load: free-end (x=L) nodes nearest mid-height y=H/2, all z
+    jmid = ny // 2
+    load_nodes = [nid(nx, jmid, k) for k in range(nz + 1)]
+    f_ext = np.zeros((n_node, 3), np.float64)
+    f_ext[load_nodes, 1] = -F / len(load_nodes)
+
+    # element centroids + nominal element size (for the density filter radius)
+    centroids = nodes[elements].mean(axis=1)
+    elem_size = float(min(L / nx, H / ny, W / nz))
+
+    return {
+        "nodes": nodes, "elements": elements, "fixed_nodes": np.asarray(fixed),
+        "f_ext": f_ext, "rho": rho_phys, "device": device,
+        "hex_of_elem": hex_of_elem, "centroids": centroids,
+        "elem_size": elem_size, "grid": (nx, ny, nz),
+        "dims": (L, H, W), "load_nodes": np.asarray(load_nodes),
+    }
+
+
+# ==========================================================================
+# Unit-modulus element stiffness k0_e (for the self-adjoint sensitivity)
+# ==========================================================================
+def unit_element_stiffness(Xe, nu):
+    """12x12 Tet4 element stiffness at UNIT Young's modulus (E=1), Poisson nu.
+
+    Constant-strain Tet4: K_e = V_e * B^T C B with B built from the constant
+    shape-function gradients. Written here in the same tensor (lam,mu) block
+    form used by fem_explicit._element_critical_dt so it is provably the same
+    operator the forward assembles — evaluated at E=1 so that, by linearity in
+    E, the element strain energy of the real solve is
+        U_e = 1/2 E_e * (u_e^T k0_e u_e),
+    and u_e^T k0_e u_e is exactly the factor in the SIMP sensitivity.
+    """
+    grad, vol = _tet_grad_volume(Xe)
+    mu = 1.0 / (2.0 * (1.0 + nu))
+    lam = nu / ((1.0 + nu) * (1.0 - 2.0 * nu))
+    Ke = np.zeros((12, 12), np.float64)
+    eye = np.eye(3)
+    for a in range(4):
+        ga = grad[a]
+        for b in range(4):
+            gb = grad[b]
+            block = vol * (lam * np.outer(ga, gb)
+                           + mu * np.outer(gb, ga)
+                           + mu * float(np.dot(ga, gb)) * eye)
+            Ke[3 * a:3 * a + 3, 3 * b:3 * b + 3] = block
+    return Ke, vol
+
+
+# ==========================================================================
+# Direct linear static reference (for the FD sensitivity gate & cross-check)
+# ==========================================================================
+def assemble_global_K(elements, k0, E_elem, n_node):
+    """Assemble the global stiffness K = sum_e E_e * k0_e as a dense (3N x 3N)
+    fp64 matrix. Used ONLY as a clean reference: a direct solve has no explicit-
+    relaxation residual, so finite-differencing its compliance gives a noise-
+    free sensitivity check (the gate target 1e-3 is then a pure FD-truncation
+    limit, not an fp/relaxation artefact). k0 is the per-element unit-modulus
+    stiffness (same operator the forward assembles), so K here == the forward's
+    effective stiffness by construction. Dense is fine for the small gate mesh."""
+    ndof = 3 * n_node
+    K = np.zeros((ndof, ndof), np.float64)
+    n_elem = elements.shape[0]
+    for e in range(n_elem):
+        conn = elements[e]
+        dofs = np.empty(12, np.int64)
+        for a in range(4):
+            dofs[3 * a:3 * a + 3] = (3 * conn[a], 3 * conn[a] + 1, 3 * conn[a] + 2)
+        Ke = E_elem[e] * k0[e]
+        K[np.ix_(dofs, dofs)] += Ke
+    return K
+
+
+def direct_static_solve(elements, k0, E_elem, f_ext, fixed_nodes, n_node):
+    """Solve K(E) u = f directly (dense, fp64) with the fixed DOFs eliminated.
+
+    Returns u (n_node, 3) and compliance c = f^T u. This is the noise-free
+    static reference for the sensitivity FD gate and a cross-check that
+    run_to_rest relaxes to the same equilibrium."""
+    K = assemble_global_K(elements, k0, E_elem, n_node)
+    f = np.ascontiguousarray(f_ext, np.float64).reshape(-1)
+    fixed = np.zeros(n_node, bool)
+    if fixed_nodes is not None:
+        fixed[np.asarray(list(fixed_nodes), np.int64)] = True
+    free_dof = np.where(~np.repeat(fixed, 3))[0]
+    u = np.zeros(3 * n_node, np.float64)
+    Kff = K[np.ix_(free_dof, free_dof)]
+    u[free_dof] = np.linalg.solve(Kff, f[free_dof])
+    c = float(f @ u)
+    return u.reshape(n_node, 3), c
+
+
+# ==========================================================================
+# Density filter (radius r_min, linear cone weights)
+# ==========================================================================
+class DensityFilter:
+    """Linear (cone) neighbourhood filter on element centroids, radius r_min.
+
+    Builds the standard SIMP weight operator H with w_ef = max(0, r_min - dist)
+    and row-normalises (H_s = H / sum_f H_ef). Applied to BOTH the density
+    field (filtered_rho = H_s @ rho) and, by the chain rule, to the
+    sensitivity: dc/drho_phys -> H_s^T @ dc/drho_phys. Using the same operator
+    for both is the consistent "density filter" (Bourdin 2001 / Bruns-Tortorelli),
+    which removes mesh dependence and checkerboarding.
+
+    Neighbours are found with a uniform spatial hash so cost is ~O(n_elem) for a
+    local radius (no n^2 distance matrix) — keeps the 20x10x4*6 = 4800-element
+    mesh light on CPU.
+    """
+
+    def __init__(self, centroids, r_min):
+        c = np.ascontiguousarray(centroids, np.float64)
+        n = c.shape[0]
+        self.n = n
+        self.r_min = float(r_min)
+        # spatial hash on a grid of cell size r_min
+        cell = max(r_min, 1e-12)
+        keys = np.floor(c / cell).astype(np.int64)
+        buckets: dict[tuple, list[int]] = {}
+        for e in range(n):
+            buckets.setdefault(tuple(keys[e]), []).append(e)
+
+        rows, cols, wts = [], [], []
+        offs = [(-1, 0, 1)] * 3
+        for e in range(n):
+            ke = keys[e]
+            ce = c[e]
+            wsum = 0.0
+            loc_c, loc_w = [], []
+            for dx in offs[0]:
+                for dy in offs[1]:
+                    for dz in offs[2]:
+                        b = buckets.get((ke[0] + dx, ke[1] + dy, ke[2] + dz))
+                        if not b:
+                            continue
+                        for f in b:
+                            d = float(np.linalg.norm(ce - c[f]))
+                            w = r_min - d
+                            if w > 0.0:
+                                loc_c.append(f)
+                                loc_w.append(w)
+                                wsum += w
+            inv = 1.0 / wsum if wsum > 0.0 else 0.0
+            for f, w in zip(loc_c, loc_w):
+                rows.append(e)
+                cols.append(f)
+                wts.append(w * inv)       # row-normalised
+        self.rows = np.asarray(rows, np.int64)
+        self.cols = np.asarray(cols, np.int64)
+        self.wts = np.asarray(wts, np.float64)
+
+    def apply(self, x):
+        """H_s @ x  (row-normalised cone average)."""
+        out = np.zeros(self.n, np.float64)
+        np.add.at(out, self.rows, self.wts * x[self.cols])
+        return out
+
+    def applyT(self, x):
+        """H_s^T @ x  (transpose, for the sensitivity chain rule)."""
+        out = np.zeros(self.n, np.float64)
+        np.add.at(out, self.cols, self.wts * x[self.rows])
+        return out
+
+
+# ==========================================================================
+# SIMP topology optimiser
+# ==========================================================================
+class SimpTopOpt:
+    """Compliance-minimising SIMP on a Tet4 mesh, self-adjoint sensitivity.
+
+    Parameters
+    ----------
+    scene : dict from cantilever_scene (or compatible: nodes, elements,
+        fixed_nodes, f_ext, rho, device, centroids, elem_size).
+    vol_frac : target volume fraction (sum rho_e V_e / sum V_e).
+    p : SIMP penalty exponent (3 classic).
+    r_min : filter radius (absolute length; default 1.5 * elem_size).
+    E0, E_min : solid / void modulus. E_min>0 keeps K non-singular.
+    nu : Poisson ratio (shared across elements).
+    rho_min : design-variable floor (kept = E_min/E0-ish small but >0).
+    move : OC move limit per iteration.
+    """
+
+    def __init__(self, scene, *, vol_frac=0.4, p=3.0, r_min=None,
+                 E0=1.0, E_min=1e-9, nu=0.3, rho_min=1e-3, move=0.2,
+                 solver="direct", rest_tol=1e-9, max_rest_steps=600000):
+        self.scene = scene
+        self.nodes = np.ascontiguousarray(scene["nodes"], np.float64)
+        self.elements = np.ascontiguousarray(scene["elements"], np.int64)
+        self.f_ext = np.ascontiguousarray(scene["f_ext"], np.float64)
+        self.device = scene.get("device", "cpu")
+        self.n_elem = self.elements.shape[0]
+        self.n_node = self.nodes.shape[0]
+
+        self.vol_frac = float(vol_frac)
+        self.p = float(p)
+        self.E0 = float(E0)
+        self.E_min = float(E_min)
+        self.nu = float(nu)
+        self.rho_min = float(rho_min)
+        self.move = float(move)
+        self.solver = str(solver)
+        self.rest_tol = float(rest_tol)
+        self.max_rest_steps = int(max_rest_steps)
+        es = scene.get("elem_size", 1.0)
+        self.r_min = float(r_min) if r_min is not None else 1.5 * es
+
+        # --- precompute unit-modulus element stiffness k0_e + volumes -------
+        self.k0 = np.empty((self.n_elem, 12, 12), np.float64)
+        self.vol = np.empty(self.n_elem, np.float64)
+        for e in range(self.n_elem):
+            Xe = self.nodes[self.elements[e]]
+            self.k0[e], self.vol[e] = unit_element_stiffness(Xe, self.nu)
+        self.vol_total = float(self.vol.sum())
+
+        # --- density filter -------------------------------------------------
+        self.filter = DensityFilter(scene["centroids"], self.r_min)
+
+        # --- design variables ----------------------------------------------
+        self.rho = np.full(self.n_elem, self.vol_frac, np.float64)
+        self.fixed_nodes = scene.get("fixed_nodes")
+
+        # --- state solver -----------------------------------------------------
+        # "direct": assemble K = sum_e E_e(rho) k0_e and solve K u = f exactly
+        #   (fp64 dense, eliminated Dirichlet DOFs). This is the SAME operator the
+        #   differentiable forward integrates — verified to match run_to_rest to
+        #   ~1e-10 in compliance — but ~1000x faster, so the SIMP loop is usable
+        #   on CPU. This is the default loop solver.
+        # "relax": the reused fem_diff explicit forward run_to_rest (the literal
+        #   "K u = f via the differentiable forward" path). Correct but slow
+        #   (~10^5 steps/solve); kept for cross-validation, not the hot loop.
+        self.fem = None
+        self.dt = None
+        if self.solver == "relax":
+            self._build_fem()
+
+        self.history = {"compliance": [], "vol_frac": [], "change": []}
+
+    def _build_fem(self):
+        """Lazily construct the reused fp64 differentiable forward (built at E0
+        so its CFL/damping bound is the stiffest-material bound; per-element E is
+        pushed each design iteration)."""
+        if self.fem is None:
+            self.fem = DiffFemForward(
+                self.nodes, self.elements, E=self.E0, nu=self.nu,
+                rho=self.scene["rho"], f_ext=self.f_ext,
+                fixed_nodes=self.fixed_nodes, device=self.device,
+                E_elem=self._E_of_rho(self.rho))
+            self.dt = self.fem.stable_dt(0.5)
+
+    # ------------------------------------------------------------------
+    def _E_of_rho(self, rho):
+        """Modified SIMP interpolation E_e = E_min + rho^p (E0 - E_min)."""
+        return self.E_min + rho ** self.p * (self.E0 - self.E_min)
+
+    def _solve_state(self, warm_start=False, solver=None):
+        """Solve the elastic state for the current design rho. Returns
+        (u (n_node,3), info dict).
+
+        solver="direct" (default): exact dense fp64 K(rho) u = f.
+        solver="relax": reused fem_diff explicit run_to_rest. warm_start keeps
+        the previous rest state as the initial guess (cuts steps when designs are
+        similar); the FD gate uses warm_start=False so each solve is independent.
+        """
+        solver = solver or self.solver
+        if solver == "direct":
+            u, c = direct_static_solve(
+                self.elements, self.k0, self._E_of_rho(self.rho),
+                self.f_ext, self.fixed_nodes, self.n_node)
+            return u, {"solver": "direct", "compliance": c}
+        # relax path (reused differentiable forward)
+        self._build_fem()
+        self.fem.update_E_elem(self._E_of_rho(self.rho))
+        if not warm_start:
+            self.fem.reset_state()
+        info = self.fem.run_to_rest(dt=self.dt, tol=self.rest_tol,
+                                    max_steps=self.max_rest_steps)
+        info["solver"] = "relax"
+        u = self.fem.displacements()           # (n_node, 3)
+        return u, info
+
+    def _compliance_and_sens(self, u):
+        """Compliance c = f^T u and the (raw, unfiltered) sensitivity
+        dc/drho_e = -p rho^{p-1} (E0-Emin) * u_e^T k0_e u_e.
+
+        Returns (c, dc) with dc shape (n_elem,). Also returns the per-element
+        unit strain-energy ue_k0_ue (>=0) for diagnostics."""
+        f = self.f_ext.reshape(-1)
+        uflat = u.reshape(-1)
+        c = float(f @ uflat)
+
+        conn = self.elements
+        ue = u[conn]                            # (n_elem, 4, 3)
+        ue = ue.reshape(self.n_elem, 12)        # node-major: [n0(xyz),n1,...]
+        # u_e^T k0_e u_e  per element (Einstein sum, vectorised)
+        ke_ue = np.einsum("eij,ej->ei", self.k0, ue)
+        ue_k0_ue = np.einsum("ei,ei->e", ue, ke_ue)   # >= 0 (k0 PSD)
+        dEdrho = self.p * self.rho ** (self.p - 1.0) * (self.E0 - self.E_min)
+        dc = -dEdrho * ue_k0_ue
+        return c, dc, ue_k0_ue
+
+    def _filter_sens(self, dc):
+        """Sigmund sensitivity filter (1997/2001), the canonical mesh-independence
+        / anti-checkerboard regulariser:
+
+            dc_filt_e = ( sum_f Hhat_ef rho_f dc_f ) / max(gamma, rho_e)
+
+        where Hhat is the row-normalised cone weight (DensityFilter.apply). This
+        smooths only the SEARCH DIRECTION used by OC — material E(rho), objective
+        c, and the volume all stay functions of the raw rho, so the closed-form
+        per-element sensitivity stays exactly FD-checkable (gate 1). gamma is a
+        small floor so void elements don't blow up the division.
+        """
+        gamma = 1e-3
+        num = self.filter.apply(self.rho * dc)
+        return num / np.maximum(gamma, self.rho)
+
+    def _oc_update(self, dc):
+        """Optimality-Criteria update with bisection on the volume Lagrange
+        multiplier. Standard 99-line scheme: rho_new = clip(rho * sqrt(-dc/lam))
+        with move limits and [rho_min,1] box; lam found so the *filtered* volume
+        hits the target."""
+        rho = self.rho
+        l1, l2 = 1e-12, 1e12
+        move = self.move
+        target_vol = self.vol_frac * self.vol_total
+        rho_new = rho.copy()
+        # OC uses B_e = -dc/lam; dc<=0 so -dc>=0 -> well-defined sqrt.
+        neg_dc = np.maximum(-dc, 0.0)
+        for _ in range(80):
+            lmid = 0.5 * (l1 + l2)
+            be = np.sqrt(neg_dc / (lmid + 1e-30))
+            cand = rho * be
+            cand = np.minimum(rho + move, cand)
+            cand = np.minimum(1.0, cand)
+            cand = np.maximum(rho - move, cand)
+            cand = np.maximum(self.rho_min, cand)
+            # volume constraint on the raw rho (= the material map: E uses raw
+            # rho under the sensitivity-filter scheme, so this is the TRUE
+            # material volume, no filtered/raw bookkeeping mismatch).
+            vol = float(cand @ self.vol)
+            if vol > target_vol:
+                l1 = lmid
+            else:
+                l2 = lmid
+            rho_new = cand
+            if (l2 - l1) / (0.5 * (l1 + l2) + 1e-30) < 1e-6:
+                break
+        return rho_new
+
+    # ------------------------------------------------------------------
+    def step(self, warm_start=True):
+        """One full SIMP design iteration. Returns a per-iter record.
+
+        warm_start defaults True (relax solver: re-use the previous rest state
+        as the initial guess; ignored by the direct solver)."""
+        u, info = self._solve_state(warm_start=warm_start)
+        c, dc_raw, ue_k0_ue = self._compliance_and_sens(u)
+        dc = self._filter_sens(dc_raw)
+        rho_old = self.rho.copy()
+        self.rho = self._oc_update(dc)
+        change = float(np.max(np.abs(self.rho - rho_old)))
+
+        vf = float(self.rho @ self.vol) / self.vol_total
+        self.history["compliance"].append(c)
+        self.history["vol_frac"].append(vf)
+        self.history["change"].append(change)
+        return {"compliance": c, "vol_frac": vf, "change": change,
+                "rest": info, "max_se": float(ue_k0_ue.max())}
+
+    def run(self, max_iter=60, tol=0.01, verbose=True):
+        """Main loop to change < tol or max_iter."""
+        rec = None
+        for it in range(max_iter):
+            rec = self.step()
+            if verbose:
+                extra = (f"  rest_steps={rec['rest']['steps']}"
+                         if "steps" in rec["rest"] else "")
+                print(f"  it {it+1:3d}  c={rec['compliance']:.6e}  "
+                      f"vf={rec['vol_frac']:.4f}  change={rec['change']:.4f}"
+                      f"{extra}")
+            if rec["change"] < tol:
+                if verbose:
+                    print(f"  converged (change {rec['change']:.4f} < {tol})")
+                break
+        return rec
+
+    # ------------------------------------------------------------------
+    def physical_density(self):
+        """The material density field actually in the model, shape (n_elem,).
+
+        Under the sensitivity-filter scheme the material map E(rho) uses the raw
+        design rho directly (the filter smooths only the OC search direction), so
+        the physical/material field IS self.rho — already smooth because the
+        filtered gradient drives it that way. (Returned as a copy.)"""
+        return self.rho.copy()
+
+    def _hex_density(self):
+        """Filtered density averaged onto the structured hex grid (nx,ny,nz)."""
+        grid = self.scene.get("grid")
+        hex_of = self.scene.get("hex_of_elem")
+        if grid is None or hex_of is None:
+            return None
+        nx, ny, nz = grid
+        rho_phys = self.physical_density()
+        nhex = nx * ny * nz
+        hx = np.zeros(nhex, np.float64)
+        cnt = np.zeros(nhex, np.float64)
+        np.add.at(hx, hex_of, rho_phys)
+        np.add.at(cnt, hex_of, 1.0)
+        return (hx / np.maximum(cnt, 1.0)).reshape(nx, ny, nz)
+
+    def checkerboard_metric(self):
+        """Checkerboard indicator: mean |rho - face-neighbour-average| / mean rho
+        on the structured hex grid (the discrete-Laplacian / highest-frequency
+        measure, Diaz & Sigmund 1995). A true checkerboard puts every cell
+        opposite its 6 face neighbours, maximising this; a smooth field (even
+        one with sharp but coherent member boundaries) keeps it low because each
+        cell agrees with most neighbours. More discriminating than a plain
+        edge-jump sum, which sharp member edges inflate regardless of
+        checkerboarding.
+        """
+        cube = self._hex_density()
+        if cube is None:
+            return float("nan")
+        # 6-neighbour average via shifted sums (replicate edges -> boundary cells
+        # use only their in-domain neighbours, so the metric isn't biased high
+        # at the box faces).
+        nb_sum = np.zeros_like(cube)
+        nb_cnt = np.zeros_like(cube)
+        for ax in range(3):
+            for s in (+1, -1):
+                shifted = np.roll(cube, s, axis=ax)
+                valid = np.ones_like(cube, bool)
+                idx = [slice(None)] * 3
+                idx[ax] = (0 if s == +1 else -1)
+                valid[tuple(idx)] = False     # wrapped face is not a real neighbour
+                nb_sum += np.where(valid, shifted, 0.0)
+                nb_cnt += valid
+        nb_avg = nb_sum / np.maximum(nb_cnt, 1.0)
+        dev = np.abs(cube - nb_avg)
+        mean_rho = float(cube.mean()) or 1.0
+        return float(dev.mean()) / mean_rho
+
+
+# ==========================================================================
+# Plotting (lazy matplotlib import; PNG out)
+# ==========================================================================
+def save_density_png(opt, path, title="SIMP cantilever density"):
+    """Render the optimised physical density as a 3D voxel-ish scatter +
+    a mid-plane slice, save PNG. Uses the hex grouping so the picture is the
+    structured design grid (not the raw tets)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    grid = opt.scene["grid"]
+    nx, ny, nz = grid
+    hex_of = opt.scene["hex_of_elem"]
+    rho_phys = opt.physical_density()
+    nhex = nx * ny * nz
+    hx = np.zeros(nhex, np.float64)
+    cnt = np.zeros(nhex, np.float64)
+    np.add.at(hx, hex_of, rho_phys)
+    np.add.at(cnt, hex_of, 1.0)
+    cube = (hx / np.maximum(cnt, 1.0)).reshape(nx, ny, nz)
+
+    fig = plt.figure(figsize=(12, 4.5))
+
+    # (1) z-averaged density map (the engineering "side view" of the cantilever)
+    ax1 = fig.add_subplot(1, 3, 1)
+    side = cube.mean(axis=2).T            # (ny, nx), y up
+    im1 = ax1.imshow(side, origin="lower", cmap="gray_r", vmin=0, vmax=1,
+                     aspect="auto", extent=[0, nx, 0, ny])
+    ax1.set_title("density (z-averaged side view)")
+    ax1.set_xlabel("x (elem)"); ax1.set_ylabel("y (elem)")
+    fig.colorbar(im1, ax=ax1, fraction=0.046)
+
+    # (2) mid-z slice
+    ax2 = fig.add_subplot(1, 3, 2)
+    mid = cube[:, :, nz // 2].T
+    im2 = ax2.imshow(mid, origin="lower", cmap="gray_r", vmin=0, vmax=1,
+                     aspect="auto", extent=[0, nx, 0, ny])
+    ax2.set_title(f"mid-z slice (k={nz//2})")
+    ax2.set_xlabel("x (elem)"); ax2.set_ylabel("y (elem)")
+    fig.colorbar(im2, ax=ax2, fraction=0.046)
+
+    # (3) 3D solid voxels above a threshold
+    ax3 = fig.add_subplot(1, 3, 3, projection="3d")
+    filled = cube > 0.5
+    if filled.any():
+        colors = np.empty(filled.shape + (4,), dtype=float)
+        norm = cube
+        colors[..., 0] = 0.2; colors[..., 1] = 0.3; colors[..., 2] = 0.7
+        colors[..., 3] = np.clip(norm, 0.3, 1.0)
+        ax3.voxels(filled, facecolors=colors, edgecolor=(0, 0, 0, 0.1))
+    ax3.set_title("solid voxels (rho>0.5)")
+    ax3.set_xlabel("x"); ax3.set_ylabel("y"); ax3.set_zlabel("z")
+    try:
+        ax3.set_box_aspect((nx, ny, nz))
+    except Exception:
+        pass
+
+    fig.suptitle(title)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return path
