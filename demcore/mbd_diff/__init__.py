@@ -13,9 +13,11 @@ leaves, checked vs this FD golden — reusing loop_dfem/spec/D2_preresearch.md
 from .params import GroundParams, LEAVES, BOUNDS
 from .observe import (observe, settle_bed, OBSERVABLES, EXPECTED_SIGN, CAL)
 from .fd import fd_jacobian, fd_consistency, check_signs
+from .diff_forward import MbdSinkageDiffForward, build_sinkage_forward
 
 __all__ = [
     "GroundParams", "LEAVES", "BOUNDS",
     "observe", "settle_bed", "OBSERVABLES", "EXPECTED_SIGN", "CAL",
     "fd_jacobian", "fd_consistency", "check_signs",
+    "MbdSinkageDiffForward", "build_sinkage_forward",
 ]
