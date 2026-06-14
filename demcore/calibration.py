@@ -37,16 +37,22 @@ PARAM_REGISTRY = {
     "gidaspow_inertial": ("fluidbed_excess_dp", 1),   # two_phase.params[1]=1.75 Ergun inertial
     "youngs_modulus":    ("fem_deflection", 0),        # FEM (E, nu) leaf -> E
     "poisson_ratio":     ("fem_deflection", 1),        # FEM (E, nu) leaf -> nu
+    "sliding_friction":  ("dem_repose", 0),            # DEM (mu_s, mu_r, e) leaf -> mu_s
+    "rolling_friction":  ("dem_repose", 1),            # DEM leaf -> mu_r
+    "restitution":       ("dem_repose", 2),            # DEM leaf -> e
 }
 
 # observable type -> human description
 OBSERVABLE_TYPES = {
     "fluidbed_excess_dp": "steady inlet excess pressure drop, p_face - rho_f*g*L [Pa]",
     "fem_deflection": "quasi-static probe-node deflection of a loaded FEM body [m]",
+    "dem_repose": "static-heap angle of repose [rad], ensemble-mean over seeds "
+                  "(chaotic transient: sign-stable, magnitude-attenuated ~0.2-0.9x FD)",
 }
 
 # observable family -> which CalibrationSpec scene field it consumes
-FAMILY_SCENE = {"fluidbed_excess_dp": "fluidbed", "fem_deflection": "solid"}
+FAMILY_SCENE = {"fluidbed_excess_dp": "fluidbed", "fem_deflection": "solid",
+                "dem_repose": "particle"}
 
 # backward-compatible alias: the fluidbed parameter -> two_phase.params index map
 PARAM_TARGETS = {t: i for t, (fam, i) in PARAM_REGISTRY.items()
@@ -138,6 +144,23 @@ class SolidScene(BaseModel):
                         device=None if self.device == "cpu" else self.device)
 
 
+class ParticleContactScene(BaseModel):
+    """Declarative granular heap for DEM contact-parameter calibration (D-line
+    family #3).  The observable (angle of repose) is a CHAOTIC transient w.r.t.
+    the contact parameters, so gradients are ENSEMBLE-MEANED over `seeds`
+    (chaos cancels in the mean): the sign is the stable invariant; magnitude is
+    attenuated (B/E-14 finding).  Baseline (mu_s, mu_r, e) are overridden by any
+    declared calibration parameter."""
+    kind: Literal["heap"] = Field("heap", description="granular configuration")
+    scale: Literal["tiny", "full"] = Field("tiny", description="grain count tier")
+    ensemble_seeds: List[int] = Field([42, 7, 123, 2024],
+                                      description="seeds averaged to cancel chaos")
+    mu_s: float = Field(0.5, ge=0, description="init sliding friction")
+    mu_r: float = Field(0.4, ge=0, description="init rolling friction")
+    e: float = Field(0.5, gt=0, le=1.0, description="init restitution")
+    device: Literal["cpu", "cuda"] = Field("cpu", description="solver device")
+
+
 class CalibrationParameter(BaseModel):
     """One unknown coefficient to fit."""
     name: str = Field(..., description="human label, e.g. 'Ergun viscous'")
@@ -190,6 +213,7 @@ class CalibrationSpec(BaseModel):
     description: str = ""
     fluidbed: FluidbedScene = FluidbedScene()
     solid: Optional[SolidScene] = None
+    particle: Optional[ParticleContactScene] = None
     parameters: List[CalibrationParameter] = Field(..., min_length=1)
     observables: List[Observable] = Field(..., min_length=1)
     method: Literal["gauss_newton"] = "gauss_newton"
@@ -403,11 +427,80 @@ def _fem_jacobian(spec) -> dict:
 
 
 # ===========================================================================
+# dem family (D-line #3) — forward + windowed pathwise ensemble adjoint backend
+#
+# The angle of repose is a CHAOTIC transient w.r.t. (mu_s, mu_r, e): a clean
+# per-trajectory gradient needs the autodiff adjoint, and it is ensemble-meaned
+# over seeds (chaos cancels in the mean).  The SIGN is the stable invariant;
+# magnitude is attenuated (~0.2-0.9x FD, the 60%-window bias).  GN still
+# converges on the sign-correct gradient (closed loop recovers mu_r to ~2e-3).
+# ===========================================================================
+
+def _dem_adjoint_grad_fn():
+    """Import the windowed pathwise DEM contact ensemble adjoint (lazy)."""
+    import sys
+    wpath = os.path.abspath(os.path.join(os.path.dirname(__file__),
+                                         "..", "loop_agent", "work"))
+    if wpath not in sys.path:
+        sys.path.insert(0, wpath)
+    from adjoint_dem import dem_adjoint_grad_ensemble
+    return dem_adjoint_grad_ensemble
+
+
+def _dem_theta(spec):
+    sc = spec.particle
+    pvals = {p.target: p.init for p in spec.parameters}
+    return (float(pvals.get("sliding_friction", sc.mu_s)),
+            float(pvals.get("rolling_friction", sc.mu_r)),
+            float(pvals.get("restitution", sc.e)))
+
+
+def _dem_forward(spec) -> dict:
+    from demcore.dem_diff import dem_forward_ensemble
+    sc = spec.particle
+    theta = _dem_theta(spec)
+    out = {}
+    for obs in spec.observables:
+        vals, tgts = [], []
+        for op in obs.operating_points:
+            r = dem_forward_ensemble(theta, kind=sc.kind, scale=sc.scale,
+                                     seeds=tuple(sc.ensemble_seeds))
+            vals.append(float(r["L"]))
+            tgts.append(op.target)
+        out[obs.name] = {"type": obs.type, "value": vals, "target": tgts}
+    return out
+
+
+def _dem_jacobian(spec) -> dict:
+    grad_fn = _dem_adjoint_grad_fn()
+    sc = spec.particle
+    theta = _dem_theta(spec)
+    idxs = spec.param_indices()                 # subset of {0:mu_s, 1:mu_r, 2:e}
+    out = {}
+    for obs in spec.observables:
+        vals, tgts, jac = [], [], []
+        for op in obs.operating_points:
+            r = grad_fn(theta, kind=sc.kind, scale=sc.scale,
+                        seeds=tuple(sc.ensemble_seeds))
+            full = {0: float(r["dL_dmu_s"]), 1: float(r["dL_dmu_r"]),
+                    2: float(r["dL_de"])}
+            vals.append(float(r["L"]))
+            tgts.append(op.target)
+            jac.append([full[i] for i in idxs])
+        out[obs.name] = {"type": obs.type,
+                         "parameters": [p.name for p in spec.parameters],
+                         "value": vals, "target": tgts, "jacobian": jac}
+    return out
+
+
+# ===========================================================================
 # public dispatchers (family-agnostic) — what the MCP tools call
 # ===========================================================================
 
-_FORWARD = {"fluidbed_excess_dp": None, "fem_deflection": _fem_forward}
-_JACOBIAN = {"fluidbed_excess_dp": _fluidbed_jacobian, "fem_deflection": _fem_jacobian}
+_FORWARD = {"fluidbed_excess_dp": None, "fem_deflection": _fem_forward,
+            "dem_repose": _dem_forward}
+_JACOBIAN = {"fluidbed_excess_dp": _fluidbed_jacobian, "fem_deflection": _fem_jacobian,
+             "dem_repose": _dem_jacobian}
 
 
 def evaluate_observables(spec: CalibrationSpec,
