@@ -1,6 +1,8 @@
 # Review Packet ⑪ — Mesh broad-phase occupancy gate (perf)
 
-> 分支 `auto/11-mesh-gate`(off main)。**状态:正确性充分验证(CPU,bit-exact);加速幅度待 Rui 在 GPU 上用 `profile_screw.py` 实测。** 联合 Codex 审正确性(见下)。
+> 分支 `auto/11-mesh-gate`(off main)。**状态:gate 改为 OPT-IN(`mesh_gate=False` 默认)——零回归 + 螺杆已 bit-exact 验证;加速待 Rui GPU 实测。** 联合 Codex 审 + 全量回归各抓出一个真洞,均已解决(见下)。
+
+> ⚠️ **重要(全量回归发现)**:gate **默认开会破坏 MBD 轮子 rig**(`test_mbd_diff_forward`:轮子动态驱动的移动 mesh,gate 的 occ 刷新没覆盖其位姿更新 → 漏轮-床接触 → 载荷=0 → 除零)。**故改为 opt-in**:默认关 = 所有现存 sim(MBD/couplers/全部 mesh 测试)走原 BVH = 零回归;螺杆显式 `mesh_gate=True` 拿加速(已验证)。**通用移动 mesh(动态驱动)的 occ 刷新硬化后再考虑默认开**(follow-up)。这是 targeted 测试没抓到、靠全量回归才暴露的——保留为教训。
 
 ## 问题(profile 实测)
 
