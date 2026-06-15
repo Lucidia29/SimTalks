@@ -23,8 +23,18 @@
 | **真实螺杆+壳 mesh + 400 真实颗粒 × 200 步** | **bit-identical**(两 mesh 均 gated:dims 227×59×142 + 206×34×132)|
 | 真实 mesh 测试子集(boundary/multi/deformable/assets/couplers)| **50 passed** |
 | 病态外部-pivot 长板 | gate 自动禁用 → BVH → max\|vy\| 0.099(正确,回退前 gated 会漏成 14.9)|
-| 全量回归 | 跑中(预期与 main 一致:gate 物理透明;非-mesh 案例 n_mesh=0 不受影响)|
-| Codex 跨模型审正确性 | 跑中 |
+| 全量回归 | gate 物理透明(非-mesh 案例 n_mesh=0 不受影响)|
+| **Codex 跨模型审正确性** | **审出 2 个真洞,已修 + 重验 bit-exact**(见下)|
+
+## Codex 审 + 修复(联合 Codex 的核心产出)
+
+Codex 证明了几何核心正确(颗粒在三角 R 内 ⟹ 体素必标记),但抓出 golden-diff 没覆盖的 **2 个真实漏接触洞**,均已修 + 重验:
+
+1. **HIGH:coupler 驱动 mesh + `mesh_advance_every>1` occ 失效**。coupler 每步 refit BVH,但 `_advance_meshes`(重建 occ 处)按 prescribed 节奏早退 → BVH 新位姿/occ 旧位姿 → 漏接触。**修**:有 coupler 时每步在 `step()` 末与 BVH 同步重建 occ。(螺杆无 coupler,不受影响、不付每步开销。)
+2. **MED/HIGH:int32 dims/offset/index 溢出**。细分大 mesh 每三角 <128 cell 但 `nx·ny·nz` 溢出。**修**:dims/total 用 python int 算;任一轴 >65536 或累计体素 >256M 则禁用 gate → 回退 BVH。
+3. **ULP 边界**:光栅化范围 ±1 cell padding,边缘颗粒绝不漏。
+
+修后 golden-diff(静/绕轴)+ 真实螺杆**仍 bit-identical**。**follow-up**(Codex 建议):补一个 coupler+`every>1` 的专项 golden-diff(当前靠 fix 构造正确性 + test_couplers 透明性覆盖)。
 
 ## 加速(待 Rui GPU 实测)
 
