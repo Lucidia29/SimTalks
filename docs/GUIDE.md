@@ -75,9 +75,13 @@ python -m venv .venv
 
 ### 2.3 求解
 
+像传统 CAE 那样，传一个案例文件给运行器即可：
+
 ```powershell
-.\.venv\Scripts\python.exe -c "import json; from simtalks.runner import run_json; print(run_json(open('examples/scenes/02_pour_heap.json',encoding='utf-8').read())['final'])"
+.\.venv\Scripts\python.exe scripts\run_scene.py examples\scenes\02_pour_heap.json
 ```
+
+带进度条、跑完打印可读报告（粒子数、步数×dt、终态 KE、有限性、输出位置）。常用开关：`--view` 跑完直接开交互播放器、`--json` 打印完整机器可读报告。
 
 输出落 `out/02_heap/`：`frame_*.vtp`（ParaView 直读）、`report.json`（机器可读：dt、步数、能量历史、有限性检查）。
 
@@ -276,8 +280,8 @@ peer-readiness：CFD ≈ FEM > MBD（DEM-coupled 用）>> Thermal。完整带 `f
 ## 7. 速查：最常用命令
 
 ```powershell
-# 正向：跑休止角堆积
-.\.venv\Scripts\python.exe -c "from simtalks.runner import run_json; print(run_json(open('examples/scenes/02_pour_heap.json',encoding='utf-8').read())['final'])"
+# 正向：跑一个案例文件（休止角堆积），跑完可加 --view 看动画
+.\.venv\Scripts\python.exe scripts\run_scene.py examples\scenes\02_pour_heap.json
 
 # 正向：三参数对比出图（GPU 友好）
 .\.venv\Scripts\python.exe scripts\showcase\case4a_heaps_viz.py --n-target 4000 --steps 4000
