@@ -206,7 +206,14 @@ def contact_response(
         fn = k_hz * delta
         n_el = fn                 # elastic Hertz normal (no damping), for MD
         if beta > 0.0:
-            fn = fn - beta * wp.sqrt(m_eff * k_hz) * vn
+            # Tsuji/EDEM Hertz-Mindlin normal damping. Uses the NORMAL CONTACT
+            # STIFFNESS S_n = 2 E* sqrt(R*delta) (the tangent dFn/ddelta) with the
+            # full 2*sqrt(5/6) prefactor. The previous form beta*sqrt(m_eff*k_hz)
+            # used the SECANT stiffness k_hz=4/3 E* sqrt(R*delta) and dropped the
+            # prefactor -> 0.4472x too weak -> realised restitution ~0.60 for an
+            # input e=0.30. This form yields e_eff == input e (see test_restitution).
+            s_n = 2.0 * e_star * wp.sqrt(r_eff * delta)
+            fn = fn - 2.0 * wp.sqrt(5.0 / 6.0) * beta * wp.sqrt(m_eff * s_n) * vn
         kt = 8.0 * g_star * wp.sqrt(r_eff * delta)   # Mindlin no-slip
 
     f = fn * n
