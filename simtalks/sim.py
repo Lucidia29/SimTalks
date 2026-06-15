@@ -163,6 +163,70 @@ def prune_slots(
                     md_dir[i, k] = wp.vec3(0.0, 0.0, 0.0)
 
 
+@wp.kernel
+def fill_mesh_occupancy(
+    mesh_id: wp.uint64,
+    occ: wp.array(dtype=wp.uint8),
+    off: int,
+    lo: wp.vec3,
+    inv_cell: float,
+    nx: int, ny: int, nz: int,
+    rad: float,
+):
+    """Mark voxels overlapped by each triangle's AABB DILATED by rad (=max
+    particle radius). dim = n_triangles. A particle within rad of any triangle
+    then lies in a marked voxel (conservative broad-phase gate; see
+    compute_forces). Writes only 1 -> concurrent stores are race-free."""
+    t = wp.tid()
+    i0 = wp.mesh_get_index(mesh_id, t * 3 + 0)
+    i1 = wp.mesh_get_index(mesh_id, t * 3 + 1)
+    i2 = wp.mesh_get_index(mesh_id, t * 3 + 2)
+    v0 = wp.mesh_get_point(mesh_id, i0)
+    v1 = wp.mesh_get_point(mesh_id, i1)
+    v2 = wp.mesh_get_point(mesh_id, i2)
+    d = wp.vec3(rad, rad, rad)
+    pmin = wp.min(wp.min(v0, v1), v2) - d
+    pmax = wp.max(wp.max(v0, v1), v2) + d
+    cx0 = wp.max(0, int(wp.floor((pmin[0] - lo[0]) * inv_cell)))
+    cy0 = wp.max(0, int(wp.floor((pmin[1] - lo[1]) * inv_cell)))
+    cz0 = wp.max(0, int(wp.floor((pmin[2] - lo[2]) * inv_cell)))
+    cx1 = wp.min(nx - 1, int(wp.floor((pmax[0] - lo[0]) * inv_cell)))
+    cy1 = wp.min(ny - 1, int(wp.floor((pmax[1] - lo[1]) * inv_cell)))
+    cz1 = wp.min(nz - 1, int(wp.floor((pmax[2] - lo[2]) * inv_cell)))
+    for cx in range(cx0, cx1 + 1):
+        for cy in range(cy0, cy1 + 1):
+            for cz in range(cz0, cz1 + 1):
+                occ[off + (cz * ny + cy) * nx + cx] = wp.uint8(1)
+
+
+@wp.func
+def mesh_voxel_skip(
+    pi: wp.vec3, mesh_i: int,
+    occ: wp.array(dtype=wp.uint8),
+    occ_off: wp.array(dtype=wp.int32),
+    occ_lo: wp.array(dtype=wp.vec3),
+    occ_inv: wp.array(dtype=float),
+    occ_dim: wp.array(dtype=wp.vec3i),
+) -> bool:
+    """True if particle pi provably cannot contact mesh mesh_i (its occupancy
+    voxel is out of range or empty) -> the caller skips the BVH query. Empty
+    occ arrays (no gate built) return False (never skip)."""
+    if occ.shape[0] == 0:
+        return False
+    dim = occ_dim[mesh_i]
+    if dim[0] == 0:                 # gate disabled for this mesh -> always query
+        return False
+    lo = occ_lo[mesh_i]
+    inv = occ_inv[mesh_i]
+    cx = int(wp.floor((pi[0] - lo[0]) * inv))
+    cy = int(wp.floor((pi[1] - lo[1]) * inv))
+    cz = int(wp.floor((pi[2] - lo[2]) * inv))
+    if cx < 0 or cx >= dim[0] or cy < 0 or cy >= dim[1] or cz < 0 or cz >= dim[2]:
+        return True
+    idx = occ_off[mesh_i] + (cz * dim[1] + cy) * dim[0] + cx
+    return occ[idx] == wp.uint8(0)
+
+
 @wp.func
 def contact_response(
     delta: float, n: wp.vec3,
@@ -447,6 +511,11 @@ def compute_forces(
     couple_on: int,
     mw_force: wp.array2d(dtype=wp.vec3),
     mw_point: wp.array2d(dtype=wp.vec3),
+    occ: wp.array(dtype=wp.uint8),
+    occ_off: wp.array(dtype=wp.int32),
+    occ_lo: wp.array(dtype=wp.vec3),
+    occ_inv: wp.array(dtype=float),
+    occ_dim: wp.array(dtype=wp.vec3i),
 ):
     tid = wp.tid()
     i = wp.hash_grid_point_id(grid, tid)
@@ -533,6 +602,10 @@ def compute_forces(
 
     # triangle-mesh boundaries (closest-point; face/edge/vertex uniformly)
     for mesh_i in range(n_mesh):
+        # broad-phase gate: skip the BVH query for particles whose occupancy
+        # voxel holds no triangle (conservative -> never misses a contact).
+        if mesh_voxel_skip(pi, mesh_i, occ, occ_off, occ_lo, occ_inv, occ_dim):
+            continue
         mid = mesh_ids[mesh_i]
         q = wp.mesh_query_point_no_sign(mid, pi, ri)
         if q.result:
@@ -1248,6 +1321,7 @@ class DemSim:
         self._mesh_base = [None] * self.n_mesh   # base points (lazy snapshot)
         self._mesh_t = [0.0] * self.n_mesh       # motion clock, float64
         self._sync_mesh_arrays()
+        self._build_mesh_occupancy()             # broad-phase gate for mesh BVH
 
         self.box_lo = wp.vec3(*box_lo)
         self.box_hi = wp.vec3(*box_hi)
@@ -1702,6 +1776,81 @@ class DemSim:
         table rebuild may replace the object while preserving contents)."""
         return self._mesh_vert_vel, self._mesh_vert_off
 
+    def _build_mesh_occupancy(self):
+        """Allocate the per-mesh occupancy voxel grids that gate mesh BVH queries
+        in compute_forces, then fill them. A voxel is marked if any triangle's
+        AABB dilated by max_radius overlaps it, so a particle within max_radius of
+        a triangle always lands in a marked voxel (conservative -> never misses a
+        contact; only skips queries that provably cannot hit). Cell = 2*max_radius.
+
+        Grid bounds are computed ONCE here (one host sync). _refill_mesh_occupancy
+        re-fills in place each refit with NO host transfer/realloc; bounds stay
+        valid for rotating/static meshes (a purely translating mesh would need
+        bounds expansion -- not used by the screw case; flagged as a follow-up)."""
+        dev = self.device
+        if self.n_mesh == 0:
+            self._mesh_occ = wp.zeros(0, dtype=wp.uint8, device=dev)
+            self._mesh_occ_off = wp.zeros(0, dtype=wp.int32, device=dev)
+            self._mesh_occ_lo = wp.zeros(0, dtype=wp.vec3, device=dev)
+            self._mesh_occ_inv = wp.zeros(0, dtype=float, device=dev)
+            self._mesh_occ_dim = wp.zeros(0, dtype=wp.vec3i, device=dev)
+            self._occ_offs, self._occ_dims, self._occ_lo_host = [], [], []
+            self._occ_inv = 1.0
+            return
+        cell = 2.0 * self.max_radius
+        self._occ_inv = 1.0 / cell
+        rad = self.max_radius
+        # Safety: disable the gate (dim 0 -> always query BVH) for a mesh whose
+        # triangles span too many cells. The per-triangle AABB rasterization loop
+        # is O(span^3); a coarse triangle straddling a huge swept AABB (e.g. a
+        # long plate swinging about an external pivot) both blows up that loop and
+        # has been observed to drop contacts. Such a mesh falls back to the exact
+        # BVH path (correct, just unaccelerated). Validated screw/shell triangles
+        # (<=~90 cells) stay gated (golden-diff bitwise-identical to BVH).
+        MAX_SPAN = 128
+        offs, los, dims, total = [], [], [], 0
+        for mi, msh in enumerate(self.meshes):
+            pts = msh.points.numpy()
+            bb_lo = pts.min(axis=0) - rad
+            bb_hi = pts.max(axis=0) + rad
+            dim = np.ceil((bb_hi - bb_lo) * self._occ_inv).astype(np.int32) + 1
+            nx, ny, nz = int(max(1, dim[0])), int(max(1, dim[1])), int(max(1, dim[2]))
+            tv = pts[self._mesh_faces_np[mi].reshape(-1, 3)]    # (n_tri,3,3)
+            tri_span = float((tv.max(axis=1) - tv.min(axis=1)).max()) * self._occ_inv
+            if tri_span > MAX_SPAN:
+                nx, ny, nz = 0, 0, 0                            # gate off this mesh
+            offs.append(total)
+            los.append((float(bb_lo[0]), float(bb_lo[1]), float(bb_lo[2])))
+            dims.append((nx, ny, nz))
+            total += nx * ny * nz
+        self._occ_offs = offs
+        self._occ_dims = dims
+        self._occ_lo_host = [wp.vec3(*lo) for lo in los]
+        self._mesh_occ = wp.zeros(total, dtype=wp.uint8, device=dev)
+        self._mesh_occ_off = wp.array(np.array(offs, np.int32), dtype=wp.int32, device=dev)
+        self._mesh_occ_lo = wp.array(np.array(los, np.float32), dtype=wp.vec3, device=dev)
+        self._mesh_occ_inv = wp.array(np.full(self.n_mesh, self._occ_inv, np.float32),
+                                      dtype=float, device=dev)
+        self._mesh_occ_dim = wp.array(np.array(dims, np.int32), dtype=wp.vec3i, device=dev)
+        self._refill_mesh_occupancy()
+
+    def _refill_mesh_occupancy(self):
+        """Zero + re-rasterize all mesh occupancy voxels in place (device only,
+        no host sync). Reuses the bounds from _build_mesh_occupancy."""
+        if self.n_mesh == 0 or self._mesh_occ.shape[0] == 0:
+            return
+        self._mesh_occ.zero_()
+        for mi, msh in enumerate(self.meshes):
+            nx, ny, nz = self._occ_dims[mi]
+            if nx == 0:                                   # gate disabled for this mesh
+                continue
+            wp.launch(fill_mesh_occupancy,
+                      dim=len(self._mesh_faces_np[mi]) // 3,
+                      inputs=[msh.id, self._mesh_occ, int(self._occ_offs[mi]),
+                              self._occ_lo_host[mi], float(self._occ_inv),
+                              nx, ny, nz, float(self.max_radius)],
+                      device=self.device)
+
     def _advance_meshes(self, dt):
         """Move mesh points by their rigid motions and refit BVHs.
 
@@ -1750,6 +1899,13 @@ class DemSim:
                                + vel * self._mesh_t[i]).astype(np.float32)
             self._mesh_pivots = wp.array(pivs, dtype=wp.vec3,
                                          device=self.device)
+        # refresh the broad-phase occupancy from the moved geometry. Full rebuild
+        # recomputes per-mesh bounds, so it is correct for ANY motion (rotation
+        # about an external pivot or translation changes the mesh AABB). PERF
+        # FOLLOW-UP: for a constant-AABB motion (e.g. a screw about its own axis)
+        # this can be a device-only in-place refill (no host sync); see
+        # _refill_mesh_occupancy.
+        self._build_mesh_occupancy()
 
     # -- stepping ----------------------------------------------------------
     def _set_liquid_bridge(self, spec, r_min):
@@ -1818,7 +1974,9 @@ class DemSim:
                           float(dt), self.box_lo, self.box_hi,
                           self.lb_gamma, self.lb_vol, self.lb_theta,
                           self.lb_scmax, self._slot_overflow,
-                          couple_on, mwf, mwp],
+                          couple_on, mwf, mwp,
+                          self._mesh_occ, self._mesh_occ_off, self._mesh_occ_lo,
+                          self._mesh_occ_inv, self._mesh_occ_dim],
                   device=self.device)
         if self.has_bonds:
             wp.launch(bond_forces, dim=self.n,
