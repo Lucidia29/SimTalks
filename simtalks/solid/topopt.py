@@ -202,6 +202,159 @@ def direct_static_solve(elements, k0, E_elem, f_ext, fixed_nodes, n_node):
 
 
 # ==========================================================================
+# Matrix-free CG static solve (scalable; no global matrix assembled)
+# ==========================================================================
+def _element_dof_map(elements):
+    """Per-element global DOF indices, shape (n_elem, 12), NODE-MAJOR:
+    [n0_x,n0_y,n0_z, n1_x,..., n3_z]. This is the SAME local ordering used by
+    `unit_element_stiffness` (Ke block a,b at rows/cols 3a..3a+2 / 3b..3b+2)
+    and by `_compliance_and_sens` (u[conn].reshape(n_elem,12)), so k0_e acts on
+    the gathered element displacement vector exactly as assembled. Global DOF of
+    node n component c is 3n+c."""
+    conn = np.ascontiguousarray(elements, np.int64)          # (n_elem, 4)
+    base = 3 * conn                                           # (n_elem, 4)
+    # broadcast node bases to the 3 components -> (n_elem, 4, 3) -> (n_elem, 12)
+    edof = (base[:, :, None] + np.arange(3, dtype=np.int64)[None, None, :])
+    return edof.reshape(conn.shape[0], 12)
+
+
+def _free_dof_mask(fixed_nodes, n_node):
+    """Boolean (3*n_node,) mask of FREE DOFs (True = free). Dirichlet DOFs of
+    the fixed nodes are False -> they are projected out of the CG subspace."""
+    fixed = np.zeros(n_node, bool)
+    if fixed_nodes is not None:
+        idx = np.asarray(list(fixed_nodes), np.int64)
+        if idx.size:
+            fixed[idx] = True
+    return ~np.repeat(fixed, 3)
+
+
+def _make_matvec(k0, E_elem, edof, ndof, free):
+    """Build the matrix-free operator x -> (K x) restricted to free DOFs.
+
+    K x = sum_e E_e * (k0_e @ x_e), x_e = x gathered on the element's 12 DOFs,
+    result scattered back (np.add.at). No global (ndof x ndof) matrix is ever
+    formed -> O(n) memory. The fixed DOFs are zeroed on input and output so the
+    operator is the SPD free-DOF block K_ff (Dirichlet eliminated), matching
+    direct_static_solve's K[ix(free,free)]."""
+    Ke = (E_elem[:, None, None] * k0)            # (n_elem, 12, 12) scaled stiff.
+
+    def matvec(x):
+        xx = x * free                            # restrict to free DOFs
+        xe = xx[edof]                            # (n_elem, 12) gather
+        fe = np.einsum("eij,ej->ei", Ke, xe)     # (n_elem, 12) local K_e x_e
+        out = np.zeros(ndof, np.float64)
+        np.add.at(out, edof, fe)                 # scatter-add to global
+        return out * free                        # project result to free DOFs
+
+    return matvec
+
+
+def _jacobi_diag(k0, E_elem, edof, ndof, free):
+    """Jacobi (diagonal) preconditioner diag(K) = sum_e E_e * diag(k0_e),
+    scattered to global DOFs. Cheap: one (n_elem,12) gather of the element
+    diagonals. On fixed DOFs the diagonal is forced to 1 so M^{-1} there is a
+    harmless identity (those DOFs are already projected out by `free`)."""
+    diag_e = np.einsum("eii->ei", k0) * E_elem[:, None]   # (n_elem, 12)
+    d = np.zeros(ndof, np.float64)
+    np.add.at(d, edof, diag_e)
+    d = np.where(free, d, 1.0)
+    # guard against any zero/negative diagonal (shouldn't happen for SPD K_ff
+    # with E_e>0, but keep the preconditioner well-defined)
+    d = np.where(d > 0.0, d, 1.0)
+    return d
+
+
+def cg_static_solve(elements, k0, E_elem, f_ext, fixed_nodes, n_node,
+                    *, tol=1e-10, maxiter=None, x0=None, return_info=False):
+    """Solve K(E) u = f matrix-free with Jacobi-preconditioned CG.
+
+    Signature/returns MIRROR `direct_static_solve`: returns (u (n_node,3),
+    compliance c = f^T u). The third return slot (CG info dict) is opt-in via
+    return_info=True so the function is a drop-in for the dense solver.
+
+    Matrix-free: K never assembled (O(n) memory). matvec does
+        K x = sum_e E_e * (k0_e x_e)
+    by element gather / local multiply / scatter (`_make_matvec`). Dirichlet BCs
+    are imposed by projecting the fixed DOFs out of the operator and the RHS, so
+    CG runs on the SPD free-DOF subspace (the same K_ff direct_static_solve
+    eliminates). Jacobi (diagonal) preconditioning accelerates convergence on
+    the high-contrast SIMP stiffness.
+
+    Parameters
+    ----------
+    tol : relative residual stopping tolerance ||r||/||b|| (preconditioned-CG
+        loop checks the *true* residual norm). Default 1e-10 so the CG solution
+        matches the dense solve tightly enough for the FD sensitivity gate.
+    maxiter : CG iteration cap (default = n_free_dof, the theoretical CG bound).
+    x0 : optional initial guess u (n_node,3) or flat (3*n_node,) — WARM START
+        (e.g. the previous OC iterate); fixed DOFs are re-zeroed.
+    return_info : if True, also return a dict {iters, res, converged, n_free}.
+    """
+    elements = np.ascontiguousarray(elements, np.int64)
+    E_elem = np.ascontiguousarray(E_elem, np.float64)
+    ndof = 3 * n_node
+    edof = _element_dof_map(elements)
+    free = _free_dof_mask(fixed_nodes, n_node).astype(np.float64)
+    n_free = int(free.sum())
+
+    matvec = _make_matvec(k0, E_elem, edof, ndof, free)
+    Minv = 1.0 / _jacobi_diag(k0, E_elem, edof, ndof, free)
+
+    b = np.ascontiguousarray(f_ext, np.float64).reshape(-1) * free
+    bnorm = float(np.sqrt(b @ b))
+    if bnorm == 0.0:                              # zero load -> zero solution
+        u = np.zeros(ndof, np.float64)
+        if return_info:
+            return (u.reshape(n_node, 3), 0.0,
+                    {"iters": 0, "res": 0.0, "converged": True, "n_free": n_free})
+        return u.reshape(n_node, 3), 0.0
+
+    # initial guess (warm start), projected to the free subspace
+    if x0 is not None:
+        x = np.ascontiguousarray(x0, np.float64).reshape(-1).copy() * free
+    else:
+        x = np.zeros(ndof, np.float64)
+
+    if maxiter is None:
+        maxiter = max(1, n_free)
+
+    # Preconditioned CG (Jacobi). Standard Hestenes-Stiefel with M = diag(K).
+    r = b - matvec(x)
+    z = Minv * r
+    p = z.copy()
+    rz = float(r @ z)
+    iters = 0
+    res = float(np.sqrt(r @ r)) / (bnorm + 1e-300)
+    converged = res < tol
+    while iters < maxiter and not converged:
+        Ap = matvec(p)
+        pAp = float(p @ Ap)
+        if pAp <= 0.0:                           # SPD violated -> stop (report)
+            break
+        alpha = rz / pAp
+        x += alpha * p
+        r -= alpha * Ap
+        iters += 1
+        res = float(np.sqrt(r @ r)) / (bnorm + 1e-300)
+        if res < tol:
+            converged = True
+            break
+        z = Minv * r
+        rz_new = float(r @ z)
+        p = z + (rz_new / rz) * p
+        rz = rz_new
+
+    u = x * free
+    c = float(b @ u)                             # = f^T u (f already free-masked)
+    if return_info:
+        info = {"iters": iters, "res": res, "converged": converged,
+                "n_free": n_free}
+        return u.reshape(n_node, 3), c, info
+    return u.reshape(n_node, 3), c
+
+
+# ==========================================================================
 # Density filter (radius r_min, linear cone weights)
 # ==========================================================================
 class DensityFilter:
@@ -294,7 +447,8 @@ class SimpTopOpt:
 
     def __init__(self, scene, *, vol_frac=0.4, p=3.0, r_min=None,
                  E0=1.0, E_min=1e-9, nu=0.3, rho_min=1e-3, move=0.2,
-                 solver="direct", rest_tol=1e-9, max_rest_steps=600000):
+                 solver="direct", rest_tol=1e-9, max_rest_steps=600000,
+                 cg_tol=1e-10, cg_maxiter=None):
         self.scene = scene
         self.nodes = np.ascontiguousarray(scene["nodes"], np.float64)
         self.elements = np.ascontiguousarray(scene["elements"], np.int64)
@@ -313,6 +467,10 @@ class SimpTopOpt:
         self.solver = str(solver)
         self.rest_tol = float(rest_tol)
         self.max_rest_steps = int(max_rest_steps)
+        self.cg_tol = float(cg_tol)
+        self.cg_maxiter = None if cg_maxiter is None else int(cg_maxiter)
+        self._u_prev = None              # CG warm-start cache (flat 3*n_node)
+        self.last_cg_info = None         # diagnostics from the last cg solve
         es = scene.get("elem_size", 1.0)
         self.r_min = float(r_min) if r_min is not None else 1.5 * es
 
@@ -336,7 +494,14 @@ class SimpTopOpt:
         #   (fp64 dense, eliminated Dirichlet DOFs). This is the SAME operator the
         #   differentiable forward integrates — verified to match run_to_rest to
         #   ~1e-10 in compliance — but ~1000x faster, so the SIMP loop is usable
-        #   on CPU. This is the default loop solver.
+        #   on CPU. This is the default loop solver. Dense -> O(n^2) memory, so it
+        #   only scales to small meshes (kept as default + small-mesh cross-check).
+        # "cg": matrix-free Jacobi-preconditioned conjugate gradients
+        #   (cg_static_solve). Same SPD free-DOF operator K_ff as "direct" but K
+        #   is never assembled (O(n) memory) and the OC loop warm-starts each
+        #   solve from the previous iterate -> scales to large meshes the dense
+        #   path cannot hold. CG converges to tol=cg_tol; with a tight tol it
+        #   reproduces the direct solution (and its FD-checkable sensitivity).
         # "relax": the reused fem_diff explicit forward run_to_rest (the literal
         #   "K u = f via the differentiable forward" path). Correct but slow
         #   (~10^5 steps/solve); kept for cross-validation, not the hot loop.
@@ -369,6 +534,11 @@ class SimpTopOpt:
         (u (n_node,3), info dict).
 
         solver="direct" (default): exact dense fp64 K(rho) u = f.
+        solver="cg": matrix-free Jacobi-PCG K(rho) u = f (no global assembly,
+        O(n) memory). warm_start uses the previous OC iterate as the CG initial
+        guess (designs vary slowly -> far fewer CG iterations); the FD gate uses
+        warm_start=False so each solve is independent (cold-started -> the CG
+        solution is a pure function of rho, exactly FD-checkable).
         solver="relax": reused fem_diff explicit run_to_rest. warm_start keeps
         the previous rest state as the initial guess (cuts steps when designs are
         similar); the FD gate uses warm_start=False so each solve is independent.
@@ -379,6 +549,19 @@ class SimpTopOpt:
                 self.elements, self.k0, self._E_of_rho(self.rho),
                 self.f_ext, self.fixed_nodes, self.n_node)
             return u, {"solver": "direct", "compliance": c}
+        if solver == "cg":
+            x0 = self._u_prev if warm_start else None
+            u, c, info = cg_static_solve(
+                self.elements, self.k0, self._E_of_rho(self.rho),
+                self.f_ext, self.fixed_nodes, self.n_node,
+                tol=self.cg_tol, maxiter=self.cg_maxiter, x0=x0,
+                return_info=True)
+            if warm_start:
+                self._u_prev = u.reshape(-1).copy()
+            self.last_cg_info = info
+            info = dict(info)
+            info.update({"solver": "cg", "compliance": c})
+            return u, info
         # relax path (reused differentiable forward)
         self._build_fem()
         self.fem.update_E_elem(self._E_of_rho(self.rho))
