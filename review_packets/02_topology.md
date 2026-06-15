@@ -25,7 +25,7 @@
 - [ ] **起步 setup（你要扫一眼）**：网格 24×12×3 hex×6 = 5184 Tet4，box 2.0×1.0×0.25；BC x=0 整面固支；载荷自由端中高 −y 总 F=1；vol_frac=0.4，p=3，r_min=1.5×elem。是否认可。
 - [ ] **关键决策（worker 诚实标，需你认可）**：优化循环用 **direct dense 求解**（非 `run_to_rest`）——显式松弛解静态太慢（216 单元 ~15s/次）；两者柔度已验证一致到 **1.71e-10**。dense 仅适合小网格，更大网格需稀疏/迭代解。
 - [ ] 灵敏度滤波（非密度滤波）是否认可：worker 选它因对单 ρ_e 严格可 FD（便于双盲）；标准做法但属启发式正则。
-- [ ] **回归保护 gap（建议优先补）**：topopt 自测在 `scripts/`（非 `tests/`），**无 pytest 持续覆盖**。建议把 `scripts/topopt_simp_gate.py` 的灵敏度-FD + 收敛 sanity 收成 `tests/test_topopt.py`（快版小网格）作持续 gate——可作下一条 backlog。
+- [x] **回归保护（已补）**：`tests/test_topopt.py` 已加入（2 测试：闭式灵敏度 vs 中心 FD rel<1e-3 + 优化收敛/体积命中；小网格 6×3×2 direct 解，1.8s）→ topopt 现有持续 pytest gate。
 - [ ] MVP 限制（worker 标）：Tet4 shear locking（形态对、绝对柔度偏刚）；无 Heaviside projection（末态有中间灰度，0/1 不锐）；dense 解不 scale。
 
 ## 注
