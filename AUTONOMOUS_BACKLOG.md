@@ -55,4 +55,4 @@
 | ③ 几何泛化 fluidbed | **GATE GREEN** | `auto/03-geo-fluidbed` | `review_packets/03_geo_fluidbed.md` |
 | ② 拓扑优化 MVP | **GATE GREEN**（setup 待 Rui 认可）| `auto/02-topology` | `review_packets/02_topology.md` |
 | ⑥ 稀疏/CG 解 | **GATE GREEN** | `auto/06-sparse-solver` | `review_packets/06_sparse_cg_solver.md` |
-| ⑦ 拓扑 benchmark+Heaviside | queued（依赖 ⑥，串后）| — | — |
+| ⑦ 拓扑 benchmark+Heaviside | **GATE GREEN** | `auto/07-topo-benchmarks` | `review_packets/07_topo_benchmarks_heaviside.md` |
