@@ -34,6 +34,10 @@ wp.init()
 MODEL_LINEAR = 0
 MODEL_HERTZ = 1
 MODEL_HERTZ_MD = 2    # Hertz normal + Mindlin-Deresiewicz partial-slip
+
+# rolling-resistance models (orthogonal to the contact normal/tangential model)
+ROLL_EPSD = 0    # elastic-plastic spring-dashpot (default; spring + saturation)
+ROLL_CDT = 1     # constant directional torque (EDEM "standard rolling friction")
                       # tangential (Thornton-Randall 1988 incremental form)
 
 # Reverse-mode AD guard (E-13, diff_feasibility): theta = th3^(1/3) has an
@@ -174,7 +178,8 @@ def contact_response(
     md_aux: wp.array2d(dtype=wp.vec3),
     md_dir: wp.array2d(dtype=wp.vec3),
     i: int, k: int,
-    model: int, kn: float, cn: float, kt_lin: float, ct: float,
+    model: int, rolling_model: int,
+    kn: float, cn: float, kt_lin: float, ct: float,
     e_star: float, g_star: float, beta: float,
     mu_s: float, mu_r: float, dt: float,
 ) -> wp.spatial_vector:
@@ -314,8 +319,18 @@ def contact_response(
         f = f + ft_vec
         t = t + wp.cross(-(ri - 0.5 * delta) * n, ft_vec)
 
-    # EPSD rolling resistance spring with saturation
-    if mu_r > 0.0 and kt > 0.0:
+    # rolling resistance: CDT (constant directional torque) or EPSD (spring)
+    if rolling_model == ROLL_CDT and mu_r > 0.0:
+        # EDEM "standard rolling friction": a constant torque of magnitude
+        # mu_r * r_eff * |Fn| opposing the relative rolling direction. No
+        # spring -> th is left untouched (stays 0 -> 0 rolling PE).
+        w_rel = wi - wj
+        w_roll = w_rel - wp.dot(w_rel, n) * n
+        wr_mag = wp.length(w_roll)
+        if wr_mag > 1.0e-12:
+            t = t - (mu_r * r_eff * fn_pos) * (w_roll / wr_mag)
+    elif mu_r > 0.0 and kt > 0.0:
+        # EPSD rolling resistance spring with saturation
         w_rel = wi - wj
         w_roll = w_rel - wp.dot(w_rel, n) * n
         th = th - wp.dot(th, n) * n
@@ -423,6 +438,7 @@ def compute_forces(
     k_slots: int,
     max_radius: float,
     model: int,
+    rolling_model: int,
     kn_t: wp.array2d(dtype=float), cn_t: wp.array2d(dtype=float),
     kt_t: wp.array2d(dtype=float), ct_t: wp.array2d(dtype=float),
     es_t: wp.array2d(dtype=float), gs_t: wp.array2d(dtype=float),
@@ -497,7 +513,7 @@ def compute_forces(
                     ft = contact_response(
                         delta, n, vi, wi, ri, v[j], w[j], rj, m_eff, r_eff,
                         xi_t, th_r, md_aux, md_dir, i, k,
-                        model, kn_t[mati, mb], cn_t[mati, mb],
+                        model, rolling_model, kn_t[mati, mb], cn_t[mati, mb],
                         kt_t[mati, mb], ct_t[mati, mb],
                         es_t[mati, mb], gs_t[mati, mb], be_t[mati, mb],
                         mus_t[mati, mb], mur_t[mati, mb], dt)
@@ -523,7 +539,7 @@ def compute_forces(
             ft = contact_response(
                 ov[3], n, vi, wi, ri, zero, zero, ri, mi, ri,
                 xi_t, th_r, md_aux, md_dir, i, k,
-                model, kn_t[mati, wall_mat], cn_t[mati, wall_mat],
+                model, rolling_model, kn_t[mati, wall_mat], cn_t[mati, wall_mat],
                 kt_t[mati, wall_mat], ct_t[mati, wall_mat],
                 es_t[mati, wall_mat], gs_t[mati, wall_mat],
                 be_t[mati, wall_mat],
@@ -562,7 +578,7 @@ def compute_forces(
                 ft = contact_response(
                     ri - dm, nm, vi, wi, ri, vmesh, zero, ri, mi, ri,
                     xi_t, th_r, md_aux, md_dir, i, k,
-                    model, kn_t[mati, mmat], cn_t[mati, mmat],
+                    model, rolling_model, kn_t[mati, mmat], cn_t[mati, mmat],
                     kt_t[mati, mmat], ct_t[mati, mmat],
                     es_t[mati, mmat], gs_t[mati, mmat],
                     be_t[mati, mmat],
@@ -1154,6 +1170,7 @@ class DemSim:
     """
 
     def __init__(self, n, radius, mass, box_lo, box_hi, model="linear",
+                 rolling_model="epsd",
                  kn=0.0, cn=0.0, kt=None, ct=0.0,
                  e_star=0.0, g_star=None, nu=0.3, beta=0.0,
                  mu=0.0, mu_r=0.0,
@@ -1171,6 +1188,7 @@ class DemSim:
         self.n = n
         self.model = {"linear": MODEL_LINEAR, "hertz": MODEL_HERTZ,
                       "hertz_md": MODEL_HERTZ_MD}[model]
+        self.rolling_model = {"epsd": ROLL_EPSD, "cdt": ROLL_CDT}[rolling_model]
         self.k_slots = int(k_slots)
         self.kb_slots = int(kb_slots)
         self.bond_kn = float(bond_kn)
@@ -1805,7 +1823,7 @@ class DemSim:
                           self.f, self.tq,
                           self.ids, self.xi_t, self.th_r,
                           self.md_aux, self.md_dir, self.k_slots,
-                          self.max_radius, self.model,
+                          self.max_radius, self.model, self.rolling_model,
                           t["kn"], t["cn"], t["kt"], t["ct"],
                           t["es"], t["gs"], t["be"], t["mus"], t["mur"],
                           self.wall_mat,
