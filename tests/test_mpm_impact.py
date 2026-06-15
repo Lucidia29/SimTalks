@@ -90,6 +90,31 @@ def test_uniform_translation_conserves_momentum():
     assert np.isfinite(s.positions()).all()
 
 
+def test_rigid_translation_no_spurious_strain():
+    """Pure uniform translation has zero velocity gradient -> APIC C stays 0 ->
+    F stays I (no spurious strain/stress). Guards the F=(I+dt C)F update."""
+    mat = MpmMaterial(density=1000.0, youngs=1e6, poisson=0.3)
+    s = MpmImpact(mat, grid_dims=(24, 24, 24), cell_size=0.02)
+    s.seed_block((0.1, 0.1, 0.1), (0.3, 0.3, 0.3), ppc_axis=2,
+                 velocity=(0.5, 0.0, 0.0))
+    dt = 0.4 * s.dt_cfl
+    for _ in range(60):
+        s.step(dt)
+    s.check_bounds()                       # stayed full-stencil
+    F = s.F.numpy()
+    assert np.abs(F - np.eye(3)).max() < 1e-5, "spurious strain under translation"
+
+
+def test_check_bounds_catches_edge_particles():
+    """Particles in the boundary band (stencil leaves the grid) fail loud rather
+    than silently losing mass (Codex review #1)."""
+    mat = MpmMaterial(density=1000.0, youngs=1e6, poisson=0.3)
+    s = MpmImpact(mat, grid_dims=(12, 12, 12), cell_size=0.02)   # grid [0,0.24]
+    s.seed_block((0.0, 0.0, 0.0), (0.04, 0.04, 0.04), ppc_axis=2)  # at the edge
+    with pytest.raises(RuntimeError):
+        s.check_bounds()
+
+
 def test_elastic_wave_speed():
     """A 1D elastic bar reproduces the longitudinal wave speed. With nu=0 the
     P-wave c=sqrt((lambda+2mu)/rho) equals the bar wave sqrt(E/rho), decoupling

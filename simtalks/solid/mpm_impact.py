@@ -107,7 +107,11 @@ def _mpm_p2g(x: wp.array(dtype=wp.vec3), v: wp.array(dtype=wp.vec3),
     eye = wp.mat33(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
     Fp = (eye + dt * C[p]) * F[p]            # update deformation gradient
     F[p] = Fp
-    J = wp.determinant(Fp)
+    # clamp J before log: under high-speed impact / large dt an element can
+    # invert (J<=0 -> NaN). Phase-0 elastic stays J~1 so this is inert here; a
+    # real inversion handler (dt cut / singular-value clamp / Fe-Fp split) is a
+    # later-phase task (Codex review).
+    J = wp.max(wp.determinant(Fp), 1.0e-6)
     bmat = Fp * wp.transpose(Fp)             # left Cauchy-Green b = F F^T
     tau = mu * (bmat - eye) + (lam * wp.log(J)) * eye   # Neo-Hookean Kirchhoff
     Dinv = 4.0 * inv_dx * inv_dx
@@ -178,9 +182,14 @@ class MpmImpact:
     """Explicit MLS-MPM (APIC) elastic impact solver (Phase-0 MVP).
 
     Pipeline per step: zero grid -> P2G (scatter mass/momentum + Neo-Hookean
-    stress as the affine force) -> grid update (momentum->velocity + gravity) ->
-    G2P (gather velocity + APIC affine, advect, update F). Gates in
-    tests/test_mpm_impact.py. Plasticity/damage/contact are later phases.
+    stress as the affine force; F is updated HERE from the previous step's C) ->
+    grid update (momentum->velocity + gravity) -> G2P (gather velocity + APIC
+    affine C, advect x). Gates in tests/test_mpm_impact.py.
+
+    LIMITATION (Codex review): P2G/G2P skip out-of-grid nodes, so a particle
+    within ~1.5 cells of a domain edge loses partition-of-unity -> silent mass/
+    momentum loss. Keep particles full-stencil (call check_bounds()); ghost cells
+    + grid BC/contact are a later phase. Plasticity/damage/contact: later phases.
     """
 
     def __init__(self, material: MpmMaterial, grid_dims, cell_size: float,
@@ -254,6 +263,20 @@ class MpmImpact:
                   inputs=[self.x, self.v, self.C, self._grid_v, float(dt),
                           self.inv_dx, self.h, lo, self.nx, self.ny, self.nz],
                   device=self.device)
+
+    def check_bounds(self):
+        """Fail loud if any particle has drifted within the boundary band where
+        the 3x3x3 stencil leaves the grid (silent mass/momentum loss, see class
+        doc). Cheap host check; call after stepping when conservation matters."""
+        x = self.x.numpy()
+        lo = np.asarray(self.lo)
+        safe_lo = lo + 0.5 * self.h
+        safe_hi = lo + (np.array([self.nx, self.ny, self.nz]) - 1.5) * self.h
+        if (x < safe_lo).any() or (x >= safe_hi).any():
+            raise RuntimeError(
+                "MPM particle entered the boundary band (full 3x3x3 stencil "
+                "leaves the grid -> conservation broken). Enlarge the grid / add "
+                "ghost cells / implement grid BCs before relying on this run.")
 
     # -- diagnostics (host) -------------------------------------------------
     def total_mass(self) -> float:
