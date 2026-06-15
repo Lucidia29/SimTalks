@@ -187,12 +187,14 @@ def fill_mesh_occupancy(
     d = wp.vec3(rad, rad, rad)
     pmin = wp.min(wp.min(v0, v1), v2) - d
     pmax = wp.max(wp.max(v0, v1), v2) + d
-    cx0 = wp.max(0, int(wp.floor((pmin[0] - lo[0]) * inv_cell)))
-    cy0 = wp.max(0, int(wp.floor((pmin[1] - lo[1]) * inv_cell)))
-    cz0 = wp.max(0, int(wp.floor((pmin[2] - lo[2]) * inv_cell)))
-    cx1 = wp.min(nx - 1, int(wp.floor((pmax[0] - lo[0]) * inv_cell)))
-    cy1 = wp.min(ny - 1, int(wp.floor((pmax[1] - lo[1]) * inv_cell)))
-    cz1 = wp.min(nz - 1, int(wp.floor((pmax[2] - lo[2]) * inv_cell)))
+    # -1/+1 pads one cell each side: removes any floor/ULP boundary doubt so a
+    # particle exactly on a cell edge is never skipped (still conservative).
+    cx0 = wp.max(0, int(wp.floor((pmin[0] - lo[0]) * inv_cell)) - 1)
+    cy0 = wp.max(0, int(wp.floor((pmin[1] - lo[1]) * inv_cell)) - 1)
+    cz0 = wp.max(0, int(wp.floor((pmin[2] - lo[2]) * inv_cell)) - 1)
+    cx1 = wp.min(nx - 1, int(wp.floor((pmax[0] - lo[0]) * inv_cell)) + 1)
+    cy1 = wp.min(ny - 1, int(wp.floor((pmax[1] - lo[1]) * inv_cell)) + 1)
+    cz1 = wp.min(nz - 1, int(wp.floor((pmax[2] - lo[2]) * inv_cell)) + 1)
     for cx in range(cx0, cx1 + 1):
         for cy in range(cy0, cy1 + 1):
             for cz in range(cz0, cz1 + 1):
@@ -1807,22 +1809,32 @@ class DemSim:
         # has been observed to drop contacts. Such a mesh falls back to the exact
         # BVH path (correct, just unaccelerated). Validated screw/shell triangles
         # (<=~90 cells) stay gated (golden-diff bitwise-identical to BVH).
-        MAX_SPAN = 128
+        MAX_SPAN = 128            # per-triangle cell span (raster-loop + coarse guard)
+        MAX_DIM = 65536           # per-axis cell cap
+        MAX_TOTAL = 256_000_000   # cumulative voxel cap (256 MB; keeps int32 idx safe)
         offs, los, dims, total = [], [], [], 0
         for mi, msh in enumerate(self.meshes):
             pts = msh.points.numpy()
             bb_lo = pts.min(axis=0) - rad
             bb_hi = pts.max(axis=0) + rad
-            dim = np.ceil((bb_hi - bb_lo) * self._occ_inv).astype(np.int32) + 1
-            nx, ny, nz = int(max(1, dim[0])), int(max(1, dim[1])), int(max(1, dim[2]))
+            span = (bb_hi - bb_lo) * self._occ_inv
+            # python ints throughout -> no int32/int64 overflow in dims/total/offsets
+            nx = int(max(1, int(np.ceil(span[0])) + 1))
+            ny = int(max(1, int(np.ceil(span[1])) + 1))
+            nz = int(max(1, int(np.ceil(span[2])) + 1))
             tv = pts[self._mesh_faces_np[mi].reshape(-1, 3)]    # (n_tri,3,3)
             tri_span = float((tv.max(axis=1) - tv.min(axis=1)).max()) * self._occ_inv
-            if tri_span > MAX_SPAN:
-                nx, ny, nz = 0, 0, 0                            # gate off this mesh
+            cells = nx * ny * nz
+            # disable the gate (-> exact BVH) for a mesh that is too coarse OR whose
+            # grid would be too large: a huge per-triangle raster loop / int32 index
+            # overflow would otherwise silently drop contacts (Codex review).
+            if (tri_span > MAX_SPAN or max(nx, ny, nz) > MAX_DIM
+                    or total + cells > MAX_TOTAL):
+                nx, ny, nz, cells = 0, 0, 0, 0
             offs.append(total)
             los.append((float(bb_lo[0]), float(bb_lo[1]), float(bb_lo[2])))
             dims.append((nx, ny, nz))
-            total += nx * ny * nz
+            total += cells
         self._occ_offs = offs
         self._occ_dims = dims
         self._occ_lo_host = [wp.vec3(*lo) for lo in los]
@@ -2025,6 +2037,12 @@ class DemSim:
             c.update(self, dt)
         if self.n_mesh:
             self._advance_meshes(dt)
+            if self._couplers:
+                # couplers refit driven-mesh BVHs EVERY step, independent of the
+                # prescribed-motion cadence in _advance_meshes (which can early
+                # return). Rebuild the broad-phase occupancy in lockstep so it
+                # never lags the BVH -> never skips a real contact (Codex review).
+                self._build_mesh_occupancy()
         self.time += float(dt)
         self.nsteps += 1
 
