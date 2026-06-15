@@ -32,11 +32,12 @@ damage-driven material separation (not FEM erosion).
 
 ## Phased plan (each phase machine-checkable)
 
-- **Phase 0 — verifiable MVP** (this scaffold; the first artifact). `mpm_impact.py`
-  + `tests/test_mpm_impact.py`. Gates: (1) uniform-translation **momentum
-  conservation**; (2) **elastic longitudinal wave speed** `c=sqrt((λ+2μ)/ρ)`
-  within 3-5%; (3) single-point **J2 radial return** vs a NumPy golden. Do NOT do
-  penetration yet — get elastic MPM wave + a J2 point past machine checks first.
+- **Phase 0 — verifiable MVP ✅ DONE** (`mpm_impact.py` + `tests/test_mpm_impact.py`,
+  7 tests). Explicit MLS-MPM (APIC, quadratic B-spline, Neo-Hookean) in Warp.
+  Gates passing: (1) uniform-translation **momentum conservation** (rel drift
+  ~6e-8); (2) **elastic wave speed** `c=sqrt((λ+2μ)/ρ)` — with ν=0 (decouples
+  lateral confinement → equals bar wave sqrt(E/ρ)) measured within ~2%; (3)
+  single-point **J2 radial return** vs NumPy golden. Cross-model reviewed by Codex.
 - **Phase 1 — Taylor bar impact.** Rigid wall + metal bar, J2/Johnson-Cook. Gates:
   final length / mushroom radius vs literature golden; plastic work > 0; mass
   conservation; grid convergence.

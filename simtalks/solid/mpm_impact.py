@@ -1,26 +1,23 @@
-"""Explicit-dynamics impact solver (MPM) — Phase-0 scaffold.
+"""Explicit-dynamics impact solver (MPM) — Phase-0 MVP.
 
 See docs/MPM_PLAN.md. Target: high-speed impact / projectile penetration into
 continuous media via the Material Point Method (explicit APIC/MLS-MPM + damage
 material points + multi-material grid contact).
 
-THIS FILE IS A SCAFFOLD, NOT A WORKING SOLVER YET. It contains:
-  - MpmMaterial: material constants + derived Lamé params and wave speed (DONE,
-    tested).
-  - j2_radial_return: single-point von-Mises (J2) perfect-plasticity return
-    mapping, pure NumPy (DONE, tested) — this is the golden the future Warp
-    constitutive kernel must reproduce (Codex Phase-0 gate #3).
-  - MpmImpact: the MPM step loop (reset grid -> P2G -> grid update/BC -> G2P ->
-    constitutive) as a DOCUMENTED STUB. Implementing the Warp P2G/G2P transfer +
-    grid is the first focused loop session (Phase-0 gates #1 momentum
-    conservation, #2 elastic wave speed). Reuse simtalks/solid/fem_explicit.py
-    conventions (CFL, atomic-free gather, device-resident arrays, V&V).
+Phase-0 (this file): an explicit MLS-MPM (Hu et al. 2018) with APIC transfer on a
+regular grid + a Neo-Hookean elastic constitutive, in NVIDIA Warp. Validated by
+tests/test_mpm_impact.py: momentum conservation (uniform translation), elastic
+dilatational wave speed ~ sqrt((lambda+2mu)/rho), and the single-point J2 golden.
+Plasticity (j2_radial_return) / damage / multi-material contact are the next
+phases (docs/MPM_PLAN.md); the J2 NumPy golden here is the reference the Warp
+constitutive will reproduce.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import numpy as np
+import warp as wp
 
 
 @dataclass(frozen=True)
@@ -73,34 +70,204 @@ def j2_radial_return(sigma_trial: np.ndarray, yield_stress: float):
     return sigma, dgamma
 
 
-class MpmImpact:
-    """Explicit MPM impact solver (SCAFFOLD — step() not implemented yet).
+@wp.func
+def _quad_weights(fx: float):
+    """Quadratic B-spline weights for the 3 nodes nearest a 1D coord whose
+    fractional offset from the base node is fx in [0.5, 1.5)."""
+    a = 1.5 - fx
+    b = fx - 1.0
+    c = fx - 0.5
+    return wp.vec3(0.5 * a * a, 0.75 - b * b, 0.5 * c * c)
 
-    Phase-0 implementation plan (first focused loop session):
-      reset_grid()      -> zero grid mass/momentum/force
-      p2g()             -> scatter particle mass/momentum (+APIC affine) to nodes
-      grid_update()     -> v = p/m; apply gravity, BCs, (later) multi-material
-                           contact; integrate node velocities
-      g2p()             -> gather node velocities back; update particle x, v, C,
-                           and deformation gradient F
-      constitutive()    -> stress from F (corotated/Neo-Hookean elastic; then J2
-                           via j2_radial_return; then Johnson-Cook + damage)
-    Gates: momentum conservation (uniform translation), elastic wave speed
-    c=sqrt((lambda+2mu)/rho) within 3-5%, single-point J2 vs j2_radial_return.
+
+@wp.kernel
+def _mpm_zero_grid(grid_m: wp.array(dtype=float), grid_v: wp.array(dtype=wp.vec3)):
+    i = wp.tid()
+    grid_m[i] = 0.0
+    grid_v[i] = wp.vec3(0.0, 0.0, 0.0)
+
+
+@wp.kernel
+def _mpm_p2g(x: wp.array(dtype=wp.vec3), v: wp.array(dtype=wp.vec3),
+             C: wp.array(dtype=wp.mat33), F: wp.array(dtype=wp.mat33),
+             mass: wp.array(dtype=float), vol0: wp.array(dtype=float),
+             grid_m: wp.array(dtype=float), grid_v: wp.array(dtype=wp.vec3),
+             mu: float, lam: float, dt: float, inv_dx: float, dx: float,
+             lo: wp.vec3, nx: int, ny: int, nz: int):
+    p = wp.tid()
+    Xp = (x[p] - lo) * inv_dx
+    bx = int(wp.floor(Xp[0] - 0.5))
+    by = int(wp.floor(Xp[1] - 0.5))
+    bz = int(wp.floor(Xp[2] - 0.5))
+    fx = Xp - wp.vec3(float(bx), float(by), float(bz))
+    wx = _quad_weights(fx[0])
+    wy = _quad_weights(fx[1])
+    wz = _quad_weights(fx[2])
+
+    eye = wp.mat33(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+    Fp = (eye + dt * C[p]) * F[p]            # update deformation gradient
+    F[p] = Fp
+    J = wp.determinant(Fp)
+    bmat = Fp * wp.transpose(Fp)             # left Cauchy-Green b = F F^T
+    tau = mu * (bmat - eye) + (lam * wp.log(J)) * eye   # Neo-Hookean Kirchhoff
+    Dinv = 4.0 * inv_dx * inv_dx
+    affine = (-dt * vol0[p] * Dinv) * tau + mass[p] * C[p]
+    mv = mass[p] * v[p]
+
+    for i in range(3):
+        for j in range(3):
+            for k in range(3):
+                ni = bx + i
+                nj = by + j
+                nk = bz + k
+                if ni >= 0 and ni < nx and nj >= 0 and nj < ny and nk >= 0 and nk < nz:
+                    wt = wx[i] * wy[j] * wz[k]
+                    dpos = (wp.vec3(float(i), float(j), float(k)) - fx) * dx
+                    idx = (ni * ny + nj) * nz + nk
+                    wp.atomic_add(grid_m, idx, wt * mass[p])
+                    wp.atomic_add(grid_v, idx, wt * (mv + affine * dpos))
+
+
+@wp.kernel
+def _mpm_grid_update(grid_m: wp.array(dtype=float), grid_v: wp.array(dtype=wp.vec3),
+                     gravity: wp.vec3, dt: float):
+    i = wp.tid()
+    m = grid_m[i]
+    if m > 0.0:
+        grid_v[i] = grid_v[i] / m + dt * gravity   # momentum -> velocity + g
+    else:
+        grid_v[i] = wp.vec3(0.0, 0.0, 0.0)
+
+
+@wp.kernel
+def _mpm_g2p(x: wp.array(dtype=wp.vec3), v: wp.array(dtype=wp.vec3),
+            C: wp.array(dtype=wp.mat33), grid_v: wp.array(dtype=wp.vec3),
+            dt: float, inv_dx: float, dx: float,
+            lo: wp.vec3, nx: int, ny: int, nz: int):
+    p = wp.tid()
+    Xp = (x[p] - lo) * inv_dx
+    bx = int(wp.floor(Xp[0] - 0.5))
+    by = int(wp.floor(Xp[1] - 0.5))
+    bz = int(wp.floor(Xp[2] - 0.5))
+    fx = Xp - wp.vec3(float(bx), float(by), float(bz))
+    wx = _quad_weights(fx[0])
+    wy = _quad_weights(fx[1])
+    wz = _quad_weights(fx[2])
+
+    new_v = wp.vec3(0.0, 0.0, 0.0)
+    new_C = wp.mat33(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    Dinv = 4.0 * inv_dx * inv_dx
+    for i in range(3):
+        for j in range(3):
+            for k in range(3):
+                ni = bx + i
+                nj = by + j
+                nk = bz + k
+                if ni >= 0 and ni < nx and nj >= 0 and nj < ny and nk >= 0 and nk < nz:
+                    wt = wx[i] * wy[j] * wz[k]
+                    dpos = (wp.vec3(float(i), float(j), float(k)) - fx) * dx
+                    gv = grid_v[(ni * ny + nj) * nz + nk]
+                    new_v = new_v + wt * gv
+                    new_C = new_C + (Dinv * wt) * wp.outer(gv, dpos)
+    v[p] = new_v
+    C[p] = new_C
+    x[p] = x[p] + dt * new_v
+
+
+class MpmImpact:
+    """Explicit MLS-MPM (APIC) elastic impact solver (Phase-0 MVP).
+
+    Pipeline per step: zero grid -> P2G (scatter mass/momentum + Neo-Hookean
+    stress as the affine force) -> grid update (momentum->velocity + gravity) ->
+    G2P (gather velocity + APIC affine, advect, update F). Gates in
+    tests/test_mpm_impact.py. Plasticity/damage/contact are later phases.
     """
 
-    def __init__(self, material: MpmMaterial, cell_size: float, cfl: float = 0.3):
+    def __init__(self, material: MpmMaterial, grid_dims, cell_size: float,
+                 origin=(0.0, 0.0, 0.0), gravity=(0.0, 0.0, 0.0),
+                 cfl: float = 0.3, device=None):
         self.material = material
         self.h = float(cell_size)
+        self.inv_dx = 1.0 / self.h
         self.cfl = float(cfl)
+        self.device = wp.get_device(device)
+        self.nx, self.ny, self.nz = (int(grid_dims[0]), int(grid_dims[1]),
+                                     int(grid_dims[2]))
+        self.lo = tuple(float(o) for o in origin)
+        self.gravity = tuple(float(g) for g in gravity)
+        n_nodes = self.nx * self.ny * self.nz
+        self._grid_m = wp.zeros(n_nodes, dtype=float, device=self.device)
+        self._grid_v = wp.zeros(n_nodes, dtype=wp.vec3, device=self.device)
+        # particles (filled by seed_block)
+        self.n = 0
+        self.x = self.v = self.C = self.F = self.mass = self.vol0 = None
 
     @property
     def dt_cfl(self) -> float:
-        """Stable explicit timestep dt = cfl * h / c (+|v| in the moving case)."""
+        """Stable explicit timestep dt = cfl * h / c."""
         return self.cfl * self.h / self.material.p_wave_speed
 
-    def step(self, dt: float):                              # pragma: no cover
-        raise NotImplementedError(
-            "MPM step (P2G/grid/G2P/constitutive) is the Phase-0 implementation "
-            "task — see docs/MPM_PLAN.md. This scaffold provides the validated "
-            "material derivation and the J2 golden only.")
+    def seed_block(self, lo, hi, ppc_axis: int = 2, velocity=None):
+        """Fill [lo,hi] with a lattice of material points, ppc_axis per cell per
+        axis (ppc_axis=2 -> 8 points/cell). velocity: (3,) uniform, or an
+        (n,3)-callable f(positions)->velocities, or None (rest)."""
+        lo = np.asarray(lo, float)
+        hi = np.asarray(hi, float)
+        sp = self.h / ppc_axis
+        axes = [np.arange(lo[d] + 0.5 * sp, hi[d], sp) for d in range(3)]
+        gx, gy, gz = np.meshgrid(*axes, indexing="ij")
+        pos = np.stack([gx.ravel(), gy.ravel(), gz.ravel()], axis=1)
+        n = len(pos)
+        vol_p = sp ** 3
+        m_p = self.material.density * vol_p
+        if velocity is None:
+            vel = np.zeros((n, 3))
+        elif callable(velocity):
+            vel = np.asarray(velocity(pos), float).reshape(n, 3)
+        else:
+            vel = np.tile(np.asarray(velocity, float), (n, 1))
+        dev = self.device
+        eye = np.tile(np.eye(3), (n, 1, 1))
+        self.n = n
+        self.x = wp.array(pos, dtype=wp.vec3, device=dev)
+        self.v = wp.array(vel, dtype=wp.vec3, device=dev)
+        self.C = wp.zeros(n, dtype=wp.mat33, device=dev)
+        self.F = wp.array(eye, dtype=wp.mat33, device=dev)
+        self.mass = wp.full(n, float(m_p), dtype=float, device=dev)
+        self.vol0 = wp.full(n, float(vol_p), dtype=float, device=dev)
+
+    def step(self, dt: float):
+        mu = float(self.material.lame_mu)
+        lam = float(self.material.lame_lambda)
+        lo = wp.vec3(*self.lo)
+        wp.launch(_mpm_zero_grid, dim=self._grid_m.shape[0],
+                  inputs=[self._grid_m, self._grid_v], device=self.device)
+        wp.launch(_mpm_p2g, dim=self.n,
+                  inputs=[self.x, self.v, self.C, self.F, self.mass, self.vol0,
+                          self._grid_m, self._grid_v, mu, lam, float(dt),
+                          self.inv_dx, self.h, lo, self.nx, self.ny, self.nz],
+                  device=self.device)
+        wp.launch(_mpm_grid_update, dim=self._grid_m.shape[0],
+                  inputs=[self._grid_m, self._grid_v, wp.vec3(*self.gravity),
+                          float(dt)], device=self.device)
+        wp.launch(_mpm_g2p, dim=self.n,
+                  inputs=[self.x, self.v, self.C, self._grid_v, float(dt),
+                          self.inv_dx, self.h, lo, self.nx, self.ny, self.nz],
+                  device=self.device)
+
+    # -- diagnostics (host) -------------------------------------------------
+    def total_mass(self) -> float:
+        return float(self.mass.numpy().sum())
+
+    def total_momentum(self) -> np.ndarray:
+        return (self.mass.numpy()[:, None] * self.v.numpy()).sum(axis=0)
+
+    def kinetic_energy(self) -> float:
+        v = self.v.numpy()
+        return float(0.5 * (self.mass.numpy() * (v * v).sum(axis=1)).sum())
+
+    def positions(self) -> np.ndarray:
+        return self.x.numpy()
+
+    def velocities(self) -> np.ndarray:
+        return self.v.numpy()

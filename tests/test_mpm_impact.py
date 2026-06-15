@@ -26,9 +26,11 @@ def test_material_lame_and_wave_speed():
 
 def test_dt_cfl_positive_and_scales():
     m = MpmMaterial(density=2700.0, youngs=70e9, poisson=0.3)
-    s = MpmImpact(m, cell_size=1e-3, cfl=0.3)
+    g = (4, 4, 4)
+    s = MpmImpact(m, grid_dims=g, cell_size=1e-3, cfl=0.3)
     assert s.dt_cfl == pytest.approx(0.3 * 1e-3 / m.p_wave_speed)
-    assert MpmImpact(m, 2e-3).dt_cfl == pytest.approx(2.0 * MpmImpact(m, 1e-3).dt_cfl)
+    assert (MpmImpact(m, g, cell_size=2e-3).dt_cfl
+            == pytest.approx(2.0 * MpmImpact(m, g, cell_size=1e-3).dt_cfl))
 
 
 def test_j2_elastic_below_yield_is_unchanged():
@@ -71,12 +73,50 @@ def test_j2_idempotent_on_surface():
     assert dg2 == pytest.approx(0.0, abs=1e-9)
 
 
-@pytest.mark.skip(reason="Phase-0 MPM MVP: implement P2G/grid/G2P next session")
 def test_uniform_translation_conserves_momentum():
-    """SPEC: a block of material points in uniform translation through P2G->G2P
-    conserves total linear momentum to ~machine precision."""
+    """A block of material points in uniform translation through P2G->grid->G2P
+    conserves total mass exactly and total linear momentum to ~fp precision."""
+    mat = MpmMaterial(density=1000.0, youngs=1e6, poisson=0.3)
+    s = MpmImpact(mat, grid_dims=(24, 24, 24), cell_size=0.02, gravity=(0, 0, 0))
+    s.seed_block((0.1, 0.1, 0.1), (0.3, 0.3, 0.3), ppc_axis=2,
+                 velocity=(0.5, -0.2, 0.1))
+    m0, p0 = s.total_mass(), s.total_momentum()
+    dt = 0.4 * s.dt_cfl
+    for _ in range(60):
+        s.step(dt)
+    assert abs(s.total_mass() - m0) <= 1e-10 * m0
+    rel = np.linalg.norm(s.total_momentum() - p0) / np.linalg.norm(p0)
+    assert rel < 1e-5, f"momentum drift {rel:.2e}"
+    assert np.isfinite(s.positions()).all()
 
 
-@pytest.mark.skip(reason="Phase-0 MPM MVP: implement P2G/grid/G2P next session")
-def test_elastic_bar_wave_speed():
-    """SPEC: a 1D elastic bar reproduces c=sqrt((lambda+2mu)/rho) within 3-5%."""
+def test_elastic_wave_speed():
+    """A 1D elastic bar reproduces the longitudinal wave speed. With nu=0 the
+    P-wave c=sqrt((lambda+2mu)/rho) equals the bar wave sqrt(E/rho), decoupling
+    it from lateral confinement. A velocity-step (Riemann) launches a front into
+    the at-rest half; its measured speed matches c within ~5%."""
+    rho, E = 1000.0, 1e6
+    mat = MpmMaterial(density=rho, youngs=E, poisson=0.0)
+    c_an = np.sqrt(E / rho)
+    h, xmid, v0 = 0.01, 0.45, 0.05
+
+    def vel(pos):
+        out = np.zeros_like(pos)
+        out[:, 0] = np.where(pos[:, 0] < xmid, v0, 0.0)
+        return out
+
+    s = MpmImpact(mat, grid_dims=(95, 8, 8), cell_size=h)
+    s.seed_block((0.05, 0.03, 0.03), (0.85, 0.05, 0.05), ppc_axis=2, velocity=vel)
+    x0 = s.positions()[:, 0].copy()
+    rest = x0 > xmid                       # initially-at-rest half
+    dt = 0.4 * s.dt_cfl
+    nsteps = int(0.009 / dt)
+    for _ in range(nsteps):
+        s.step(dt)
+    vx = s.velocities()[:, 0]
+    disturbed = rest & (np.abs(vx) > 0.25 * v0)
+    assert disturbed.sum() > 0
+    front = x0[disturbed].max()            # how far the wave entered the rest half
+    c = (front - xmid) / (nsteps * dt)
+    err = abs(c - c_an) / c_an
+    assert err < 0.05, f"wave speed {c:.2f} vs analytic {c_an:.2f} ({err:.1%})"
