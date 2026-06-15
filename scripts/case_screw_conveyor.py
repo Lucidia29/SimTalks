@@ -58,6 +58,9 @@ def build(case, device=None, k_slots=12):
         meshes=meshes,
         # EDEM domain semantics: no box walls, leaving the domain = deletion
         open_faces=(True,) * 6,
+        # opt into the mesh broad-phase gate (prescribed screw motion; validated
+        # bitwise-identical to the BVH path on this exact mesh)
+        mesh_gate=True,
         gravity=tuple(case["gravity"]),
         device=device, k_slots=k_slots,
     )

@@ -1241,6 +1241,7 @@ class DemSim:
                  bond_tau_c=1e30, bond_lambda=1.0, kb_slots=8,
                  global_damping=0.0,
                  liquid_bridge=None,
+                 mesh_gate=False,
                  gravity=(0.0, -9.81, 0.0), device=None, k_slots=16):
         self.device = wp.get_device(device)
         self.n = n
@@ -1323,6 +1324,13 @@ class DemSim:
         self._mesh_base = [None] * self.n_mesh   # base points (lazy snapshot)
         self._mesh_t = [0.0] * self.n_mesh       # motion clock, float64
         self._sync_mesh_arrays()
+        # Opt-in mesh broad-phase gate. Default OFF: every existing sim keeps the
+        # exact BVH path (zero regression). Validated/perf-critical cases (the
+        # screw) opt in with mesh_gate=True. Kept off-by-default until the gate's
+        # occupancy refresh is proven for ALL mesh-motion mechanisms (prescribed +
+        # couplers covered + golden-diff'd; a dynamically-driven wheel rig is not
+        # yet, so it must not silently affect those sims).
+        self._mesh_gate_enabled = bool(mesh_gate)
         self._build_mesh_occupancy()             # broad-phase gate for mesh BVH
 
         self.box_lo = wp.vec3(*box_lo)
@@ -1790,7 +1798,9 @@ class DemSim:
         valid for rotating/static meshes (a purely translating mesh would need
         bounds expansion -- not used by the screw case; flagged as a follow-up)."""
         dev = self.device
-        if self.n_mesh == 0:
+        if self.n_mesh == 0 or not getattr(self, "_mesh_gate_enabled", False):
+            # gate disabled -> empty occ -> mesh_voxel_skip always returns False
+            # -> exact BVH path for every mesh query (no behavior change).
             self._mesh_occ = wp.zeros(0, dtype=wp.uint8, device=dev)
             self._mesh_occ_off = wp.zeros(0, dtype=wp.int32, device=dev)
             self._mesh_occ_lo = wp.zeros(0, dtype=wp.vec3, device=dev)

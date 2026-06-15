@@ -42,10 +42,8 @@ def _run(gated):
                  box_lo=(0, 0, 0), box_hi=(0.2, 0.3, 0.2), model="hertz",
                  materials=mats, mat=np.zeros(n, np.int32), wall_material=0,
                  open_faces=(False, False, False, True, False, False),
-                 meshes=meshes, gravity=(0.0, -9.81, 0.0))
+                 meshes=meshes, mesh_gate=gated, gravity=(0.0, -9.81, 0.0))
     sim.set_state(x=xs.copy(), v=np.zeros((n, 3)), w=np.zeros((n, 3)))
-    if not gated:                              # make the gate inert (BVH-only)
-        sim._mesh_occ = wp.zeros(0, dtype=wp.uint8, device=sim.device)
     for _ in range(300):
         sim.step(2e-5)
     x, vv = sim.get_state()
@@ -93,13 +91,9 @@ def _run_rotating(gated, every):
                  box_lo=(0, 0, 0), box_hi=(0.2, 0.3, 0.2), model="hertz",
                  materials=mats, mat=np.zeros(n, np.int32), wall_material=0,
                  open_faces=(False, False, False, True, False, False),
-                 meshes=meshes, gravity=(0.0, -9.81, 0.0))
+                 meshes=meshes, mesh_gate=gated, gravity=(0.0, -9.81, 0.0))
     sim.set_state(x=xs.copy(), v=np.zeros((n, 3)), w=np.zeros((n, 3)))
     sim.mesh_advance_every = every
-    if not gated:
-        sim._mesh_occ = wp.zeros(0, dtype=wp.uint8, device=sim.device)
-        # keep it inert across _advance_meshes rebuilds too:
-        sim._build_mesh_occupancy = lambda: None
     for _ in range(300):
         sim.step(2e-5)
     return sim.get_state()
