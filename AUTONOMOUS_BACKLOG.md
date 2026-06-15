@@ -44,6 +44,18 @@
 - **gate（独立红队 rubric）**：4 域结论与 `docs/PLATFORM_STATE_2026-06-14.md` §3/§4 一致（数据事实核对）；受众=AI+CAE 同行；IP 合规（clean-room、无中望机密、research register）；结构完整。
 - **人工校验**：Rui 定稿语气、取舍、对外尺度。
 
+## ⑧ `from_file` 颗粒源（快照加载 / 重启） — profile: software/numerical（独立可并行）
+
+- **目标**：新增一个颗粒源 `{"kind":"from_file","material":..,"path":..,"format":"h5"}`，从快照文件读 positions/velocities/radii 进 `DemSim`。与**已支持的 h5 输出**配对 → "跑完存档 → 从存档重启/续算"。这是让 JSON 入口能承载大初始态（30 万颗螺旋输送案例）的唯一缺口——现有颗粒源全是生成式（`packed_bed`/`injector`/`clump`），无文件加载。
+- **依据**：`schema.py:170-199`（`ExplicitParticles` 内联 30 万颗不可用）、`schema.py:382-383`（`ParticleSource` union 追加项）、`runner.py:63`（`build` 分派）；动因案例 `scripts/case_screw_conveyor.py`（30 万颗 EDEM 快照）。
+- **gate（机器/双盲可判）**：
+  1. **round-trip**：写 N 颗（positions/velocities/radii）到 h5 → `from_file` 加载 → n 相等 + 三组数组 **bitwise 一致**。
+  2. **集成**：含 `from_file` 源的小场景经 `run_json` 端到端跑通、report `finite=True`。
+  3. **重启等价（强 gate）**：一个场景跑 K 步存 h5 → 新进程从该 h5 续算 vs 一气跑完的连续运行，终态一致（**复用刚立的设备感知判据**：CPU bitwise / GPU 容差，见 `tests/test_dem_diff.py`）。
+  4. **零回归**：现有 10 个 example 场景 CPU 报告 bitwise 不变（锚）。
+- **人工校验**：字段命名合理；错误信息清晰（文件缺失 / n 与 radius 不匹配 / 格式不支持）；h5 layout 文档化（与 `H5Writer` 输出对齐，确保自家输出能直接当输入）。
+- **后续（非自主、需 Rui + 数据/IP）**：拿笔记本上 EDEM 快照 → 转成自家 h5 → 生成 `scene.json`，螺旋输送变标准 JSON 案例 bundle（`scene.json`+`screw.stl`+`shell.stl`+`snapshot.h5`）。EDEM 源数据对外仍仅内部用。
+
 ---
 
 ## 进度
@@ -56,3 +68,4 @@
 | ② 拓扑优化 MVP | **GATE GREEN**（setup 待 Rui 认可）| `auto/02-topology` | `review_packets/02_topology.md` |
 | ⑥ 稀疏/CG 解 | **GATE GREEN** | `auto/06-sparse-solver` | `review_packets/06_sparse_cg_solver.md` |
 | ⑦ 拓扑 benchmark+Heaviside | **GATE GREEN** | `auto/07-topo-benchmarks` | `review_packets/07_topo_benchmarks_heaviside.md` |
+| ⑧ from_file 颗粒源（快照/重启）| **QUEUED** | — | — |
