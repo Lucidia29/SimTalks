@@ -73,6 +73,9 @@ def dump_frame(path, x, radius, v=None):
     cloud = pv.PolyData(np.asarray(x, dtype=np.float32))
     if speed is not None:
         cloud["|v|"] = speed
+        cloud["velocity"] = np.asarray(v, dtype=np.float32)   # vector: lets
+        # ParaView color by the AXIAL (conveying) component via a Calculator
+        # filter (velocity_X*0.866 + velocity_Z*0.5), not just |v|
     if per_particle:
         cloud["radius"] = r_arr
     cloud.field_data["radius"] = [r_max]
