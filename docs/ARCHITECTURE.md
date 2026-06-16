@@ -3,7 +3,7 @@
 > 状态:**2026-06-16 与 Rui 定稿的目标架构**,取代 06-11 版(其"单仓/域=子包/耦合一等公民/
 > 网格边界=统一耦合接口/scheduler subcycling"骨架在此保留并扩展)。本轮新增:Solver ABI
 > (能力分层)、外部求解器 adapter、surrogate/ROM 层、几何+网格上游层、fields 横切层、命名约定。
-> Codex 跨模型评审已并入。这是后续**分阶段重构的蓝图**,非当前代码现状。北极星见 docs/SESSIONS.md。
+> Codex 跨模型评审已并入。这是后续**分阶段重构的蓝图**,非当前代码现状。北极星见 docs/SESSIONS.md;**可视化总图见 docs/architecture.svg**(关系大纲见 docs/ARCHITECTURE_OUTLINE.md)。
 
 ## 0. 愿景与护城河
 
@@ -37,7 +37,7 @@ simtalks/
 │   ├─ import/        外部 CAD(STEP/IGES/STL,via OpenCASCADE adapter)
 │   ├─ parametric/    参数化/CSG(box/clump/screw…)
 │   └─ generative/    生成式 AI(文本→几何 / 生成式设计)   ← AI 几何浪潮接入点
-├─ mesh/       剖分:Geometry → 求解器离散(Mesher 接口)
+├─ mesh/       离散化:Geometry → 求解器离散(Discretizer 接口;mesh 只是离散的一种)
 │   ├─ native/        颗粒堆积(DEM)、voxel(MPM)、轻量 tet
 │   └─ adapters/      Gmsh / Netgen / 商业 mesher
 │
@@ -124,15 +124,16 @@ class DifferentiableSolver(Solver):    # 仅自研域/场/surrogate
 class ExternalSolver(Solver):          # 外部黑盒的时间语义
     def advance_to(self, t) ; def next_output_time(self) -> float ; def can_step(self, dt) -> bool
 
-class FieldSolver(Solver):             # 依赖型:寄生宿主域离散
-    def bind(self, host_discretization, host_state_view)   # thermal/EM 绑到 solid/particle 离散
+class FieldSolver(Solver):             # 场物理:hosted(寄生宿主域离散)或 standalone(自带离散)
+    def bind(self, host_discretization, host_state_view)   # hosted:thermal/EM 绑到 solid/particle 离散
+                                                           # standalone:从 Discretizer 取自有离散,作独立 solver 参与耦合
 ```
 
 **四类实现画像**:
 - 自研域 = Steppable + Coupled + Restartable(full)+ Differentiable。
 - 场(thermal/EM)= 上 + FieldSolver(bind 宿主)。
 - 外部 adapter = Steppable(advance_to)+ Coupled(按 output cadence)+ Restartable(file)+ External;**不**实现 Differentiable(`differentiable=false`)。
-- surrogate = Steppable(latent)+ Differentiable + 声明 **validity domain / 不确定性 / 外推标志**。
+- surrogate = Steppable(latent)+ Differentiable + 声明 **validity domain / 不确定性 / 外推标志** + **discretization 访问级 `none|reference|full`**(纯隐空间=none;需投影/可视化/回写场量=reference 或 full)。
 
 ### 6 个关键决策(Codex 修订版)
 - **D1 耦合 v1 = 分区交错** + 事务式 step(prepare/candidate/accept/reject)+ 收敛契约。Monolithic(组装残差/Jacobian)= 自研-only、未来(外部黑盒做不到)。
@@ -157,12 +158,16 @@ for CFD 宏步:
 **禁止藏物理模型**(曳力闭合是 `particle_fluid` 的"模型参数",是 inverse 可微标定的对象)。
 **③ 统一 Scene**——一个 JSON 声明所有域+场+耦合;forward 由单域执行器升级为多域编排器;agent 面不感知域增加。
 
-## 6. 几何 + 网格(L0)
+## 6. 几何 + 网格(L0)——三套独立接口,均 native/external/learned 三来源
 
-- **Geometry 接口**:`from_spec`(import/parametric/generative)· `representation`(brep/tessellated/sdf)
-  · `bounds`/`contains`/`sample_surface` · `provenance`(来源可追溯)。**生成式几何 = 一个 Geometry 来源**,与 surrogate 之于求解器对称。
-- **Mesher 接口**:`discretize(geom, target="tet|hex|particles|voxel|fluid_mesh") -> Discretization`;native(轻量)+ adapter(Gmsh/Netgen)。
-- 管线:**Scene 几何块 → geometry/ → mesh/ → Discretization → Solver.from_spec**。同一几何可剖成不同域的离散。
+接口家族(Geometry/Discretizer/Solver)与来源(native/external/learned)是**两根正交轴**:
+"用外部""用 AI"不是求解器专属,几何与离散同样三来源(关系详见 `docs/ARCHITECTURE_OUTLINE.md`)。
+
+- **Geometry 接口** → 产出 **`GeometryModel`**(不止形状:拓扑 · region · boundary tags · named selections · 参数 · 单位 · provenance;薄了后面 BC/coupling/mesh attribution 会断)。来源:native(parametric/CSG)· external(OpenCASCADE/Parasolid 导入)· learned(生成式几何)。`representation`(brep/tessellated/sdf)· `bounds`/`contains`/`sample_surface`。
+- **Discretizer 接口**(原 Mesher;mesh 只是离散的一种)→ 消费 GeometryModel、产出 **`Discretization`**(spatial support · DOF/basis · region/boundary tags · partition · quality · version · provenance · mapping)。`discretize(geom, target="tet|hex|particles|voxel|fluid_mesh") -> Discretization`;来源:native(颗粒堆积/voxel/轻量 tet)· external(Gmsh/Netgen)· learned(ML 剖分,留位)。
+- **Discretization 喂给谁**:native 域必消费;外部 adapter 由 capabilities 声明模式 `accepts_full | accepts_surface(半带表面网格) | internal_mesh | returns_discretization | observable_only`;surrogate 按 `none|reference|full`。
+- 管线:**Scene 几何块 → geometry/ → mesh/ → Discretization → Solver.from_spec**。同一 GeometryModel 可剖成不同域的离散。
+- **运行时反馈**:Discretization 版本化;Solver 求解中可发 `refine/remap`,coupler 回调 Discretizer 重剖。**这不是唯一上游↔运行时触点**——moving geometry / 接触磨损 / FSI 边界运动 / 拓扑优化 / 外部自重剖 都会在运行时改几何或离散。**Discretizer 仍是独立接口,只是被运行时调用,不并入 Solver ABI**。
 
 ## 7. 所有权与纪律
 
