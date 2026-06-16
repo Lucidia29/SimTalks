@@ -27,7 +27,7 @@ DEFAULT_CASE = (r"C:\Users\Rui\Documents\WXWork\1688850548834625\Cache\File"
                 r"\2026-02\GPU_efficiency_test_edem\GPU_efficiency_test_edem")
 
 
-def build(case, device=None, k_slots=12):
+def build(case, device=None, k_slots=12, mesh_gate=True):
     bulk, equip = case["materials"]
     e_pp = case["interactions"][("BulkMaterial 1", "BulkMaterial 1")]
     # both EDEM interaction rows are identical (e=0.3, mu_s=0.3, mu_r=0.1),
@@ -59,8 +59,9 @@ def build(case, device=None, k_slots=12):
         # EDEM domain semantics: no box walls, leaving the domain = deletion
         open_faces=(True,) * 6,
         # opt into the mesh broad-phase gate (prescribed screw motion; validated
-        # bitwise-identical to the BVH path on this exact mesh)
-        mesh_gate=True,
+        # bitwise-identical to the BVH path on this exact mesh). --gate off
+        # disables it for the A/B speedup measurement.
+        mesh_gate=mesh_gate,
         gravity=tuple(case["gravity"]),
         device=device, k_slots=k_slots,
     )
@@ -135,6 +136,10 @@ def main():
                     help="EDEM used fixed 4e-6 s")
     ap.add_argument("--mesh-every", type=int, default=5,
                     help="screw BVH refit cadence (steps)")
+    ap.add_argument("--gate", choices=["on", "off"], default="on",
+                    help="mesh broad-phase gate (on=fast; off=BVH, for A/B speedup)")
+    ap.add_argument("--k-slots", type=int, default=12,
+                    help="contact-history slots/particle (sweep for overflow study)")
     ap.add_argument("--frame-interval", type=float, default=0.5,
                     help="VTP dump interval (sim s)")
     ap.add_argument("--metrics-interval", type=float, default=0.05,
@@ -156,8 +161,19 @@ def main():
         return
     print(f"loaded EDEM snapshot t={case['time']:.6f}s "
           f"n={len(case['position'])}")
-    sim, mass = build(case, device=args.device)
+    sim, mass = build(case, device=args.device, k_slots=args.k_slots,
+                      mesh_gate=(args.gate == "on"))
     sim.mesh_advance_every = max(1, args.mesh_every)
+    print(f"mesh_gate={args.gate}  k_slots={args.k_slots}")
+    # screw flight tip surface speed = |omega| * r_tip (a particle steadily
+    # driven by the flight cannot exceed this; |v| above it = energy injection)
+    om = np.asarray(case["meshes"][1]["omega"], float)
+    piv = np.asarray(case["meshes"][1]["pivot"], float)
+    sv = case["meshes"][1]["vertices"].astype(float) - piv
+    ax_hat = om / (np.linalg.norm(om) + 1e-30)
+    r_perp = np.linalg.norm(sv - np.outer(sv @ ax_hat, ax_hat), axis=1)
+    flight_speed = float(np.linalg.norm(om) * r_perp.max())
+    print(f"flight tip surface speed = {flight_speed:.3f} m/s")
     if args.grid_domain:
         import warp as wp
         cell = 2.0 * float(sim.max_radius)
@@ -198,14 +214,19 @@ def main():
             t_last = now
             last_metric_step = s_i + 1
             removed = sim.removed_count()
+            p50, p90, p99 = np.percentile(speed, [50, 90, 99])
+            n_fast = int((speed > flight_speed).sum())   # particles above flight speed
             metrics.append({"t": round(sim.time, 4), "conveyed": conveyed,
                             "removed": removed,
                             "max_v": float(speed.max()),
                             "mean_v": float(speed.mean()),
+                            "p50": float(p50), "p90": float(p90), "p99": float(p99),
+                            "n_above_flight": n_fast,
                             "pps": rate, "finite": fin})
             print(f"t={sim.time:7.3f}s conveyed={conveyed:6d} "
-                  f"removed={removed:6d} max|v|={speed.max():6.2f} "
-                  f"pps={rate:,.0f} finite={fin}", flush=True)
+                  f"removed={removed:6d} "
+                  f"|v| p50/p90/p99/max={p50:.3f}/{p90:.3f}/{p99:.3f}/{speed.max():.2f} "
+                  f"n>{flight_speed:.2f}={n_fast} pps={rate:,.0f}", flush=True)
             if not fin:
                 print("NON-FINITE STATE — aborting")
                 break
