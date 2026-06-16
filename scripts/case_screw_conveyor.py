@@ -27,7 +27,7 @@ DEFAULT_CASE = (r"C:\Users\Rui\Documents\WXWork\1688850548834625\Cache\File"
                 r"\2026-02\GPU_efficiency_test_edem\GPU_efficiency_test_edem")
 
 
-def build(case, device=None, k_slots=12):
+def build(case, device=None, k_slots=12, rolling="epsd"):
     bulk, equip = case["materials"]
     e_pp = case["interactions"][("BulkMaterial 1", "BulkMaterial 1")]
     # both EDEM interaction rows are identical (e=0.3, mu_s=0.3, mu_r=0.1),
@@ -53,6 +53,7 @@ def build(case, device=None, k_slots=12):
         n=n, radius=r_p, mass=mass,
         box_lo=tuple(case["domain_lo"]), box_hi=tuple(case["domain_hi"]),
         model="hertz",
+        rolling_model=rolling,
         materials=[to_mat(bulk), to_mat(equip)],
         mat=np.zeros(n, dtype=np.int32), wall_material=1,
         meshes=meshes,
@@ -127,6 +128,9 @@ def main():
     ap.add_argument("--from-pack", default=None,
                     help="build from a packed npz instead of the EDEM dir")
     ap.add_argument("--device", default=None)
+    ap.add_argument("--rolling", default="epsd", choices=["epsd", "cdt"],
+                    help="rolling-resistance model; cdt = EDEM standard "
+                         "rolling friction (constant directional torque)")
     ap.add_argument("--duration", type=float, default=10.0)
     ap.add_argument("--dt", type=float, default=4e-6,
                     help="EDEM used fixed 4e-6 s")
@@ -153,8 +157,9 @@ def main():
         return
     print(f"loaded EDEM snapshot t={case['time']:.6f}s "
           f"n={len(case['position'])}")
-    sim, mass = build(case, device=args.device)
+    sim, mass = build(case, device=args.device, rolling=args.rolling)
     sim.mesh_advance_every = max(1, args.mesh_every)
+    print(f"rolling model: {args.rolling}")
     if args.grid_domain:
         import warp as wp
         cell = 2.0 * float(sim.max_radius)
