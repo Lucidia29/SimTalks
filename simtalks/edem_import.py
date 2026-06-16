@@ -3,4 +3,4 @@ Prefer ``from simtalks.particle.edem_import import ...``. Removed at Repack R5.
 """
 from simtalks.particle import edem_import as _m
 
-globals().update({k: v for k, v in vars(_m).items() if not k.startswith("_")})
+globals().update({k: v for k, v in vars(_m).items() if not k.startswith("__")})

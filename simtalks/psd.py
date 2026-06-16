@@ -3,4 +3,4 @@ Prefer ``from simtalks.particle.psd import ...``. Removed at Repack R5.
 """
 from simtalks.particle import psd as _m
 
-globals().update({k: v for k, v in vars(_m).items() if not k.startswith("_")})
+globals().update({k: v for k, v in vars(_m).items() if not k.startswith("__")})
