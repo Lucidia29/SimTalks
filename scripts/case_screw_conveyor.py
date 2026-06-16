@@ -216,16 +216,20 @@ def main():
             removed = sim.removed_count()
             p50, p90, p99 = np.percentile(speed, [50, 90, 99])
             n_fast = int((speed > flight_speed).sum())   # particles above flight speed
+            vax = vs @ axis.astype(np.float32)           # axial (conveying) velocity
+            mean_vax = float(vax.mean())
+            frac_fwd = float((vax > 0.01).mean())        # fraction advancing
             metrics.append({"t": round(sim.time, 4), "conveyed": conveyed,
                             "removed": removed,
                             "max_v": float(speed.max()),
                             "mean_v": float(speed.mean()),
                             "p50": float(p50), "p90": float(p90), "p99": float(p99),
                             "n_above_flight": n_fast,
+                            "mean_vax": mean_vax, "frac_fwd": frac_fwd,
                             "pps": rate, "finite": fin})
             print(f"t={sim.time:7.3f}s conveyed={conveyed:6d} "
-                  f"removed={removed:6d} "
-                  f"|v| p50/p90/p99/max={p50:.3f}/{p90:.3f}/{p99:.3f}/{speed.max():.2f} "
+                  f"removed={removed:6d} mean_vax={mean_vax:.4f} fwd={frac_fwd:.0%} "
+                  f"|v|p50/p90/max={p50:.3f}/{p90:.3f}/{speed.max():.2f} "
                   f"n>{flight_speed:.2f}={n_fast} pps={rate:,.0f}", flush=True)
             if not fin:
                 print("NON-FINITE STATE — aborting")
