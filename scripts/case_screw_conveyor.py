@@ -216,9 +216,23 @@ def main():
             removed = sim.removed_count()
             p50, p90, p99 = np.percentile(speed, [50, 90, 99])
             n_fast = int((speed > flight_speed).sum())   # particles above flight speed
-            vax = vs @ axis.astype(np.float32)           # axial (conveying) velocity
-            mean_vax = float(vax.mean())
-            frac_fwd = float((vax > 0.01).mean())        # fraction advancing
+            # velocity decomposition about the screw axis: axial(=conveying) /
+            # circumferential(=spinning with the screw) / radial. Discriminates
+            # "spins with screw" (circ dominates) from "axial churning" (|axial|
+            # there but net ~0) vs EDEM's axial-with-net-forward.
+            axf = axis.astype(np.float32)
+            vax = vs @ axf                               # signed axial
+            rel = xs - piv.astype(np.float32)
+            rvec = rel - np.outer(rel @ axf, axf)        # radial position from axis
+            rhat = rvec / (np.linalg.norm(rvec, axis=1, keepdims=True) + 1e-9)
+            chat = np.cross(np.broadcast_to(axf, rhat.shape), rhat)
+            v_circ = (vs * chat).sum(1)
+            v_rad = (vs * rhat).sum(1)
+            mean_vax = float(vax.mean())                 # NET axial (conveying)
+            abs_ax = float(np.abs(vax).mean())
+            abs_circ = float(np.abs(v_circ).mean())
+            abs_rad = float(np.abs(v_rad).mean())
+            frac_fwd = float((vax > 0.01).mean())
             metrics.append({"t": round(sim.time, 4), "conveyed": conveyed,
                             "removed": removed,
                             "max_v": float(speed.max()),
@@ -226,11 +240,14 @@ def main():
                             "p50": float(p50), "p90": float(p90), "p99": float(p99),
                             "n_above_flight": n_fast,
                             "mean_vax": mean_vax, "frac_fwd": frac_fwd,
+                            "abs_axial": abs_ax, "abs_circ": abs_circ,
+                            "abs_radial": abs_rad,
                             "pps": rate, "finite": fin})
-            print(f"t={sim.time:7.3f}s conveyed={conveyed:6d} "
-                  f"removed={removed:6d} mean_vax={mean_vax:.4f} fwd={frac_fwd:.0%} "
-                  f"|v|p50/p90/max={p50:.3f}/{p90:.3f}/{speed.max():.2f} "
-                  f"n>{flight_speed:.2f}={n_fast} pps={rate:,.0f}", flush=True)
+            print(f"t={sim.time:7.3f}s conveyed={conveyed:6d} rem={removed:6d} "
+                  f"net_vax={mean_vax:+.4f} fwd={frac_fwd:.0%} "
+                  f"|ax|/|circ|/|rad|={abs_ax:.3f}/{abs_circ:.3f}/{abs_rad:.3f} "
+                  f"|v|p90/max={p90:.3f}/{speed.max():.2f} pps={rate:,.0f}",
+                  flush=True)
             if not fin:
                 print("NON-FINITE STATE — aborting")
                 break
