@@ -1,8 +1,7 @@
-"""MBD domain: rigid bodies + joint constraints + drivers (D stream, M0).
-
-Standalone physics domain — no imports from the particle domain; the bridge
-lives in simtalks/coupling/particle_mbd.py (see docs/ARCHITECTURE.md).
+"""DEPRECATED shim → simtalks.multibody (Repack R4, 2026-06-16).
+Prefer ``from simtalks.multibody import MBDSolver``. Removed at Repack R5.
 """
-from .system import MbdSystem
+from simtalks import multibody as _m
 
-__all__ = ["MbdSystem"]
+globals().update({k: v for k, v in vars(_m).items() if not k.startswith("__")})
+__all__ = list(getattr(_m, "__all__", ()))
