@@ -384,3 +384,9 @@ class MBDSolver:
             ke += 0.5 * s["w"][i] @ iw @ s["w"][i]
             pe -= mass * self.gravity @ s["x"][i]
         return dict(ke=ke, pe=pe, total=ke + pe)
+
+
+# Repack R4 (2026-06-16): class renamed MbdSystem -> MBDSolver; alias kept for
+# backward compatibility, incl. the old submodule path
+# `from simtalks.mbd.system import MbdSystem` (via shim). Removed at Repack R5.
+MbdSystem = MBDSolver
