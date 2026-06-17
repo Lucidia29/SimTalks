@@ -15,3 +15,8 @@ gate_bench.txt
 # report figures are deliverables — keep them tracked
 !docs/**/*.png
 !docs/**/*.csv
+
+# local workspace items at repo root (post-relocation)
+.claude/
+fem/
+particle/
