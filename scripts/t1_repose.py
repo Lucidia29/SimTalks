@@ -24,8 +24,8 @@ import os
 
 import numpy as np
 
-from simtalks.sim import DemSim, INACTIVE
-from simtalks.generate import DiskInjector, park_inactive
+from simtalks.particle.engine import DemSim, INACTIVE
+from simtalks.particle.generate import DiskInjector, park_inactive
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_t1_repose")
 
@@ -94,7 +94,7 @@ def run_case(mu_s, mu_r, n=6000, device=None, seed=11, dump_png=True):
     ang, r2 = measure_repose(act, (cx, cx))
     if dump_png:
         try:
-            from simtalks.viz import dump_frame, snapshot
+            from simtalks.io.viz import dump_frame, snapshot
             os.makedirs(OUT, exist_ok=True)
             tag = f"mus{mu_s:g}_mur{mu_r:g}"
             vtp = os.path.join(OUT, f"heap_{tag}.vtp")

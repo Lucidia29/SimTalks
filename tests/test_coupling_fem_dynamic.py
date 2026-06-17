@@ -12,7 +12,7 @@ import pytest
 
 wp = pytest.importorskip("warp")
 
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 from simtalks.solid import FemSolid
 from simtalks.coupling.particle_fem import FemCoupler
 

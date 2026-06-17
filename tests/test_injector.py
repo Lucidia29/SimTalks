@@ -12,8 +12,8 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.sim import DemSim, INACTIVE
-from simtalks.generate import DiskInjector, park_inactive
+from simtalks.particle.engine import DemSim, INACTIVE
+from simtalks.particle.generate import DiskInjector, park_inactive
 
 R = 0.005
 RHO = 2500.0

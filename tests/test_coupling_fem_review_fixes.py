@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 from simtalks.solid import FemSolid
 from simtalks.coupling.particle_fem import FemCoupler, _barycentric
 

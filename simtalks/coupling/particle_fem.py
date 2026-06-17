@@ -53,7 +53,7 @@ import numpy as np
 import warp as wp
 
 from ..core.couplers import Coupler
-from ..sim import MESH_PARTNER
+from ..particle.engine import MESH_PARTNER
 
 
 @wp.func

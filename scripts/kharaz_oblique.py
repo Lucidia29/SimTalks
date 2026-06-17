@@ -18,7 +18,7 @@ import os
 
 import numpy as np
 
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 
 # Al2O3 sphere on glass anvil (workflow-consolidated material set)
 R = 0.0025

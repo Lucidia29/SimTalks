@@ -25,7 +25,7 @@ import h5py
 import numpy as np
 
 from .. import __version__
-from ..sim import INACTIVE, MODEL_HERTZ, MODEL_LINEAR, _TAB_KEYS
+from ..particle.engine import INACTIVE, MODEL_HERTZ, MODEL_LINEAR, _TAB_KEYS
 
 
 FORMAT_VERSION = "0.1"

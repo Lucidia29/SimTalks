@@ -10,5 +10,5 @@ differentiable forward and returns the family's gradient:
   - adjoint_dem    : dem_repose         (windowed pathwise ensemble)
   - adjoint_mbd    : mbd_sinkage        (given-contact-set IFT, v0 kn)
 
-`simtalks.calibration` imports these directly (no sys.path manipulation).
+`simtalks.inverse` imports these directly (no sys.path manipulation).
 """

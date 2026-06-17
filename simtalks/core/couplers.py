@@ -42,7 +42,7 @@ for triaxial V&V), D-stream ParticleMbdCoupling (M0.3).
 
 import warp as wp
 
-from ..sim import MESH_PARTNER
+from ..particle.engine import MESH_PARTNER
 
 
 class Coupler:

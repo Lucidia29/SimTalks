@@ -19,8 +19,8 @@ one relaxed forward is built per process and shared.
 import numpy as np
 import warp as wp
 
-from simtalks.mbd_diff import GroundParams, settle_bed, observe, CAL
-from simtalks.mbd_diff.diff_forward import build_sinkage_forward
+from simtalks.multibody.diff import GroundParams, settle_bed, observe, CAL
+from simtalks.multibody.diff.diff_forward import build_sinkage_forward
 
 
 def _device():

@@ -481,7 +481,7 @@ def _dem_theta(spec):
 
 
 def _dem_forward(spec) -> dict:
-    from simtalks.dem_diff import dem_forward_ensemble
+    from simtalks.particle.diff import dem_forward_ensemble
     sc = spec.particle
     theta = _dem_theta(spec)
     out = {}
@@ -536,7 +536,7 @@ def _mbd_adjoint_grad_fn():
 
 
 def _mbd_ground(spec):
-    from simtalks.mbd_diff.params import GroundParams
+    from simtalks.multibody.diff.params import GroundParams
     sc = spec.terrain
     pvals = {p.target: p.init for p in spec.parameters}
     return GroundParams(kn=float(pvals.get("terrain_kn", sc.kn)),

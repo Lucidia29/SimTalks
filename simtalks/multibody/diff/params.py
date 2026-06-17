@@ -64,7 +64,7 @@ class GroundParams:
         return replace(self, **{name: val})
 
     def as_sand(self):
-        """The contact spec dict consumed by simtalks.mbd_diff.rig (make_bed /
+        """The contact spec dict consumed by simtalks.multibody.diff.rig (make_bed /
         build_rig **sand)."""
         return dict(model=self.model, kn=self.kn, cn=self.cn,
                     kt=self.kt_ratio * self.kn, ct=self.ct,

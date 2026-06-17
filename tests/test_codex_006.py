@@ -6,8 +6,8 @@ codex_006 done
 import numpy as np
 import pytest
 
-from simtalks.h5io import H5Reader
-from simtalks.runner import run
+from simtalks.io.h5io import H5Reader
+from simtalks.forward import run
 from simtalks.schema import Scene
 
 

@@ -32,9 +32,9 @@ from pathlib import Path
 import numpy as np
 import warp as wp
 
-from simtalks.mbd_diff import (
+from simtalks.multibody.diff import (
     GroundParams, settle_bed, build_sinkage_forward, CAL)
-from simtalks.mbd_diff.diff_forward import I_KN, I_MU, I_MU_R
+from simtalks.multibody.diff.diff_forward import I_KN, I_MU, I_MU_R
 
 wp.init()
 LEAF_IDX = {"kn": I_KN, "mu": I_MU, "mu_r": I_MU_R}

@@ -15,7 +15,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.sim import DemSim, FIX_ROTATION
+from simtalks.particle.engine import DemSim, FIX_ROTATION
 
 R = 0.01
 RHO = 2500.0

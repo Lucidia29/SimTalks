@@ -4,9 +4,9 @@ import json
 import numpy as np
 import pytest
 
-from simtalks.runner import run
+from simtalks.forward import run
 from simtalks.schema import Scene, json_schema
-from simtalks.sim import MODEL_HERTZ_MD
+from simtalks.particle.engine import MODEL_HERTZ_MD
 
 R = 0.005
 

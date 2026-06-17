@@ -10,12 +10,12 @@ import os
 import numpy as np
 
 from .schema import Scene
-from .sim import DemSim, INACTIVE, stable_timestep
-from .generate import (pack_box, pack_poly, park_inactive, DiskInjector,
+from .particle.engine import DemSim, INACTIVE, stable_timestep
+from .particle.generate import (pack_box, pack_poly, park_inactive, DiskInjector,
                        ClumpTemplate, stamp_clumps, assemble_clump_sources)
-from .h5io import H5Writer
-from .meshio import load_stl
-from .psd import sample_radii
+from .io.h5io import H5Writer
+from .io.meshio import load_stl
+from .particle.psd import sample_radii
 
 
 def _beta_from_restitution(e):
@@ -332,7 +332,7 @@ def run(scene: Scene, progress=None, return_sim=False):
             if frame_every and (s_i + 1) % frame_every == 0:
                 k = len(frames)
                 if "vtp" in scene.output.formats:
-                    from .viz import dump_frame
+                    from .io.viz import dump_frame
                     xs, vs_ = sim.get_state()
                     mask = (sim.flags.numpy() & INACTIVE) == 0
                     dump_frame(os.path.join(out_dir, f"frame_{k:04d}.vtp"),

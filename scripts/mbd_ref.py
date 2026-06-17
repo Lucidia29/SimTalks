@@ -1,6 +1,6 @@
 """Analytic reference solutions for MBD verification tests.
 
-The functions in this module are intentionally independent from simtalks.mbd.
+The functions in this module are intentionally independent from simtalks.multibody.
 They provide textbook reference values for V&V tests and use only NumPy plus
 the Python standard library.
 """

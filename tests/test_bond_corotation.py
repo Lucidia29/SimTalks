@@ -20,7 +20,7 @@ import math
 import numpy as np
 import warp as wp
 
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 
 R = 0.01
 RHO = 2500.0

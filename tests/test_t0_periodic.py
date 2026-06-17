@@ -10,7 +10,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 
 R = 0.01
 MASS = 0.01

@@ -8,7 +8,7 @@ import math
 
 import pytest
 
-from simtalks.runner import run
+from simtalks.forward import run
 from simtalks.schema import Scene, json_schema
 from test_liquid_bridge import GAMMA, _measure_force, _willett
 

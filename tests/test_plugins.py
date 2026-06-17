@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.sim import DemSim, WALLS_ALL
+from simtalks.particle.engine import DemSim, WALLS_ALL
 from simtalks.core.plugins import FieldPlugin, add_field
 
 

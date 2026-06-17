@@ -9,7 +9,7 @@ human-readable summary of the run report, and tells you where the output
 (vtp frames + report.json) landed.  Add --view to open the result in the
 interactive viewer when it finishes (needs pyvista).
 
-This is the thin CLI over simtalks.runner.run_json — the same code path the
+This is the thin CLI over simtalks.forward.run_json — the same code path the
 MCP run_scene tool uses, minus the agent plumbing.
 """
 import argparse
@@ -17,7 +17,7 @@ import json
 import os
 import sys
 
-from simtalks.runner import run_json
+from simtalks.forward import run_json
 
 
 def _fmt_report(rep: dict) -> str:
@@ -77,7 +77,7 @@ def main(argv=None):
         if not out:
             print("  (nothing to view: scene wrote no frames)", file=sys.stderr)
         else:
-            from simtalks.viz import view
+            from simtalks.io.viz import view
             view(out)
 
     return 0

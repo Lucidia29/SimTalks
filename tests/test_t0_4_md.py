@@ -29,7 +29,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.sim import DemSim, MODEL_HERTZ_MD, MD_TH3_FLOOR
+from simtalks.particle.engine import DemSim, MODEL_HERTZ_MD, MD_TH3_FLOOR
 from scripts.kharaz_oblique import run_oblique, load_reference, _dt
 
 BETA = 0.0144         # calibrated for e_n = 0.98 (same as test_t0_4)

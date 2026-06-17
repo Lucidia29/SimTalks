@@ -19,8 +19,8 @@ import time as wall
 
 import numpy as np
 
-from simtalks.sim import DemSim
-from simtalks.edem_import import load_edem_case
+from simtalks.particle.engine import DemSim
+from simtalks.particle.edem_import import load_edem_case
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_screw")
 DEFAULT_CASE = (r"C:\Users\Rui\Documents\WXWork\1688850548834625\Cache\File"
@@ -213,7 +213,7 @@ def main():
                 break
         if frame_every and (s_i + 1) % frame_every == 0:
             try:
-                from simtalks.viz import dump_frame
+                from simtalks.io.viz import dump_frame
                 xs, vs = sim.get_state()
                 dump_frame(os.path.join(
                     OUT, f"screw_{(s_i+1)//frame_every:04d}.vtp"),

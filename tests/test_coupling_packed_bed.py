@@ -30,7 +30,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.sim import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
+from simtalks.particle.engine import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
 from simtalks.coupling import PorousDrag1D
 
 RHO_F = 1000.0

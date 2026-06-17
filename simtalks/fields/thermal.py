@@ -63,7 +63,7 @@ import numpy as np
 import warp as wp
 
 from ..core.plugins import FieldPlugin
-from ..sim import INACTIVE
+from ..particle.engine import INACTIVE
 
 
 @wp.kernel

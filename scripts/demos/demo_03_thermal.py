@@ -13,8 +13,8 @@ import sys
 import pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
-from simtalks.sim import DemSim
-from simtalks.fields_thermal import ThermalField
+from simtalks.particle.engine import DemSim
+from simtalks.fields.thermal import ThermalField
 
 
 def main():

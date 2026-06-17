@@ -26,7 +26,7 @@ import numpy as np
 from mcp.server.fastmcp import FastMCP
 
 from .schema import Scene, json_schema as _json_schema
-from .sim import INACTIVE
+from .particle.engine import INACTIVE
 
 mcp = FastMCP("simtalks")
 
@@ -60,7 +60,7 @@ def run_scene(scene_json: str) -> dict:
     """Execute a Scene JSON. Returns the run report: particle counts, dt,
     energy history, finiteness check, bond survival, output locations.
     The finished state stays loaded for query_state / render_snapshot."""
-    from .runner import run, build, _auto_dt
+    from .forward import run, build, _auto_dt
     scene = Scene.model_validate_json(scene_json)
     # resource guards: a hostile/oversized scene must not take down the host
     sim_probe, _ = build(scene)
@@ -110,7 +110,7 @@ def render_snapshot(png_path: str = "", view: str = "side") -> dict:
     sim = _LAST["sim"]
     if sim is None:
         return {"error": "no run yet — call run_scene first"}
-    from .viz import dump_frame, snapshot
+    from .io.viz import dump_frame, snapshot
     # sandbox: only ever write inside a dedicated temp directory (an agent
     # must not be able to overwrite arbitrary files through this tool)
     out_root = os.path.join(tempfile.gettempdir(), "simtalks_snapshots")
@@ -152,7 +152,7 @@ def get_calibration_schema() -> dict:
     surface (which parameters are unknown, which observables they must reproduce,
     measured targets).  Read this to learn how to pose a calibration; feed the
     resulting JSON to compute_gradient / run_calibration."""
-    from .calibration import json_schema as _cal_schema
+    from .inverse import json_schema as _cal_schema
     return _cal_schema()
 
 
@@ -167,7 +167,7 @@ def compute_gradient(calibration_json: str) -> dict:
     geometry-general (any power-of-two n_cells>=4, any rows/layers, CPU fp64);
     the n=4 bed is the bitwise-validated point and other beds are FD-checked.
     Genuinely unsupported scenes (e.g. a non-CPU device) raise."""
-    from .calibration import CalibrationSpec, compute_jacobian
+    from .inverse import CalibrationSpec, compute_jacobian
     spec = CalibrationSpec.model_validate_json(calibration_json)
     try:
         return compute_jacobian(spec)
@@ -184,7 +184,7 @@ def run_calibration(calibration_json: str) -> dict:
     the closed loop: measured observations in, calibrated coefficients out — the
     differentiable inverse solve an agent would otherwise approximate with many
     black-box forward runs."""
-    from .calibration import CalibrationSpec, run_calibration as _run
+    from .inverse import CalibrationSpec, run_calibration as _run
     spec = CalibrationSpec.model_validate_json(calibration_json)
     try:
         return _run(spec)

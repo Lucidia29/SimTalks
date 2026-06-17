@@ -44,7 +44,7 @@ import numpy as np
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_HERE))
 
-from simtalks.sim import (DemSim, WALLS_ALL, OPEN_ALL,
+from simtalks.particle.engine import (DemSim, WALLS_ALL, OPEN_ALL,
                          FIX_TRANSLATION, FIX_ROTATION)
 from simtalks.core.couplers import MeshReactionProbe
 

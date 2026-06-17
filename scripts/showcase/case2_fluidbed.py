@@ -33,7 +33,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 import warp as wp                                                # noqa: E402
-from simtalks.sim import DemSim, WALLS_ALL                        # noqa: E402
+from simtalks.particle.engine import DemSim, WALLS_ALL                        # noqa: E402
 from simtalks.fluid.two_phase import TwoPhaseFluid3D              # noqa: E402
 from simtalks.coupling import FluidDEMCoupling                    # noqa: E402
 
@@ -127,7 +127,7 @@ def make_bed(scale, device="cpu", frozen=False):
                  model="linear", kn=1e3, cn=0.02, mu=0.0,
                  open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0), device=device)
     if frozen:
-        from simtalks.sim import FIX_TRANSLATION, FIX_ROTATION
+        from simtalks.particle.engine import FIX_TRANSLATION, FIX_ROTATION
         sim.set_state(x=xs, v=[[0.0, 0.0, 0.0]] * n_p,
                       flags=[FIX_TRANSLATION | FIX_ROTATION] * n_p)
     else:

@@ -13,7 +13,7 @@ import sys
 import pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
-from simtalks.sim import DemSim, WALLS_ALL
+from simtalks.particle.engine import DemSim, WALLS_ALL
 
 
 def main():

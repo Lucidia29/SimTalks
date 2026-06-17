@@ -17,7 +17,7 @@
 
 命令行（仓库根目录）：
 ```
-python -c "import json; from simtalks.runner import run_json; \
+python -c "import json; from simtalks.forward import run_json; \
 print(run_json(open('examples/scenes/02_pour_heap.json').read())['final'])"
 ```
 

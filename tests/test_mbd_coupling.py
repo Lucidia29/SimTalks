@@ -12,8 +12,8 @@ Two layers of comparison:
 import numpy as np
 import warp as wp
 
-from simtalks.sim import DemSim
-from simtalks.mbd import MbdSystem
+from simtalks.particle.engine import DemSim
+from simtalks.multibody import MbdSystem
 from simtalks.coupling.particle_mbd import ParticleMbdCoupling
 
 OMEGA = 10.0

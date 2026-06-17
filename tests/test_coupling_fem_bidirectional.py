@@ -11,7 +11,7 @@ import pytest
 wp = pytest.importorskip("warp")
 
 from simtalks.coupling.particle_fem import FemCoupler
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 from simtalks.solid import FemSolid
 from scripts.fem_coupling_ref import column_mesh, hertz_normal_force, hertz_overlap_for_force
 
