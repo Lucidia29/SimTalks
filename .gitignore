@@ -17,6 +17,8 @@ gate_bench.txt
 !docs/**/*.csv
 
 # local workspace items at repo root (post-relocation)
+# leading slash anchors to root: /particle/ is the stale pytest temp shell,
+# NOT the simtalks/particle package (an un-anchored `particle/` matched both).
 .claude/
-fem/
-particle/
+/fem/
+/particle/

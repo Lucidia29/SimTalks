@@ -1960,6 +1960,132 @@ class DEMSolver:
         l_spin = (inertia[:, None] * w).sum(axis=0)
         return p, l_orb + l_spin
 
+    # -- Solver ABI (R5b-1: Solver + SteppableSolver; dispatch on capabilities) --
+    @classmethod
+    def from_spec(cls, spec, *, device=None):
+        """Thin factory: build a bare DEMSolver from a spec dict (= __init__ kwargs).
+
+        Scene->params orchestration (sources/injectors/output/dt) stays in
+        ``simtalks.forward.build`` (R5b-2); this only constructs the solver.
+        The explicit ``device`` arg is the orchestrator's placement decision and
+        **overrides** any ``device`` in the spec (authoritative dispatch).
+        """
+        spec = dict(spec)
+        if device is not None:
+            spec["device"] = device
+        return cls(**spec)
+
+    @classmethod
+    def spec_schema(cls):
+        """Machine-readable spec surface, introspected from ``__init__`` so it never
+        drifts: ``required`` = params with no default; ``optional`` = name->default
+        for the rest (the *full* kwarg surface — kn/cn/e_star/materials/bonds/...).
+        ``hints`` annotates the enum-like params a bare default can't convey."""
+        import inspect
+        required, optional = [], {}
+        for name, p in inspect.signature(cls.__init__).parameters.items():
+            if name == "self":
+                continue
+            if p.default is inspect.Parameter.empty:
+                required.append(name)
+            else:
+                d = p.default
+                optional[name] = d if isinstance(
+                    d, (int, float, str, bool, type(None))) else repr(d)
+        hints = {"model": "linear|hertz|hertz_md", "rolling_model": "epsd|cdt"}
+        return {"required": required, "optional": optional, "hints": hints}
+
+    def preferred_dt(self):
+        """No fixed preference: the orchestrator (forward._auto_dt) sets dt from
+        material/radius (Rayleigh). None = 'defer to orchestrator'."""
+        return None
+
+    def advance(self, dt):
+        """SteppableSolver: advance one step. Thin alias of ``step(dt)`` (for DEM the
+        two are exactly equivalent — there is no internal fixed dt)."""
+        self.step(dt)
+
+    def capabilities(self):
+        """Machine-readable, versioned self-description (see simtalks.core.solver).
+
+        Honest by construction — only claims what the ABI can deliver *now*:
+        ``state_access='restart'`` with ``restart_fidelity='lossy'`` — save/load
+        round-trips dynamic + contact state, but does NOT yet persist rolling_model
+        or the moving-mesh integrator clock, so a ``cdt`` or translate+rotate-mesh
+        restart diverges (R5b-4 closes those gaps, then promote to 'exact'). Live
+        get_state/set_state is only partial. ``differentiable='none'`` until R5b-5
+        makes the native DEM adjoint reachable through a GradientProvider.
+        """
+        from ..core.solver import Capabilities, FieldSpec, ObservableSpec
+        is_cpu = "cpu" in str(self.device).lower()
+        return Capabilities(
+            domain="particle", method="dem",
+            steppable=True, supports_reiteration=False, can_rollback=False,
+            state_access="restart",                # checkpoint via save/load; live
+                                                   # get/set_state is partial (x,v,w,flags)
+            restart_fidelity="lossy",              # NOT exact yet: rolling_model + moving-mesh
+                                                   # integrator clock unsaved (Codex; R5b-4 fix)
+            differentiable="none",                 # native adjoint exists (particle/diff.py)
+                                                   # but is ABI-reachable only after R5b-5
+            device=str(self.device), precision="fp32",
+            deterministic=is_cpu,                  # GPU atomic_add ordering is non-deterministic
+            coupling_fields=[
+                # DEM writes the per-mesh reaction WRENCH (resultant force+torque on
+                # the boundary, world frame) and reads back the partner-driven mesh
+                # kinematics (moved/deformed node positions + their velocities).
+                FieldSpec(name="mesh_reaction_force", location="face",
+                          quantity="force", unit="N", shape=(3,), direction="write",
+                          extensivity="extensive", transfer_policy="conservative",
+                          measure="area"),        # integrated surface reaction, NOT traction
+                FieldSpec(name="mesh_reaction_torque", location="face",
+                          quantity="torque", unit="N*m", shape=(3,), direction="write",
+                          extensivity="extensive", transfer_policy="conservative"),
+                FieldSpec(name="mesh_node_position", location="node",
+                          quantity="position", unit="m", shape=(3,), direction="read",
+                          extensivity="intensive", transfer_policy="sample"),
+                FieldSpec(name="mesh_node_velocity", location="node",
+                          quantity="velocity", unit="m/s", shape=(3,), direction="read",
+                          extensivity="intensive", transfer_policy="sample"),
+            ],
+            observables=[
+                # energy/momentum split into honest scalars/vectors — a single
+                # composite dict can't carry one unit+shape (linear vs angular momentum
+                # even differ in unit). Each forces a device->host reduction.
+                ObservableSpec(name="kinetic_energy", unit="J", host_readback=True,
+                               needs_sync=True, diagnostic_only=True),
+                ObservableSpec(name="potential_energy", unit="J", host_readback=True,
+                               needs_sync=True, diagnostic_only=True),
+                ObservableSpec(name="total_energy", unit="J", host_readback=True,
+                               needs_sync=True, diagnostic_only=True),
+                ObservableSpec(name="linear_momentum", unit="kg*m/s", shape=(3,),
+                               host_readback=True, needs_sync=True, diagnostic_only=True),
+                ObservableSpec(name="angular_momentum", unit="kg*m^2/s", shape=(3,),
+                               host_readback=True, needs_sync=True, diagnostic_only=True),
+                ObservableSpec(name="time", unit="s"),
+                ObservableSpec(name="nsteps", unit="1"),
+                ObservableSpec(name="slot_overflow", unit="1",
+                               host_readback=True, needs_sync=True),
+                ObservableSpec(name="removed", unit="1",
+                               host_readback=True, needs_sync=True),
+            ],
+            supported_loads=["gravity", "mesh_motion", "global_damping"],
+            failure_modes=["contact_slot_overflow"],
+        )
+
+    def observe(self, name):
+        """Read a named observable (names declared in ``capabilities().observables``)."""
+        if name == "kinetic_energy":   return self.energy()["ke"]
+        if name == "potential_energy":
+            e = self.energy(); return e["total"] - e["ke"]
+        if name == "total_energy":     return self.energy()["total"]
+        if name == "linear_momentum":  return self.momentum()[0]
+        if name == "angular_momentum": return self.momentum()[1]
+        if name == "time":             return self.time
+        if name == "nsteps":           return self.nsteps
+        if name == "slot_overflow":    return self.slot_overflow_count()
+        if name == "removed":          return self.removed_count()
+        raise KeyError(f"unknown observable '{name}'; see capabilities().observables")
+
     # -- checkpoint / restart ----------------------------------------------
     def save(self, path):
         """Write a full restart checkpoint (npz).
