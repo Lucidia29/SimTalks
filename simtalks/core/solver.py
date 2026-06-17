@@ -7,34 +7,45 @@ yet. Adoption is incremental (R5b-1.., see docs/R5b_SOLVER_ABI_DESIGN.md).
 The orchestrator (forward/inverse/coupling) and agents dispatch on ``capabilities()``
 (machine-readable), **not** on isinstance.
 
-Design stances (Codex-reviewed):
-  * ``capabilities()`` returns a *versioned, typed* model, never a bare dict.
+Design stances (Codex-reviewed, R5b-0 hardened):
+  * ``capabilities()`` returns a *versioned, typed* model, never a bare dict;
+    models are ``extra="forbid"`` so a typo'd claim fails loud, and the two most
+    safety-critical claims (``state_access``, ``deterministic``) are **required**
+    (no optimistic defaults — GPU DEM is non-deterministic, for instance).
+  * coupling fields split **extensivity** (what the quantity is) from
+    **transfer_policy** (how to move it across non-matching discretisations).
   * differentiability is **not** a solver method — a native ``step()`` is generally
-    not a differentiable tape; it is a separate ``GradientProvider`` (see §4 of the
-    design doc).
+    not a differentiable tape; it is a separate ``GradientProvider``.
   * the existing ``Coupler`` keeps its nominal class + runtime guards; this module
-    only *describes* coupling fields as metadata, it does not replace coupling
-    execution.
+    only *describes* coupling fields as metadata, it does not replace execution.
 """
 from __future__ import annotations
 
 from typing import Literal, Optional, Protocol, runtime_checkable
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 ABI_VERSION = "0.1"
 
 StateAccess = Literal["full", "restart", "observable", "none"]
 DiffMode = Literal["none", "native_adjoint", "surrogate"]
-Conservation = Literal["conservative", "intensive", "extensive"]
 Direction = Literal["read", "write", "bidir"]
+Extensivity = Literal["intensive", "extensive", "density", "flux"]
+TransferPolicy = Literal["conservative", "interpolate", "sample"]
+Measure = Literal["point", "length", "area", "volume", "mass", "count"]
 
 
-class FieldSpec(BaseModel):
+class _ABIModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")   # typo'd claim fails loud
+
+
+class FieldSpec(_ABIModel):
     """One coupling field a solver reads/writes at its interface (declaration only).
 
-    Carries the metadata a conservative cross-discretisation transfer needs:
-    quantity type, unit, frame, time semantics, conservation law, sign.
+    Carries the metadata a conservative cross-discretisation transfer needs.
+    ``extensivity`` says *what the quantity is* (intensive temperature vs extensive
+    force vs a flux); ``transfer_policy`` says *how to move it* across non-matching
+    meshes (conservative integral vs interpolation vs point sample).
     """
     name: str
     location: str                       # node | face | cell | particle
@@ -45,12 +56,14 @@ class FieldSpec(BaseModel):
     shape: tuple[int, ...] = ()
     dtype: str = "float32"
     time_tag: str = "t_{n+1}"           # t_n | t_{n+1} | midpoint
-    conservation: Conservation = "intensive"
+    extensivity: Extensivity = "intensive"
+    transfer_policy: TransferPolicy = "interpolate"
+    measure: Optional[Measure] = None   # geometric measure the quantity is per/over
     sign: str = "+"
     discretization_binding: Optional[str] = None
 
 
-class ObservableSpec(BaseModel):
+class ObservableSpec(_ABIModel):
     """A scalar/field exposed via ``observe()``. Schema exists so an agent does not
     treat an expensive host-readback as a hot-path call."""
     name: str
@@ -63,9 +76,14 @@ class ObservableSpec(BaseModel):
     diagnostic_only: bool = False
 
 
-class Capabilities(BaseModel):
+class Capabilities(_ABIModel):
     """Machine-readable, versioned self-description. Every solver provider returns one
-    from ``capabilities()``; orchestrator/agent dispatch on it (not isinstance)."""
+    from ``capabilities()``; orchestrator/agent dispatch on it (not isinstance).
+
+    ``state_access`` and ``deterministic`` are required: a provider must declare them
+    honestly (no optimistic default), because coupling/restart safety and
+    reproducibility decisions hinge on them.
+    """
     abi_version: str = ABI_VERSION
     domain: str                         # particle | solid | fluid | multibody | field | ...
     method: str                         # dem | mpm | fem | mac | mbd | thermal | ...
@@ -79,17 +97,17 @@ class Capabilities(BaseModel):
     supports_reiteration: bool = False  # can re-solve a step (implicit coupling)
     can_rollback: bool = False          # transactional accept/reject
 
-    # --- state / restart ---
-    state_access: StateAccess = "full"
+    # --- state / restart (state_access required: safety-critical) ---
+    state_access: StateAccess
     restart_fidelity: str = "exact"     # exact | lossy | observable_only
 
     # --- differentiability (exposed via a GradientProvider, NOT the step) ---
     differentiable: DiffMode = "none"
 
-    # --- execution ---
+    # --- execution (deterministic required: GPU paths are often not) ---
     device: str = "cpu"
     precision: str = "fp32"
-    deterministic: bool = True
+    deterministic: bool
 
     # --- coupling / observability ---
     coupling_fields: list[FieldSpec] = Field(default_factory=list)
@@ -108,7 +126,12 @@ class Capabilities(BaseModel):
 
 @runtime_checkable
 class Solver(Protocol):
-    """Base contract every solver provider satisfies (structural)."""
+    """Base contract every solver provider satisfies (structural).
+
+    Note: ``isinstance(x, Solver)`` only checks *name* presence (Protocol limitation),
+    never signatures/return types — use it as a coarse guard, dispatch on
+    ``capabilities()``.
+    """
     @classmethod
     def from_spec(cls, spec, *, device: Optional[str] = None) -> "Solver": ...
     def capabilities(self) -> Capabilities: ...
@@ -120,7 +143,7 @@ class Solver(Protocol):
 
 
 @runtime_checkable
-class SteppableSolver(Protocol):
+class SteppableSolver(Solver, Protocol):
     def preferred_dt(self) -> float: ...
     def advance(self, dt: float) -> None: ...
     # Transactional re-solve (optional; advertised via Capabilities.can_rollback /
@@ -129,20 +152,20 @@ class SteppableSolver(Protocol):
 
 
 @runtime_checkable
-class RestartableSolver(Protocol):
+class RestartableSolver(Solver, Protocol):
     def state_access(self) -> StateAccess: ...
     def checkpoint(self, kind: str = "restart"): ...   # file-ref or in-memory snapshot
     def restore(self, ref) -> None: ...                # instance-level restore (rollback)
 
 
 @runtime_checkable
-class FieldSolver(Protocol):
+class FieldSolver(Solver, Protocol):
     """Field physics (thermal/EM): hosted on a domain's discretisation, or standalone."""
     def bind(self, host_discretization, host_state_view) -> None: ...
 
 
 @runtime_checkable
-class ExternalSolver(Protocol):
+class ExternalSolver(Solver, Protocol):
     """External black-box time semantics (R6; no native instance yet)."""
     def advance_to(self, t: float) -> None: ...
     def next_output_time(self) -> float: ...
@@ -153,8 +176,8 @@ class ExternalSolver(Protocol):
 class GradientProvider(Protocol):
     """Differentiability as a *separate* capability (Codex): a native ``step()`` is not
     generally a differentiable tape. A domain registers a provider wrapping its diff
-    forward + adjoint backend; ``inverse`` dispatches through these (not through the
-    production solver)."""
+    forward + adjoint backend; ``inverse`` dispatches through these (not the
+    production solver). Intentionally **not** a ``Solver`` subtype."""
     def parameters(self) -> dict: ...
     def compute_gradient(self, objective, wrt) -> dict: ...
 
