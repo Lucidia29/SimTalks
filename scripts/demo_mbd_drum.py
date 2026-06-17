@@ -17,8 +17,8 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.patches import Polygon
 
-from simtalks.sim import DemSim
-from simtalks.mbd import MbdSystem
+from simtalks.particle.engine import DemSim
+from simtalks.multibody import MbdSystem
 from simtalks.coupling.particle_mbd import ParticleMbdCoupling
 
 

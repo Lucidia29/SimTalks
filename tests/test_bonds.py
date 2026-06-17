@@ -17,7 +17,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.sim import (DemSim, FIX_TRANSLATION, FIX_ROTATION, BOND_BROKEN,
+from simtalks.particle.engine import (DemSim, FIX_TRANSLATION, FIX_ROTATION, BOND_BROKEN,
                          stable_timestep)
 
 R = 0.005

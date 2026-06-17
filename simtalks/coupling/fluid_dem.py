@@ -52,7 +52,7 @@ import numpy as np
 import warp as wp
 
 from ..core.plugins import FieldPlugin
-from ..sim import INACTIVE
+from ..particle.engine import INACTIVE
 
 SPEED_FLOOR = 1.0e-9      # m/s; same G-4 floor as the other drag kernels
 

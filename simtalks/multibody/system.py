@@ -388,5 +388,5 @@ class MBDSolver:
 
 # Repack R4 (2026-06-16): class renamed MbdSystem -> MBDSolver; alias kept for
 # backward compatibility, incl. the old submodule path
-# `from simtalks.mbd.system import MbdSystem` (via shim). Removed at Repack R5.
+# `from simtalks.multibody.system import MbdSystem` (via shim). Removed at Repack R5.
 MbdSystem = MBDSolver

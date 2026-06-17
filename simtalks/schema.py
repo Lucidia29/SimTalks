@@ -9,7 +9,7 @@ Design goals (agent-native):
   - validation errors are precise and field-addressed (pydantic), so an agent
     can self-correct.
 
-Execution lives in simtalks.runner (Scene -> DemSim -> frames + report).
+Execution lives in simtalks.forward (Scene -> DemSim -> frames + report).
 """
 
 import math
@@ -18,7 +18,7 @@ from typing import Annotated, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .psd import truncation_bounds
+from .particle.psd import truncation_bounds
 
 Vec3 = Tuple[float, float, float]
 Vec4 = Tuple[float, float, float, float]

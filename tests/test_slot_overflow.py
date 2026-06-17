@@ -20,7 +20,7 @@ import math
 import numpy as np
 import warp as wp
 
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 
 R = 0.01
 RHO = 2500.0
@@ -76,7 +76,7 @@ def test_report_surfaces_overflow_warning():
     """The run report carries slot_overflow and an explicit warning (no
     silent degradation), and stays silent when nothing overflows."""
     from simtalks.schema import Scene
-    from simtalks.runner import run
+    from simtalks.forward import run
 
     def scene(k_extra_safe):
         # 7 explicit spheres (hub + 6 neighbours); k_slots is auto-sized by the

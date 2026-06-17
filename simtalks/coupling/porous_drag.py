@@ -75,7 +75,7 @@ import numpy as np
 import warp as wp
 
 from ..core.plugins import FieldPlugin
-from ..sim import INACTIVE
+from ..particle.engine import INACTIVE
 from .particle_fluid import SPEED_FLOOR
 
 # parameter-block layout (G-2: calibratable closure leaves in one wp.array)

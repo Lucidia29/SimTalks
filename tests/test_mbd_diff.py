@@ -1,4 +1,4 @@
-"""S1-prep gate for the differentiable terramechanics line (simtalks.mbd_diff).
+"""S1-prep gate for the differentiable terramechanics line (simtalks.multibody.diff).
 
   1. leaves      — GroundParams leaf vector round-trips + as_sand wiring;
   2. determinism — observe() is bitwise-identical on a double run (the forward
@@ -16,7 +16,7 @@ runs the coupled rig many times); the bed is settled once per process.
 import numpy as np
 import warp as wp
 
-from simtalks.mbd_diff import (GroundParams, LEAVES, BOUNDS, settle_bed,
+from simtalks.multibody.diff import (GroundParams, LEAVES, BOUNDS, settle_bed,
                               observe, CAL, fd_consistency,
                               check_signs, EXPECTED_SIGN)
 

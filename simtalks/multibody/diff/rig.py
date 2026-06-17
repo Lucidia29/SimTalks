@@ -36,10 +36,10 @@ import hashlib
 
 import numpy as np
 
-from ...sim import DemSim, MESH_PARTNER, WALLS_ALL
+from ...particle.engine import DemSim, MESH_PARTNER, WALLS_ALL
 from .. import MbdSystem
 from ...coupling.particle_mbd import ParticleMbdCoupling
-from ...generate import pack_box
+from ...particle.generate import pack_box
 
 GRAV = 9.81
 RHO = 2600.0          # quartz-sand grain density

@@ -35,8 +35,8 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, ".."))          # scripts/
 sys.path.insert(0, os.path.join(_HERE, "..", ".."))    # repo root
 
-from simtalks.sim import DemSim
-from simtalks.psd import sample_radii, cdf
+from simtalks.particle.engine import DemSim
+from simtalks.particle.psd import sample_radii, cdf
 from case_screw_conveyor import (DEFAULT_CASE, unpack_case, pack_case,  # noqa
                                  load_edem_case)
 

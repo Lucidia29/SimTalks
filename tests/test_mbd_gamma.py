@@ -28,7 +28,7 @@ is pinned separately by the inertial-torque V&V (T0-M2b, test_mbd_pendulum).
 """
 import numpy as np
 
-from simtalks.mbd import MbdSystem
+from simtalks.multibody import MbdSystem
 
 
 def _qmul(a, b):

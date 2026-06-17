@@ -26,7 +26,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.sim import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
+from simtalks.particle.engine import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
 from simtalks.fluid.two_phase import TwoPhaseFluid3D
 from simtalks.coupling import FluidDEMCoupling
 

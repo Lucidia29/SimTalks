@@ -16,7 +16,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
 from case_screw_conveyor import unpack_case   # noqa: E402
-from simtalks.viz import _write_vtp_numpy      # noqa: E402
+from simtalks.io.viz import _write_vtp_numpy      # noqa: E402
 
 
 def write_mesh_vtp(path, verts, faces):

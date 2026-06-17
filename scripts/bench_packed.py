@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 
 RHO = 2500.0
 R = 0.005

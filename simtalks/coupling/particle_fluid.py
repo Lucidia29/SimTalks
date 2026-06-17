@@ -60,7 +60,7 @@ Usage:
 import warp as wp
 
 from ..core.plugins import FieldPlugin
-from ..sim import INACTIVE
+from ..particle.engine import INACTIVE
 
 # G-4: floor on the speed entering pow(); far below any physical Stokes/SN
 # velocity scale, only there to cut the inf adjoint of |u|^0.687 at u = 0.

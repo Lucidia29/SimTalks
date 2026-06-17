@@ -5,7 +5,7 @@ Physics references (see docs/provenance_register.md #19):
   - Rupture dist.:  Lian, Thornton & Adams, J. Colloid Interface Sci. 161
                     (1993) 138.
 
-The model (simtalks.sim.capillary_willett) is the stateless pendular regime:
+The model (simtalks.particle.engine.capillary_willett) is the stateless pendular regime:
 every particle-particle pair within the rupture distance carries a bridge of
 fixed volume `V`. Independent V&V anchors used here:
   1. contact-limit force  F(S=0) = 2 pi R gamma cos(theta)   (max adhesion)
@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.sim import DemSim, FIX_TRANSLATION, FIX_ROTATION
+from simtalks.particle.engine import DemSim, FIX_TRANSLATION, FIX_ROTATION
 
 
 GAMMA = 0.072          # water-air surface tension, N/m

@@ -3,7 +3,7 @@ from copy import deepcopy
 
 import pytest
 
-from simtalks.runner import run
+from simtalks.forward import run
 from simtalks.schema import LognormalSize, NormalSize, Scene, UniformSize, json_schema
 
 

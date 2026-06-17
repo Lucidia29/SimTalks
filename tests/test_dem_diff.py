@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.dem_diff import (dem_scene, dem_forward, dem_forward_ensemble,
+from simtalks.particle.diff import (dem_scene, dem_forward, dem_forward_ensemble,
                               DiffDemForward, R)
 
 

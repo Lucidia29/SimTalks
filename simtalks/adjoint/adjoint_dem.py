@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 import warp as wp
 
-from simtalks.dem_diff import (
+from simtalks.particle.diff import (
     DiffDemForward, dem_scene,
     sum_xy, finalize_centroid, sum_moments, finalize_alpha,
     MARGIN, I_MU_S, I_MU_R, I_E, SOFT_Q, K_REBUILD)

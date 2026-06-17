@@ -9,7 +9,7 @@ import os
 import pytest
 
 from simtalks.schema import Scene
-from simtalks.runner import run_json
+from simtalks.forward import run_json
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENES = sorted(glob.glob(os.path.join(REPO, "examples", "scenes", "*.json")))

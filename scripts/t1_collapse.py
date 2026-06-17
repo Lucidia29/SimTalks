@@ -21,8 +21,8 @@ import os
 
 import numpy as np
 
-from simtalks.sim import DemSim
-from simtalks.generate import pack_box
+from simtalks.particle.engine import DemSim
+from simtalks.particle.generate import pack_box
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_t1_collapse")
 

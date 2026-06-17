@@ -15,7 +15,7 @@ import warp as wp
 
 wp.init()
 
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 
 
 def run():

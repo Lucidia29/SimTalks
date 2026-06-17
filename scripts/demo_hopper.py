@@ -8,9 +8,9 @@ import os
 
 import numpy as np
 
-from simtalks.sim import DemSim
-from simtalks.viz import dump_frame, snapshot
-from simtalks.meshio import load_stl
+from simtalks.particle.engine import DemSim
+from simtalks.io.viz import dump_frame, snapshot
+from simtalks.io.meshio import load_stl
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_d4")
 os.makedirs(OUT, exist_ok=True)

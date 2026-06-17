@@ -12,7 +12,7 @@ draft 1e-8 with reason recorded).
 """
 import numpy as np
 
-from simtalks.mbd import MbdSystem
+from simtalks.multibody import MbdSystem
 from scripts.mbd_ref import (
     pendulum_period,
     driven_pendulum_torque,

@@ -31,7 +31,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import case_fcc_triaxial as fcc          # noqa: E402
 
-from simtalks.sim import DemSim, OPEN_ALL  # noqa: E402
+from simtalks.particle.engine import DemSim, OPEN_ALL  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

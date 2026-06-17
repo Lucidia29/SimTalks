@@ -199,7 +199,7 @@ def _surface_weighted_settlement(disp, column):
 
 def _make_dem_sim(scene):
     wp = pytest.importorskip("warp")
-    sim_mod = pytest.importorskip("simtalks.sim")
+    sim_mod = pytest.importorskip("simtalks.particle.engine")
     DemSim = sim_mod.DemSim
     sim = DemSim(
         n=scene.particle_positions.shape[0],

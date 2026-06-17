@@ -11,7 +11,7 @@ import os
 import numpy as np
 import pytest
 
-from simtalks.sim import DemSim, stable_timestep
+from simtalks.particle.engine import DemSim, stable_timestep
 
 R = 0.005
 RHO = 2500.0

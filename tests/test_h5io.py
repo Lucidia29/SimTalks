@@ -3,8 +3,8 @@ import math
 import h5py
 import numpy as np
 
-from simtalks.h5io import H5Reader, H5Writer
-from simtalks.sim import DemSim, INACTIVE
+from simtalks.io.h5io import H5Reader, H5Writer
+from simtalks.particle.engine import DemSim, INACTIVE
 
 
 R = 0.005

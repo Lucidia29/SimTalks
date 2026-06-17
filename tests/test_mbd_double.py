@@ -7,7 +7,7 @@ errors common to one formulation.
 """
 import numpy as np
 
-from simtalks.mbd import MbdSystem
+from simtalks.multibody import MbdSystem
 from scripts.mbd_ref import double_pendulum_reference
 
 G = 9.81

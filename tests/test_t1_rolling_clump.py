@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 
 # --- geometry ---------------------------------------------------------------
 R = 0.5              # sphere radius (m)

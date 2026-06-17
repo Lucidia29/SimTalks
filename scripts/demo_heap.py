@@ -11,8 +11,8 @@ import os
 
 import numpy as np
 
-from simtalks.sim import DemSim
-from simtalks.viz import dump_frame, snapshot
+from simtalks.particle.engine import DemSim
+from simtalks.io.viz import dump_frame, snapshot
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_d1")
 os.makedirs(OUT, exist_ok=True)

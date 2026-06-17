@@ -24,8 +24,8 @@ import numpy as np
 import warp as wp
 
 from ..core.couplers import Coupler
-from ..sim import MESH_PARTNER
-from ..mbd.system import _quat_to_mat_np
+from ..particle.engine import MESH_PARTNER
+from ..multibody.system import _quat_to_mat_np
 
 
 @wp.kernel

@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.sim import DemSim
+from simtalks.particle.engine import DemSim
 from simtalks.core.couplers import Coupler, MeshReactionProbe
 
 RHO = 2500.0

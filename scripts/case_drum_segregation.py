@@ -32,8 +32,8 @@ import numpy as np
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_HERE))
 
-from simtalks.sim import DemSim
-from simtalks.mbd import MbdSystem
+from simtalks.particle.engine import DemSim
+from simtalks.multibody import MbdSystem
 from simtalks.coupling.particle_mbd import ParticleMbdCoupling
 
 

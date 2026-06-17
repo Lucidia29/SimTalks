@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from simtalks.schema import Scene, json_schema
-from simtalks.runner import run
+from simtalks.forward import run
 
 R = 0.01
 RHO = 2500.0
