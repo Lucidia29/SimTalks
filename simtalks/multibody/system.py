@@ -385,6 +385,128 @@ class MBDSolver:
             pe -= mass * self.gravity @ s["x"][i]
         return dict(ke=ke, pe=pe, total=ke + pe)
 
+    # -- Solver ABI (R5b-3a: Solver + SteppableSolver; dispatch on capabilities) --
+    @classmethod
+    def from_spec(cls, spec, *, device=None):
+        """Thin factory: build a bare MBDSolver from a spec dict (= __init__ kwargs:
+        gravity / baumgarte_factor / eps_rel / device).
+
+        Only the *solver* is constructed here. The model (add_body / add_joint /
+        add_*_driver + finalize) is incremental assembly and stays orchestration —
+        the same construction/orchestration split forward uses for DEM (R5b-2). The
+        explicit ``device`` arg overrides any ``device`` in the spec (authoritative).
+        """
+        spec = dict(spec)
+        if device is not None:
+            spec["device"] = device
+        return cls(**spec)
+
+    @classmethod
+    def spec_schema(cls):
+        """Machine-readable spec surface, introspected from ``__init__`` so it never
+        drifts. MBD's ``__init__`` takes only solver-level params (all optional); the
+        model itself is built via add_body/add_joint/finalize (orchestration)."""
+        import inspect
+        required, optional = [], {}
+        for name, p in inspect.signature(cls.__init__).parameters.items():
+            if name == "self":
+                continue
+            if p.default is inspect.Parameter.empty:
+                required.append(name)
+            else:
+                d = p.default
+                optional[name] = d if isinstance(
+                    d, (int, float, str, bool, type(None))) else repr(d)
+        return {"required": required, "optional": optional, "hints": {}}
+
+    def preferred_dt(self):
+        """No fixed preference: semi-implicit Euler at the caller's dt (bounded by
+        the Baumgarte-gain and driver-Nyquist guards inside step). None = defer."""
+        return None
+
+    def advance(self, dt):
+        """SteppableSolver: advance one step. Thin alias of ``step(dt)`` (Baumgarte
+        gains default to baumgarte_factor/dt inside step)."""
+        self.step(dt)
+
+    def capabilities(self):
+        """Machine-readable, versioned self-description (see simtalks.core.solver).
+
+        Honest by construction: ``state_access='observable'`` — get_state reads the
+        full body state (x/q/v/w) but there is NO set_state or save/load, so the
+        orchestrator cannot snapshot+restore an MBDSolver (no checkpoint at all;
+        adding one is an R5b-4 item). ``differentiable='none'`` until R5b-5 exposes
+        the multibody adjoint through a GradientProvider.
+        """
+        from ..core.solver import Capabilities, FieldSpec, ObservableSpec
+        return Capabilities(
+            domain="multibody", method="mbd",
+            steppable=True, supports_reiteration=False, can_rollback=False,
+            state_access="observable",          # get_state reads x/q/v/w; no set_state/save/load
+            restart_fidelity="observable_only", # no checkpoint at all -> not "exact" (the default)
+            differentiable="none",              # multibody adjoint exists; ABI-reachable after R5b-5
+            device=str(self.device), precision="fp64",
+            deterministic=True,                 # no atomics: per-entry Schur assembly +
+                                                # single-thread direct solve -> run-to-run reproducible
+            coupling_fields=[
+                # Mirror of DEM's mesh coupling (coupling/particle_mbd.py): MBD READS the
+                # per-body contact reaction wrench applied to it (-> f_ext/t_ext) and WRITES
+                # its resulting pose + spatial velocity, which the partner consumes as the
+                # mesh boundary's rigid surface motion. All fp64 — the MBD interface state
+                # (b_x/b_q/b_v/b_w/f_ext/t_ext) is vec3d/quatd, so dtype must override the
+                # FieldSpec float32 default (which is right for fp32 DEM, wrong here).
+                FieldSpec(name="applied_force", location="body",
+                          quantity="force", unit="N", shape=(3,), direction="read",
+                          extensivity="extensive", transfer_policy="conservative",
+                          dtype="float64"),
+                FieldSpec(name="applied_torque", location="body",
+                          quantity="torque", unit="N*m", shape=(3,), direction="read",
+                          extensivity="extensive", transfer_policy="conservative",
+                          dtype="float64"),
+                FieldSpec(name="body_position", location="body",
+                          quantity="position", unit="m", shape=(3,), direction="write",
+                          extensivity="intensive", transfer_policy="sample",
+                          dtype="float64"),
+                FieldSpec(name="body_orientation", location="body",
+                          quantity="orientation", unit="1", shape=(4,), direction="write",
+                          extensivity="intensive", transfer_policy="sample",
+                          dtype="float64"),  # quaternion (x,y,z,w)
+                FieldSpec(name="body_velocity", location="body",
+                          quantity="velocity", unit="m/s", shape=(3,), direction="write",
+                          extensivity="intensive", transfer_policy="sample",
+                          dtype="float64"),
+                FieldSpec(name="body_angular_velocity", location="body",
+                          quantity="angular_velocity", unit="rad/s", shape=(3,), direction="write",
+                          extensivity="intensive", transfer_policy="sample",
+                          dtype="float64"),
+            ],
+            observables=[
+                ObservableSpec(name="kinetic_energy", unit="J", host_readback=True,
+                               needs_sync=True, diagnostic_only=True),
+                ObservableSpec(name="potential_energy", unit="J", host_readback=True,
+                               needs_sync=True, diagnostic_only=True),
+                ObservableSpec(name="total_energy", unit="J", host_readback=True,
+                               needs_sync=True, diagnostic_only=True),
+                ObservableSpec(name="time", unit="s"),
+                # max |phi| over all constraint rows; rows mix length (m) and angle
+                # (rad) constraints so the unit is heterogeneous -> drift indicator only.
+                ObservableSpec(name="constraint_violation", unit="mixed",
+                               host_readback=True, needs_sync=True, diagnostic_only=True),
+            ],
+            supported_loads=["gravity", "joint_driver", "external_wrench"],
+            cost_hint="O(m^3) dense constraint (Schur) solve per step, m = constraint rows",
+            failure_modes=["driver_unwrap_alarm", "baumgarte_gain_instability"],
+        )
+
+    def observe(self, name):
+        """Read a named observable (names declared in ``capabilities().observables``)."""
+        if name == "kinetic_energy":       return self.energy()["ke"]
+        if name == "potential_energy":     return self.energy()["pe"]
+        if name == "total_energy":         return self.energy()["total"]
+        if name == "time":                 return self.time
+        if name == "constraint_violation": return self.constraint_violation()
+        raise KeyError(f"unknown observable '{name}'; see capabilities().observables")
+
 
 # Repack R4 (2026-06-16): class renamed MbdSystem -> MBDSolver; alias kept for
 # backward compatibility, incl. the old submodule path
