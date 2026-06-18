@@ -1,4 +1,4 @@
-"""Restitution gate for the Hertz normal contact (simtalks/sim.py contact_response).
+"""Restitution gate for the Hertz normal contact (simtalks/particle/engine.py contact_response).
 
 A binary collision must realise the damping prescribed by the STANDARD Tsuji /
 EDEM Hertz-Mindlin form:
@@ -22,7 +22,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.sim import DemSim
+from simtalks.particle import DEMSolver
 
 E, NU, R, RHO = 1.0e7, 0.3, 2.0e-3, 2500.0
 
@@ -43,7 +43,7 @@ def _st_restitution(e_in, vimp=1.0):
     beta = _beta(e_in)
     mass = 4.0 / 3.0 * math.pi * R ** 3 * RHO
     mats = [{"E": E, "nu": NU, "beta": beta, "mu": 0.0, "mu_r": 0.0}]
-    sim = DemSim(n=1, radius=R, mass=mass, box_lo=(0, 0, 0), box_hi=(0.1, 0.1, 0.1),
+    sim = DEMSolver(n=1, radius=R, mass=mass, box_lo=(0, 0, 0), box_hi=(0.1, 0.1, 0.1),
                  model="hertz", materials=mats, mat=np.zeros(1, np.int32),
                  wall_material=0, open_faces=(False,) * 6, gravity=(0, 0, 0))
     sim.set_state(x=np.array([[0.05, R + 1e-6, 0.05]], float),
