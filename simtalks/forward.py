@@ -1,4 +1,4 @@
-"""Scene executor: declarative Scene -> DemSim -> frames + machine-readable
+"""Scene executor: declarative Scene -> DEMSolver -> frames + machine-readable
 RunReport. The imperative counterpart of simtalks.schema; the only place an
 agent-facing JSON becomes solver calls.
 """
@@ -10,7 +10,7 @@ import os
 import numpy as np
 
 from .schema import Scene
-from .particle.engine import DemSim, INACTIVE, stable_timestep
+from .particle.engine import DEMSolver, INACTIVE, stable_timestep
 from .particle.generate import (pack_box, pack_poly, park_inactive, DiskInjector,
                        ClumpTemplate, stamp_clumps, assemble_clump_sources)
 from .io.h5io import H5Writer
@@ -61,7 +61,7 @@ def _build_clump_template(spec):
 
 
 def build(scene: Scene):
-    """Construct DemSim + injector plan from a validated Scene."""
+    """Construct DEMSolver + injector plan from a validated Scene."""
     mat_index = {m.name: i for i, m in enumerate(scene.materials)}
     densities = {m.name: m.density for m in scene.materials}
     clump_templates = {
@@ -149,7 +149,7 @@ def build(scene: Scene):
     m = np.concatenate(ms) if ms else np.zeros(0)
     mt = np.concatenate(mats) if mats else np.zeros(0, dtype=np.int32)
     # parked injector particles appended at the end; per-spec radii sampled
-    # here so masses/inertia are final before DemSim construction
+    # here so masses/inertia are final before DEMSolver construction
     injector_radii = []
     for s in injector_specs:
         rho = densities[s.material]
@@ -201,7 +201,11 @@ def build(scene: Scene):
     bonds = scene.bonds
     liquid_bridge = (scene.liquid_bridge.model_dump()
                      if scene.liquid_bridge else None)
-    sim = DemSim(
+    # L1->L2 ABI factory boundary: assemble the DEM solver spec (scene -> __init__
+    # kwargs) and construct through the Solver ABI factory, not the raw constructor.
+    # Scene orchestration below (set_state / clumps / injectors / bonds) is NOT part
+    # of the spec — it stays in the executor.
+    dem_spec = dict(
         n=n, radius=r, mass=m,
         box_lo=scene.domain.lo, box_hi=scene.domain.hi,
         model=scene.contact_model.type,
@@ -221,6 +225,7 @@ def build(scene: Scene):
         gravity=scene.solver.gravity,
         device=scene.solver.device,
     )
+    sim = DEMSolver.from_spec(dem_spec)
     sim.set_state(x=x, v=v)
     if len(clump_member_ids):
         clump_ids = np.full(n, -1, dtype=np.int32)
