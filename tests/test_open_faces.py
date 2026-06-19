@@ -13,7 +13,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim, INACTIVE
+from simtalks.particle.engine import DEMSolver, INACTIVE
 
 R = 0.005
 RHO = 2500.0
@@ -21,7 +21,7 @@ MASS = 4.0 / 3.0 * math.pi * R**3 * RHO
 
 
 def test_falls_through_open_floor_and_is_removed():
-    sim = DemSim(n=2, radius=R, mass=MASS,
+    sim = DEMSolver(n=2, radius=R, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(0.2, 0.3, 0.2),
                  model="linear", kn=1e4, cn=1.0,
                  open_faces=(False, False, True, False, False, False),
@@ -45,7 +45,7 @@ def test_falls_through_open_floor_and_is_removed():
 
 
 def test_closed_faces_still_wall():
-    sim = DemSim(n=1, radius=R, mass=MASS,
+    sim = DEMSolver(n=1, radius=R, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(0.2, 0.3, 0.2),
                  model="linear", kn=1e4,
                  cn=2.0 * 0.5 * math.sqrt(1e4 * MASS),
@@ -62,7 +62,7 @@ def test_closed_faces_still_wall():
 def test_removed_particles_stop_interacting():
     # a resting particle and one shot downward through the open floor next
     # to it: after removal the rester must stay undisturbed
-    sim = DemSim(n=2, radius=R, mass=MASS,
+    sim = DEMSolver(n=2, radius=R, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(0.2, 0.3, 0.2),
                  model="linear", kn=1e4,
                  cn=2.0 * 0.5 * math.sqrt(1e4 * MASS), mu=0.3,

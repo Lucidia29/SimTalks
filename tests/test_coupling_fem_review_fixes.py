@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.solid import FemSolid
 from simtalks.coupling.particle_fem import FemCoupler, _barycentric
 
@@ -94,7 +94,7 @@ def _fem(nodes, elems, bottom):
 def _sim(mesh, H):
     R = 3e-3
     mass = 2500.0 * 4.0 / 3.0 * np.pi * R ** 3
-    sim = DemSim(n=1, radius=R, mass=mass, box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
+    sim = DEMSolver(n=1, radius=R, mass=mass, box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
                  model='hertz', e_star=1e6, nu=0.3, beta=0.9, mu=0.0,
                  open_faces=(False,) * 6, gravity=(0, 0, -9.81),
                  global_damping=5.0, meshes=[mesh], device=DEV)
@@ -146,7 +146,7 @@ def test_late_mesh_motion_fails_loud():
     cpl = FemCoupler(fem); cpl.bind(sim, 0); sim.register_coupler(cpl)
     sim.step(2e-6)                                 # fine while static
     if not hasattr(sim, "set_mesh_motion"):
-        pytest.skip("DemSim.set_mesh_motion not available")
+        pytest.skip("DEMSolver.set_mesh_motion not available")
     sim.set_mesh_motion(velocity=(0.0, 0.0, 1.0), index=0)
     with pytest.raises(ValueError):
         sim.step(2e-6)

@@ -6,7 +6,7 @@
 
 ### `DEMSolver`
 
-> canonical 导入：`from simtalks.particle import DEMSolver`。`DemSim` 是 legacy 别名（将于 R5b-7 移除，新代码用 `DEMSolver`）。
+> canonical 导入：`from simtalks.particle import DEMSolver`。（旧 `DemSim` 别名已于 R5b-7 移除，用 `DEMSolver`。）
 
 命令式 DEM 求解器，支持球形颗粒、线性或 Hertz 接触、切向/滚动历史、多材料、可选 STL mesh boundary、基础 PBC、BPM bond、checkpoint。
 

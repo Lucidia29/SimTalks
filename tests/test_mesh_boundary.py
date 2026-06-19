@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 R = 0.01
 RHO = 2500.0
@@ -41,7 +41,7 @@ def test_mesh_floor_matches_box_floor():
     """Sphere settling on a mesh plate at y=0 rests at y=R, same as box floor."""
     V, F = _plate(y=0.0, size=1.0)
     cn = 2.0 * 0.5 * math.sqrt(KN * MASS)
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-2, -1, -2), box_hi=(2, 5, 2),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-2, -1, -2), box_hi=(2, 5, 2),
                  model="linear", kn=KN, cn=cn, mu=0.3,
                  mesh_vertices=V, mesh_faces=F, gravity=(0.0, -9.81, 0.0))
     sim.set_state(x=[[0.0, 0.3, 0.0]], v=[[0, 0, 0]])
@@ -57,7 +57,7 @@ def _incline_disp(tilt_deg, mu, steps=16000, dt=2e-5):
     V, F = _plate(y=0.0, size=2.0, tilt_deg=tilt_deg)
     cn = 2.0 * 0.7 * math.sqrt(KN * MASS)
     from simtalks.particle.engine import FIX_ROTATION
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-5, -5, -5), box_hi=(5, 5, 5),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-5, -5, -5), box_hi=(5, 5, 5),
                  model="linear", kn=KN, cn=cn, ct=20.0, mu=mu,
                  mesh_vertices=V, mesh_faces=F, gravity=(0.0, -9.81, 0.0))
     # place just above the plane surface at x=0 (surface passes through origin)
@@ -93,7 +93,7 @@ def test_mesh_moving_floor_drags_sphere():
     friction: the sphere must acquire velocity in the floor's direction."""
     V, F = _plate(y=0.0, size=2.0)
     cn = 2.0 * 0.5 * math.sqrt(KN * MASS)
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-5, -1, -5), box_hi=(5, 5, 5),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-5, -1, -5), box_hi=(5, 5, 5),
                  model="linear", kn=KN, cn=cn, ct=cn, mu=0.5,
                  mesh_vertices=V, mesh_faces=F, gravity=(0.0, -9.81, 0.0))
     sim.set_state(x=[[0.0, R, 0.0]], v=[[0, 0, 0]])
@@ -135,7 +135,7 @@ def test_load_stl_and_contain_in_hopper():
         cx + rng.uniform(-0.05, 0.05, nseed),
         np.full(nseed, hi[1] - 0.08),
         cz + rng.uniform(-0.05, 0.05, nseed)])
-    sim = DemSim(open_faces=(False,) * 6, n=nseed, radius=rr, mass=mass,
+    sim = DEMSolver(open_faces=(False,) * 6, n=nseed, radius=rr, mass=mass,
                  box_lo=(lo[0]-0.5, lo[1]-2.0, lo[2]-0.5),
                  box_hi=(hi[0]+0.5, hi[1]+0.5, hi[2]+0.5),
                  model="linear", kn=kn, cn=cn, ct=cn, mu=0.5, mu_r=0.1,

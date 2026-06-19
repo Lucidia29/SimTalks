@@ -36,8 +36,8 @@ import hashlib
 
 import numpy as np
 
-from ...particle.engine import DemSim, MESH_PARTNER, WALLS_ALL
-from .. import MbdSystem
+from ...particle.engine import DEMSolver, MESH_PARTNER, WALLS_ALL
+from .. import MBDSolver
 from ...coupling.particle_mbd import ParticleMbdCoupling
 from ...particle.generate import pack_box
 
@@ -148,7 +148,7 @@ def make_bed(box_lo, box_hi, bed_top, r_p, *, sand=SAND, phi=0.58, seed=0,
     # the soil bin: solid walls (the box default is open/outflow — particles
     # would simply be deleted at the faces) + a real damping RATE in 1/s
     # (v *= 1 - rate*dt) to bleed the pack's release pop during the settle
-    sim = DemSim(n=n, radius=r, mass=particle_mass(r),
+    sim = DEMSolver(n=n, radius=r, mass=particle_mass(r),
                  box_lo=tuple(lo), box_hi=tuple(hi), **sand,
                  open_faces=WALLS_ALL,
                  global_damping=25.0, gravity=(0.0, -GRAV, 0.0),
@@ -179,7 +179,7 @@ def build_rig(bed_x, r_p, *, box_lo, box_hi, bed_top, wheel_x0, sand=SAND,
     pos = np.array([wheel_x0, bed_top + r_lug + gap, 0.0])
     verts, faces = grouser_wheel_mesh(wheel_radius, wheel_width, n_grousers,
                                       grouser_h, center=pos)
-    sim = DemSim(n=n, radius=r_p, mass=particle_mass(r_p),
+    sim = DEMSolver(n=n, radius=r_p, mass=particle_mass(r_p),
                  box_lo=tuple(box_lo), box_hi=tuple(box_hi), **sand,
                  open_faces=WALLS_ALL,
                  gravity=(0.0, -GRAV, 0.0), k_slots=k_slots,
@@ -190,7 +190,7 @@ def build_rig(bed_x, r_p, *, box_lo, box_hi, bed_top, wheel_x0, sand=SAND,
                  device=device)
     sim.set_state(x=bed_x, v=np.zeros_like(bed_x))
 
-    mbd = MbdSystem(gravity=(0.0, -GRAV, 0.0), device=sim.device)
+    mbd = MBDSolver(gravity=(0.0, -GRAV, 0.0), device=sim.device)
     iz = 0.5 * wheel_mass * r_lug ** 2
     it = wheel_mass * (3.0 * wheel_radius ** 2 + wheel_width ** 2) / 12.0
     v0 = (v_x, 0.0, 0.0)
@@ -201,7 +201,7 @@ def build_rig(bed_x, r_p, *, box_lo, box_hi, bed_top, wheel_x0, sand=SAND,
                           x=pos, v=v0)
     wheel = mbd.add_body(mass=wheel_mass, inertia=np.diag([it, it, iz]),
                          x=pos, v=v0, w=(0.0, 0.0, omega))
-    mbd.add_prismatic(carriage, MbdSystem.GROUND, point=pos, axis=(1, 0, 0))
+    mbd.add_prismatic(carriage, MBDSolver.GROUND, point=pos, axis=(1, 0, 0))
     mbd.add_prismatic(slider, carriage, point=pos, axis=(0, 1, 0))
     mbd.add_revolute(wheel, slider, point=pos, axis=(0, 0, 1))
     jd = mbd.add_angle_driver(wheel, slider, point=pos, axis=(0, 0, 1),

@@ -9,7 +9,7 @@
 >
 > 维护日期：2026-06-14（命名/入口 2026-06-19 随 repack 校准）。本文描述**当前真实可跑的**用法与架构。
 >
-> **canonical 入口（repack 后）**：正向执行器 `simtalks.forward`（原 runner）、反演 `simtalks.inverse`（原 calibration）、颗粒 `simtalks.particle.DEMSolver`、多体 `simtalks.multibody.MBDSolver`；`DemSim`/`MbdSystem` 为 legacy 别名（将于 R5b-7 移除，新代码用 canonical 名）。本手册以 **DEM 域**为主（最成熟）；多物理场分层与轻量 import 见 [ARCHITECTURE.md](ARCHITECTURE.md) 和 README「架构与 canonical 入口」。
+> **canonical 入口（repack 后）**：正向执行器 `simtalks.forward`（原 runner）、反演 `simtalks.inverse`（原 calibration）、颗粒 `simtalks.particle.DEMSolver`、多体 `simtalks.multibody.MBDSolver`；旧 `DemSim`/`MbdSystem` 别名已于 R5b-7 移除，请用 `DEMSolver`/`MBDSolver`。本手册以 **DEM 域**为主（最成熟）；多物理场分层与轻量 import 见 [ARCHITECTURE.md](ARCHITECTURE.md) 和 README「架构与 canonical 入口」。
 
 ---
 

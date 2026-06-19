@@ -17,7 +17,7 @@ import math
 
 import numpy as np
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.fields.thermal import ThermalField
 
 RHO = 2500.0
@@ -35,7 +35,7 @@ def _static_sim(positions, materials=None, mat=None):
     particle arrays and hash grid are used by the thermal field."""
     x = np.asarray(positions, dtype=np.float64)
     n = len(x)
-    sim = DemSim(open_faces=(False,) * 6,
+    sim = DEMSolver(open_faces=(False,) * 6,
                  n=n, radius=R, mass=MASS,
                  box_lo=(0.0, 0.0, 0.0), box_hi=(4.0, 4.0, 4.0),
                  model="linear", kn=1e5,

@@ -7,7 +7,7 @@ Downstream (M0.2):
     Owned meshes are excluded from _advance_meshes (the prescribed-motion
     path) by the driven-mask register_coupler sets — the coupling owns them.
 
-Upstream (M0.3): per-mesh contact reaction wrench -> MbdSystem external
+Upstream (M0.3): per-mesh contact reaction wrench -> MBDSolver external
     force/torque. compute_forces stages sim.mw_force[i,k] (= reaction ON the
     mesh = -force_on_particle) and sim.mw_point[i,k] (world contact point);
     a two-stage atomic-free gather (mbd_stage_wrench -> mbd_reduce_wrench,
@@ -132,7 +132,7 @@ class ParticleMbdCoupling(Coupler):
 
     Usage::
 
-        mbd = MbdSystem(...); ... ; mbd.finalize()
+        mbd = MBDSolver(...); ... ; mbd.finalize()
         cpl = ParticleMbdCoupling(mbd)
         cpl.bind(sim, mesh_index=0, body=drum)   # before register
         sim.register_coupler(cpl)
@@ -145,7 +145,7 @@ class ParticleMbdCoupling(Coupler):
 
     def __init__(self, mbd_system):
         if not mbd_system._finalized:
-            raise ValueError("finalize() the MbdSystem before coupling")
+            raise ValueError("finalize() the MBDSolver before coupling")
         self.mbd = mbd_system
         self.device = mbd_system.device   # base Coupler.register device guard
         self.owned_meshes = ()            # filled by bind() (driven-mask source)
@@ -164,12 +164,12 @@ class ParticleMbdCoupling(Coupler):
             # the coupling kernels read MBD body arrays and write sim mesh
             # arrays in one launch — those cannot span devices. A mismatch is
             # silent on CPU but a hard segfault on CUDA (the launch dereferences
-            # a foreign device pointer). MbdSystem() grabs the global default
+            # a foreign device pointer). MBDSolver() grabs the global default
             # device, which is cuda on a GPU box even when the sim is on cpu.
             raise ValueError(
-                f"MbdSystem is on device '{self.mbd.device}' but the sim is on "
-                f"'{sim.device}'. Build the MbdSystem on the sim's device: "
-                "MbdSystem(..., device=sim.device).")
+                f"MBDSolver is on device '{self.mbd.device}' but the sim is on "
+                f"'{sim.device}'. Build the MBDSolver on the sim's device: "
+                "MBDSolver(..., device=sim.device).")
         if not (0 <= mesh_index < sim.n_mesh):
             raise ValueError(f"mesh_index {mesh_index} out of range")
         if not (0 <= body < self.mbd.nb):

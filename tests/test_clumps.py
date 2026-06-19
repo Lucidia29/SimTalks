@@ -13,7 +13,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 R = 0.01
 RHO = 2500.0
@@ -23,7 +23,7 @@ MASS = 4.0 / 3.0 * math.pi * R**3 * RHO
 def _dumbbell_sim(gravity=(0.0, 0.0, 0.0), n_extra=0, kn=1e5, cn=0.0,
                   mu=0.0):
     n = 2 + n_extra
-    sim = DemSim(open_faces=(False,) * 6, n=n, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
+    sim = DEMSolver(open_faces=(False,) * 6, n=n, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                  model="linear", kn=kn, cn=cn, ct=cn, mu=mu, gravity=gravity)
     return sim
 
@@ -105,7 +105,7 @@ def test_clump_checkpoint_roundtrip(tmp_path):
         sim.step(1e-5)
     ck = os.path.join(tmp_path, "cl.npz")
     sim.save(ck)
-    b = DemSim.load(ck)
+    b = DEMSolver.load(ck)
     assert b.n_clumps == 1
     for _ in range(1000):
         sim.step(1e-5)

@@ -18,7 +18,7 @@ import os
 
 import numpy as np
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 # Al2O3 sphere on glass anvil (workflow-consolidated material set)
 R = 0.0025
@@ -54,7 +54,7 @@ def run_oblique(theta_deg, beta, device=None, dt=None, model="hertz"):
     th = math.radians(theta_deg)
     vt0 = V0 * math.sin(th)
     vn0 = -V0 * math.cos(th)
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(0.2, 0.2, 0.2),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(0.2, 0.2, 0.2),
                  model=model, materials=_materials(beta), mat=[0],
                  wall_material=1, gravity=(0.0, 0.0, 0.0), device=device)
     gap = 0.02 * R
@@ -101,7 +101,7 @@ def calibrate_beta(device=None):
 
 def _normal_restitution(beta, device=None, dt=None):
     dt = dt or _dt()
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(0.2, 0.2, 0.2),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(0.2, 0.2, 0.2),
                  model="hertz", materials=_materials(beta), mat=[0],
                  wall_material=1, gravity=(0.0, 0.0, 0.0), device=device)
     sim.set_state(x=[[0.1, R + 0.02 * R, 0.1]], v=[[0.0, -V0, 0.0]])

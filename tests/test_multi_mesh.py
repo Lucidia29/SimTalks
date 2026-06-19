@@ -11,7 +11,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 R = 0.01
 RHO = 2500.0
@@ -32,7 +32,7 @@ def test_two_plates_rest_on_upper():
     v0, f0 = _plate(0.0, size=1.0)
     v1, f1 = _plate(0.1, size=0.2)        # small upper plate
     cn = 2.0 * 0.5 * math.sqrt(KN * MASS)
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-2, -1, -2),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-2, -1, -2),
                  box_hi=(2, 2, 2), model="linear", kn=KN, cn=cn, mu=0.3,
                  meshes=[{"vertices": v0, "faces": f0},
                          {"vertices": v1, "faces": f1}],
@@ -52,7 +52,7 @@ def test_static_floor_with_rotating_paddle():
                    [0.05, 0.05, 0.15], [0.05, 0.0, 0.15]], dtype=np.float32)
     fp = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int32)
     cn = 2.0 * 0.5 * math.sqrt(KN * MASS)
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-2, -1, -2),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-2, -1, -2),
                  box_hi=(2, 2, 2), model="linear", kn=KN, cn=cn, ct=cn,
                  mu=0.4,
                  meshes=[{"vertices": vf, "faces": ff},
@@ -78,7 +78,7 @@ def test_checkpoint_two_meshes_roundtrip(tmp_path):
     import os
     v0, f0 = _plate(0.0)
     v1, f1 = _plate(0.2, size=0.1)
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-1, -1, -1),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-1, -1, -1),
                  box_hi=(1, 1, 1), model="linear", kn=KN,
                  meshes=[{"vertices": v0, "faces": f0, "material": 0},
                          {"vertices": v1, "faces": f1,
@@ -88,7 +88,7 @@ def test_checkpoint_two_meshes_roundtrip(tmp_path):
     sim.set_state(x=[[0.0, 0.5, 0.0]], v=[[0, 0, 0]])
     ck = os.path.join(tmp_path, "mm.npz")
     sim.save(ck)
-    b = DemSim.load(ck)
+    b = DEMSolver.load(ck)
     assert b.n_mesh == 2
     assert np.allclose(b.meshes[1].points.numpy(), v1)
     assert abs(b._mesh_motion[1][0][0] - 0.1) < 1e-12

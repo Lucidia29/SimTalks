@@ -13,7 +13,7 @@ import sys
 import pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
-from simtalks.particle.engine import DemSim, WALLS_ALL
+from simtalks.particle.engine import DEMSolver, WALLS_ALL
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
     kn = 1.0e4                       # 软接触线性弹簧 → 大稳定步长，CPU 秒级
 
     # 一个 0.2 x 0.3 x 0.2 m 的封闭盒（六面墙），颗粒随机撒在上半空
-    sim = DemSim(n=n, radius=r, mass=m,
+    sim = DEMSolver(n=n, radius=r, mass=m,
                  box_lo=(0, 0, 0), box_hi=(0.2, 0.3, 0.2),
                  model="linear", kn=kn, cn=2.0, kt=kn * 2.0 / 7.0, ct=2.0,
                  mu=0.4, mu_r=0.05,

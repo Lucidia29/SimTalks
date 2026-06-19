@@ -4,7 +4,7 @@ import h5py
 import numpy as np
 
 from simtalks.io.h5io import H5Reader, H5Writer
-from simtalks.particle.engine import DemSim, INACTIVE
+from simtalks.particle.engine import DEMSolver, INACTIVE
 
 
 R = 0.005
@@ -25,7 +25,7 @@ def _settling_sim(n=200):
 
     kn = 1e4
     cn = 2.0 * 0.2 * math.sqrt(kn * MASS / 2.0)
-    sim = DemSim(open_faces=(False,) * 6, 
+    sim = DEMSolver(open_faces=(False,) * 6, 
         n=n,
         radius=R,
         mass=MASS,

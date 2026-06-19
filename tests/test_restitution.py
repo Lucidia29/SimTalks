@@ -39,7 +39,7 @@ def _dt():
 
 
 def _st_restitution(e_in, vimp=1.0):
-    """ST DemSim: one sphere bounces off the floor, no gravity, no friction."""
+    """ST DEMSolver: one sphere bounces off the floor, no gravity, no friction."""
     beta = _beta(e_in)
     mass = 4.0 / 3.0 * math.pi * R ** 3 * RHO
     mats = [{"E": E, "nu": NU, "beta": beta, "mu": 0.0, "mu_r": 0.0}]

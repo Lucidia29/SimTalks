@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.patches import Rectangle
 
-from simtalks.multibody import MbdSystem
+from simtalks.multibody import MBDSolver
 from scripts.mbd_ref import slider_crank_kinematics
 
 
@@ -29,15 +29,15 @@ def run_simulation():
     a_pt = np.array([r, 0.0, 0.0])
     b_pt = np.array([r + l, 0.0, 0.0])
 
-    s = MbdSystem(gravity=(0.0, 0.0, 0.0))
+    s = MBDSolver(gravity=(0.0, 0.0, 0.0))
     crank = s.add_body(mass=1.0, inertia=_rod_inertia(1.0, r, ex), x=a_pt / 2.0)
     rod = s.add_body(mass=1.0, inertia=_rod_inertia(1.0, l, ex), x=(a_pt + b_pt) / 2.0)
     slider = s.add_body(mass=1.0, inertia=np.diag([1e-3] * 3), x=b_pt)
-    s.add_revolute(crank, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    s.add_revolute(crank, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
     s.add_revolute(rod, crank, point=a_pt, axis=(0, 0, 1))
     s.add_revolute(slider, rod, point=b_pt, axis=(0, 0, 1))
-    s.add_prismatic(slider, MbdSystem.GROUND, point=b_pt, axis=(1, 0, 0))
-    s.add_angle_driver(crank, MbdSystem.GROUND, point=(0, 0, 0),
+    s.add_prismatic(slider, MBDSolver.GROUND, point=b_pt, axis=(1, 0, 0))
+    s.add_angle_driver(crank, MBDSolver.GROUND, point=(0, 0, 0),
                        axis=(0, 0, 1), omega=omega)
     s.finalize()
 

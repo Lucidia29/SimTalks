@@ -1,7 +1,7 @@
 """Minimal dependency-free STL loader (binary + ASCII) -> (vertices, faces).
 
 Returns deduplicated float32 vertices [V,3] and int32 faces [F,3], suitable
-for DemSim(mesh_vertices=..., mesh_faces=...).
+for DEMSolver(mesh_vertices=..., mesh_faces=...).
 """
 
 import struct

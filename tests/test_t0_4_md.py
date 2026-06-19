@@ -29,7 +29,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.particle.engine import DemSim, MODEL_HERTZ_MD, MD_TH3_FLOOR
+from simtalks.particle.engine import DEMSolver, MODEL_HERTZ_MD, MD_TH3_FLOOR
 from scripts.kharaz_oblique import run_oblique, load_reference, _dt
 
 BETA = 0.0144         # calibrated for e_n = 0.98 (same as test_t0_4)
@@ -113,7 +113,7 @@ def test_kernel_matches_analytic_skeleton():
     E, NU, MU = 1e8, 0.3, 0.5
     delta0 = 1e-5 * R                     # constant overlap against the floor
     y0 = R - delta0
-    sim = DemSim(n=1, radius=R, mass=M, box_lo=(0, 0, 0),
+    sim = DEMSolver(n=1, radius=R, mass=M, box_lo=(0, 0, 0),
                  box_hi=(0.2, 0.2, 0.2), model="hertz_md",
                  materials=[{"E": E, "nu": NU, "mu": MU, "ct": 0.0}],
                  mat=[0], wall_material=0, open_faces=(False,) * 6,
@@ -218,7 +218,7 @@ def test_md_th3_floor_present_and_forward_harmless():
     E, NU, MU = 1e8, 0.3, 0.5
     delta0 = 1e-5 * R
     y0 = R - delta0
-    sim = DemSim(n=1, radius=R, mass=M, box_lo=(0, 0, 0),
+    sim = DEMSolver(n=1, radius=R, mass=M, box_lo=(0, 0, 0),
                  box_hi=(0.2, 0.2, 0.2), model="hertz_md",
                  materials=[{"E": E, "nu": NU, "mu": MU, "ct": 0.0}],
                  mat=[0], wall_material=0, open_faces=(False,) * 6,
@@ -255,9 +255,9 @@ def test_md_state_lazy_allocation():
     """Default models keep 1x1 dummy MD arrays (memory-identical paths)."""
     kw = dict(n=4, radius=0.01, mass=1e-3, box_lo=(0, 0, 0),
               box_hi=(1, 1, 1), open_faces=(False,) * 6)
-    dry = DemSim(model="hertz", e_star=1e8, nu=0.3, **kw)
+    dry = DEMSolver(model="hertz", e_star=1e8, nu=0.3, **kw)
     assert dry.md_aux.shape == (1, 1) and dry.md_dir.shape == (1, 1)
-    md = DemSim(model="hertz_md", e_star=1e8, nu=0.3, **kw)
+    md = DEMSolver(model="hertz_md", e_star=1e8, nu=0.3, **kw)
     assert md.md_aux.shape == (4, md.k_slots)
     assert md.model == MODEL_HERTZ_MD
 
@@ -267,7 +267,7 @@ def test_md_checkpoint_roundtrip(tmp_path):
     bit-identically with the original (same positions/velocities/forces)."""
     R, RHO = 0.0025, 4000.0
     M = RHO * 4.0 / 3.0 * math.pi * R ** 3
-    sim = DemSim(n=1, radius=R, mass=M, box_lo=(0, 0, 0),
+    sim = DEMSolver(n=1, radius=R, mass=M, box_lo=(0, 0, 0),
                  box_hi=(0.2, 0.2, 0.2), model="hertz_md",
                  materials=[{"E": 380e9, "nu": 0.23, "beta": BETA,
                              "mu": 0.092, "ct": 0.0},
@@ -285,7 +285,7 @@ def test_md_checkpoint_roundtrip(tmp_path):
         "MD state should be non-trivial mid-contact"
     p = str(tmp_path / "md_ckpt")
     sim.save(p)
-    sim2 = DemSim.load(p)
+    sim2 = DEMSolver.load(p)
     assert np.array_equal(sim2.md_aux.numpy(), sim.md_aux.numpy())
     assert np.array_equal(sim2.md_dir.numpy(), sim.md_dir.numpy())
     for s in (sim, sim2):

@@ -17,7 +17,7 @@ Independent implementation from public literature:
     resistance, so particles are internally near-isothermal.
   # provenance: see register #24
 
-Reads DemSim state (positions, radii, flags, hash grid, material table)
+Reads DEMSolver state (positions, radii, flags, hash grid, material table)
 and owns its own temperature/heat-rate arrays.  Two driving modes:
 
 1. attached (standard FieldPlugin three-stage interface):
@@ -143,7 +143,7 @@ class ThermalField(FieldPlugin):
 
     Parameters
     ----------
-    sim : DemSim
+    sim : DEMSolver
         Host simulation; positions/radii/materials/hash grid are read,
         nothing on it is written (attaching only adds the ``temperature``
         field alias).

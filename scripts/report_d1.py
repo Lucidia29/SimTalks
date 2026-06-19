@@ -8,7 +8,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from simtalks.particle.engine import DemSim, FIX_ROTATION
+from simtalks.particle.engine import DEMSolver, FIX_ROTATION
 
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
@@ -31,7 +31,7 @@ def fig_t0_2():
     omega_d = math.sqrt(kn / MASS - gamma**2)
     e_ana = math.exp(-math.pi * gamma / omega_d)
 
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                  model="linear", kn=kn, cn=cn, gravity=(0.0, -G, 0.0))
     h0 = 0.06
     sim.set_state(x=[[0.5, h0, 0.5]], v=[[0, 0, 0]])
@@ -77,7 +77,7 @@ def fig_t0_3():
     d_max = (15.0 * m_eff * v_rel**2 / (16.0 * e_star * math.sqrt(r_eff))) ** 0.4
     t_c = 2.94328 * d_max / v_rel
 
-    sim = DemSim(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
+    sim = DEMSolver(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                  model="hertz", e_star=e_star, beta=0.0,
                  gravity=(0.0, 0.0, 0.0))
     gap = 2e-4
@@ -116,7 +116,7 @@ def _incline_curve(theta_deg, mu_s, mu_r, fix_rotation, steps=16000, dt=2e-5):
     th = math.radians(theta_deg)
     kn = 1e5
     cn = 2.0 * 0.7 * math.sqrt(kn * MASS)
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                  model="linear", kn=kn, cn=cn, ct=20.0, mu=mu_s, mu_r=mu_r,
                  gravity=(G * math.sin(th), -G * math.cos(th), 0.0))
     delta0 = MASS * G * math.cos(th) / kn

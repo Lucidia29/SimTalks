@@ -19,7 +19,7 @@ import math
 import numpy as np
 import warp as wp
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 R = 0.01
 RHO = 2500.0
@@ -44,7 +44,7 @@ def _triangle():
 
 
 def _sim(V, F, x0):
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS,
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS,
                  box_lo=(-5, -1, -5), box_hi=(5, 5, 5),
                  model="linear", kn=KN, cn=CN, ct=CN, mu=0.5,
                  mesh_vertices=V, mesh_faces=F, gravity=(0.0, -9.81, 0.0))

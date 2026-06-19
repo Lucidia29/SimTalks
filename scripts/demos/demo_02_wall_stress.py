@@ -14,7 +14,7 @@ import pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
 import warp as wp
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.core.couplers import MeshReactionProbe
 
 
@@ -28,7 +28,7 @@ def main():
     half = 0.05
     verts = [[-half, 0, -half], [half, 0, -half], [half, 0, half], [-half, 0, half]]
     faces = [0, 1, 2, 0, 2, 3]
-    sim = DemSim(n=1, radius=r, mass=m,
+    sim = DEMSolver(n=1, radius=r, mass=m,
                  box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
                  model="hertz", e_star=1e6, nu=0.3, beta=0.9, mu=0.0,
                  open_faces=(False,) * 6, gravity=(0.0, -9.81, 0.0),

@@ -24,7 +24,7 @@ import os
 
 import numpy as np
 
-from simtalks.particle.engine import DemSim, INACTIVE
+from simtalks.particle.engine import DEMSolver, INACTIVE
 from simtalks.particle.generate import DiskInjector, park_inactive
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_t1_repose")
@@ -61,7 +61,7 @@ def measure_repose(x, center_xz, rmin_frac=0.25, rmax_frac=0.80, nbins=24):
 def run_case(mu_s, mu_r, n=6000, device=None, seed=11, dump_png=True):
     box = 0.7
     cx = box / 2.0
-    sim = DemSim(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
+    sim = DEMSolver(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(box, 0.8, box),
                  model="linear", kn=KN, cn=CN, ct=CN, mu=mu_s, mu_r=mu_r,
                  gravity=(0.0, -9.81, 0.0), device=device)

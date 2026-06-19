@@ -5,13 +5,13 @@ test_mbd_crank / test_mbd_double)."""
 import numpy as np
 import pytest
 
-from simtalks.multibody import MbdSystem
+from simtalks.multibody import MBDSolver
 
 
 def test_free_body_ballistic():
     """No joints: COM follows the gravity parabola exactly to integrator
     order; quaternion stays normalized under spin."""
-    s = MbdSystem(gravity=(0.0, -9.81, 0.0))
+    s = MBDSolver(gravity=(0.0, -9.81, 0.0))
     s.add_body(mass=2.0, inertia=np.diag([0.1, 0.2, 0.3]),
                x=(0.0, 0.0, 0.0), v=(1.0, 4.0, 0.0), w=(3.0, 0.0, 0.0))
     s.finalize()
@@ -31,7 +31,7 @@ def test_free_body_ballistic():
 def test_torque_free_top_conservation():
     """Symmetric top, zero gravity: world angular momentum and rotational
     KE conserved (validates I_w = R I_b R^T and the gyroscopic term)."""
-    s = MbdSystem(gravity=(0.0, 0.0, 0.0))
+    s = MBDSolver(gravity=(0.0, 0.0, 0.0))
     inertia = np.diag([0.2, 0.2, 0.05])
     w0 = np.array([0.5, 0.0, 20.0])     # spin + transverse component
     s.add_body(mass=1.0, inertia=inertia, x=(0.0, 0.0, 0.0), w=w0)
@@ -52,7 +52,7 @@ def test_torque_free_top_conservation():
 
 
 def test_fixed_body_immobile():
-    s = MbdSystem(gravity=(0.0, -9.81, 0.0))
+    s = MBDSolver(gravity=(0.0, -9.81, 0.0))
     s.add_body(mass=1.0, inertia=np.eye(3), x=(0.0, 1.0, 0.0), fixed=True)
     s.finalize()
     for _ in range(1000):
@@ -63,7 +63,7 @@ def test_fixed_body_immobile():
 
 
 def test_api_contracts():
-    s = MbdSystem()
+    s = MBDSolver()
     with pytest.raises(ValueError):
         s.add_body(mass=0.0, inertia=np.eye(3), x=(0, 0, 0))      # massless
     with pytest.raises(ValueError):
@@ -74,7 +74,7 @@ def test_api_contracts():
                    v=(1.0, 0.0, 0.0), fixed=True)   # fixed + velocity drifts
     b = s.add_body(mass=1.0, inertia=np.eye(3), x=(0, 0, 0))
     with pytest.raises(ValueError):
-        s.add_revolute(MbdSystem.GROUND, b, (0, 0, 0), (0, 0, 1))  # ground on a
+        s.add_revolute(MBDSolver.GROUND, b, (0, 0, 0), (0, 0, 1))  # ground on a
     with pytest.raises(RuntimeError):
         s.step(1e-3)                                               # no finalize
     s.finalize()
@@ -87,7 +87,7 @@ def test_api_contracts():
 def test_spherical_pendulum_energy():
     """3D spherical pendulum (out-of-plane velocity): energy conserved and
     the pivot distance locked — exercises the standalone spherical joint."""
-    s = MbdSystem(gravity=(0.0, -9.81, 0.0))
+    s = MBDSolver(gravity=(0.0, -9.81, 0.0))
     length = 1.0
     u = np.array([np.sin(0.8), -np.cos(0.8), 0.0])
     com = 0.5 * length * u
@@ -98,7 +98,7 @@ def test_spherical_pendulum_energy():
     w0 = np.array([0.5, 0.3, 2.0])
     b = s.add_body(mass=1.0, inertia=inertia, x=com, v=np.cross(w0, com),
                    w=w0)
-    s.add_spherical(b, MbdSystem.GROUND, point=(0.0, 0.0, 0.0))
+    s.add_spherical(b, MBDSolver.GROUND, point=(0.0, 0.0, 0.0))
     s.finalize()
     e0 = s.energy()["total"]
     d0 = np.linalg.norm(s.get_state()["x"][0])
@@ -113,10 +113,10 @@ def test_spherical_pendulum_energy():
 
 def test_driver_nyquist_guard():
     """Per-step driver rotation must stay well below pi (unwrap aliasing)."""
-    s = MbdSystem(gravity=(0.0, 0.0, 0.0))
+    s = MBDSolver(gravity=(0.0, 0.0, 0.0))
     b = s.add_body(mass=1.0, inertia=np.eye(3), x=(0, 0, 0))
-    s.add_revolute(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
-    s.add_angle_driver(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1),
+    s.add_revolute(b, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    s.add_angle_driver(b, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1),
                        omega=100.0)
     s.finalize()
     with pytest.raises(ValueError):
@@ -127,10 +127,10 @@ def test_driver_nyquist_guard():
 def test_driver_accel_nyquist_guard():
     """With angular acceleration the instantaneous rate omega + accel*t grows;
     the Nyquist guard re-checks it each step, not just the base omega."""
-    s = MbdSystem(gravity=(0.0, 0.0, 0.0))
+    s = MBDSolver(gravity=(0.0, 0.0, 0.0))
     b = s.add_body(mass=1.0, inertia=np.eye(3), x=(0, 0, 0))
-    s.add_revolute(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
-    s.add_angle_driver(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1),
+    s.add_revolute(b, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    s.add_angle_driver(b, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1),
                        omega=0.0, accel=5.0e4)
     s.finalize()
     dt = 1e-3
@@ -145,19 +145,19 @@ def test_baumgarte_gain_guard():
     A loud guard trips well below that (mirrors the driver Nyquist guard), so a
     too-stiff gain fails fast instead of silently producing NaN state."""
     def pend():
-        s = MbdSystem(gravity=(0.0, -9.81, 0.0))
+        s = MBDSolver(gravity=(0.0, -9.81, 0.0))
         b = s.add_body(mass=1.0, inertia=np.diag([0.01, 0.01, 0.34]),
                        x=(0.5, 0.0, 0.0))
-        s.add_revolute(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+        s.add_revolute(b, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
         return s.finalize()
 
     # default factor 0.2 and the documented sweep ceiling 0.5 both pass
     pend().step(1e-4)
     pend().step(1e-4, alpha=0.5 / 1e-4, beta=0.5 / 1e-4)
     # too-stiff factor and explicit gains both raise
-    s = MbdSystem(gravity=(0.0, -9.81, 0.0), baumgarte_factor=0.9)
+    s = MBDSolver(gravity=(0.0, -9.81, 0.0), baumgarte_factor=0.9)
     b = s.add_body(mass=1.0, inertia=np.diag([0.01, 0.01, 0.34]), x=(0.5, 0, 0))
-    s.add_revolute(b, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    s.add_revolute(b, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
     s.finalize()
     with pytest.raises(ValueError):
         s.step(1e-4)

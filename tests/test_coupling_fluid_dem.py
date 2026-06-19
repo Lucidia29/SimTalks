@@ -26,7 +26,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.particle.engine import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
+from simtalks.particle.engine import DEMSolver, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
 from simtalks.fluid.two_phase import TwoPhaseFluid3D
 from simtalks.coupling import FluidDEMCoupling
 
@@ -66,7 +66,7 @@ def _lattice_setup():
                 xs.append([(i + 0.5) * 1e-3, (j + 0.5) * 1e-3,
                            (k + 0.5) * 1e-3])
     dev = _device()
-    sim = DemSim(n=len(xs), radius=r, mass=_mass(r),
+    sim = DEMSolver(n=len(xs), radius=r, mass=_mass(r),
                  box_lo=(0, 0, 0), box_hi=(L, L, L),
                  model="linear", kn=1e3, cn=0.0, mu=0.0,
                  open_faces=WALLS_ALL, gravity=(0.0, 0.0, 0.0), device=dev)
@@ -133,7 +133,7 @@ def test_t0_17_single_sphere_suspension():
                                check_every=50)
     assert info["residual"] < 1e-7
 
-    sim = DemSim(n=1, radius=r, mass=_mass(r),
+    sim = DEMSolver(n=1, radius=r, mass=_mass(r),
                  box_lo=(0, 0, 0), box_hi=(L, L, L),
                  model="linear", kn=1e3, cn=0.0, mu=0.0,
                  open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0), device=dev)
@@ -205,7 +205,7 @@ def test_t0_17_small_bed_fluidises():
     # ~35% at mu=0.3), which is real physics but contaminates THIS anchor's
     # purpose -- a clean global momentum audit where the fluid must carry
     # the full buoyant weight
-    sim = DemSim(n=n_p, radius=r, mass=_mass(r),
+    sim = DEMSolver(n=n_p, radius=r, mass=_mass(r),
                  box_lo=(0, 0, 0), box_hi=(L, L, L),
                  model="linear", kn=1e3, cn=0.02, mu=0.0,
                  open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0), device=dev)
@@ -268,7 +268,7 @@ def test_t0_17_small_bed_fluidises():
     # ---- control: the same bed BELOW Umf stays packed -------------------
     fluid2 = TwoPhaseFluid3D(n, L, RHO_F, MU_F, 2 * r,
                              u_superficial=0.4 * umf, g=G, device=dev)
-    sim2 = DemSim(n=n_p, radius=r, mass=_mass(r),
+    sim2 = DEMSolver(n=n_p, radius=r, mass=_mass(r),
                   box_lo=(0, 0, 0), box_hi=(L, L, L),
                   model="linear", kn=1e3, cn=0.02, mu=0.0,
                   open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0), device=dev)

@@ -9,7 +9,7 @@ Design goals (agent-native):
   - validation errors are precise and field-addressed (pydantic), so an agent
     can self-correct.
 
-Execution lives in simtalks.forward (Scene -> DemSim -> frames + report).
+Execution lives in simtalks.forward (Scene -> DEMSolver -> frames + report).
 """
 
 import math

@@ -17,8 +17,8 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.patches import Polygon
 
-from simtalks.particle.engine import DemSim
-from simtalks.multibody import MbdSystem
+from simtalks.particle.engine import DEMSolver
+from simtalks.multibody import MBDSolver
 from simtalks.coupling.particle_mbd import ParticleMbdCoupling
 
 
@@ -57,7 +57,7 @@ def build_sim_and_mbd():
     verts, faces = make_drum_mesh()
     x0 = seed_particles()
     v0 = np.zeros_like(x0)
-    sim = DemSim(
+    sim = DEMSolver(
         n=len(x0), radius=RADIUS, mass=0.005,
         box_lo=(-1.0, -1.0, -1.0), box_hi=(1.0, 1.0, 1.0),
         model="linear", kn=2.0e3, cn=0.5, kt=571.0, ct=0.5, mu=0.4, mu_r=0.05,
@@ -69,10 +69,10 @@ def build_sim_and_mbd():
         device="cpu")
     sim.set_state(x=x0, v=v0)
 
-    mbd = MbdSystem(gravity=(0.0, -9.81, 0.0), device=sim.device)  # match sim
+    mbd = MBDSolver(gravity=(0.0, -9.81, 0.0), device=sim.device)  # match sim
     drum = mbd.add_body(mass=1.0, inertia=np.diag([0.01]*3), x=(0,0,0))
-    mbd.add_revolute(drum, MbdSystem.GROUND, point=(0,0,0), axis=(0,0,1))
-    mbd.add_angle_driver(drum, MbdSystem.GROUND, point=(0,0,0),
+    mbd.add_revolute(drum, MBDSolver.GROUND, point=(0,0,0), axis=(0,0,1))
+    mbd.add_angle_driver(drum, MBDSolver.GROUND, point=(0,0,0),
                           axis=(0,0,1), omega=OMEGA)
     mbd.finalize()
     cpl = ParticleMbdCoupling(mbd)

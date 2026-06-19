@@ -1,7 +1,7 @@
 """simtalks.coupling — particle <-> field coupling layer (streams C & D).
 
 First-class home for cross-physics force exchange, per the platform
-architecture (docs/ARCHITECTURE.md).  Couplings attach to a DemSim through
+architecture (docs/ARCHITECTURE.md).  Couplings attach to a DEMSolver through
 the FieldPlugin hook (simtalks.core.plugins) and own no solver state beyond
 their exchange fields.
 

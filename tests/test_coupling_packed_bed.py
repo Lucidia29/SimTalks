@@ -30,7 +30,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
+from simtalks.particle.engine import DEMSolver, WALLS_ALL, FIX_TRANSLATION, FIX_ROTATION
 from simtalks.coupling import PorousDrag1D
 
 RHO_F = 1000.0
@@ -57,7 +57,7 @@ def _lattice_bed(nx=6, nz=6, ny=10, r=5e-4, spacing=2.1, jitter=0.0, seed=0):
                 xs.append(p)
     n = len(xs)
     m = 4.0 / 3.0 * math.pi * r ** 3 * 2500.0
-    sim = DemSim(
+    sim = DEMSolver(
         n=n, radius=r, mass=m,
         box_lo=(0, 0, 0), box_hi=(nx * a, ny * a, nz * a),
         model="linear", kn=1e4, cn=0.0, mu=0.0,

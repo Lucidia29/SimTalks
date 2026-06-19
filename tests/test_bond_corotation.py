@@ -20,7 +20,7 @@ import math
 import numpy as np
 import warp as wp
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 R = 0.01
 RHO = 2500.0
@@ -29,7 +29,7 @@ MASS = RHO * 4.0 / 3.0 * math.pi * R ** 3
 
 def _bonded_pair(a):
     """Two spheres at +/- a on x, bonded, no contact (gap > 0), strong bonds."""
-    sim = DemSim(n=2, radius=R, mass=MASS, box_lo=(-1, -1, -1),
+    sim = DEMSolver(n=2, radius=R, mass=MASS, box_lo=(-1, -1, -1),
                  box_hi=(1, 1, 1), model="linear", kn=1e6, cn=0.0,
                  bond_kn=1e8, bond_sigma_c=1e30, bond_tau_c=1e30,
                  gravity=(0, 0, 0), open_faces=(False,) * 6)

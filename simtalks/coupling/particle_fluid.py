@@ -50,7 +50,7 @@ pattern as every sim.py kernel).  Two review fixes baked in:
 
 Usage:
 
-    sim = DemSim(..., gravity=(0, -9.81, 0))
+    sim = DEMSolver(..., gravity=(0, -9.81, 0))
     drag = UniformFlowDrag(rho_f=1000.0, mu_f=1e-3, law="schiller-naumann")
     sim.attach_plugin(drag)
     sim.step(dt)          # drag + buoyancy now included every step

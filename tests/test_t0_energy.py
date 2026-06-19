@@ -16,7 +16,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 R = 0.01
 RHO = 2500.0
@@ -25,7 +25,7 @@ E_STAR = 1e7
 
 
 def test_t0_7_energy_conservation_elastic():
-    sim = DemSim(open_faces=(False,) * 6, 
+    sim = DEMSolver(open_faces=(False,) * 6, 
         n=4, radius=R, mass=MASS,
         box_lo=(0.0, 0.0, 0.0), box_hi=(0.08, 0.08, 0.08),
         model="hertz", e_star=E_STAR, beta=0.0, mu=0.0,
@@ -60,7 +60,7 @@ def test_t0_7_energy_conservation_elastic():
 
 
 def test_t0_8_momentum_and_angular_momentum():
-    sim = DemSim(open_faces=(False,) * 6, 
+    sim = DEMSolver(open_faces=(False,) * 6, 
         n=2, radius=R, mass=MASS,
         box_lo=(0.0, 0.0, 0.0), box_hi=(1.0, 1.0, 1.0),
         model="hertz", e_star=E_STAR, beta=0.0, mu=0.5, ct=0.0,

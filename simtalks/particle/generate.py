@@ -4,7 +4,7 @@ pack_box uses the radius-growth (expansion) method: seed many small spheres,
 then grow their radius while DEM-relaxing overlaps, until the target solid
 fraction or jamming. This reaches random close packing (~0.64), unlike a
 poured bed (~0.60). Reference method family: Lubachevsky & Stillinger (1990);
-He, Ekere & Cai (1999). Returns positions + radius for a fixed-n DemSim.
+He, Ekere & Cai (1999). Returns positions + radius for a fixed-n DEMSolver.
 pack_poly is the polydisperse variant: prescribed radii, proportional scale
 growth to s=1, loud failure on jamming (radii are never silently shrunk).
 
@@ -18,7 +18,7 @@ import math
 
 import numpy as np
 
-from .engine import DemSim, INACTIVE, REMOVED, EMPTY_SLOT
+from .engine import DEMSolver, INACTIVE, REMOVED, EMPTY_SLOT
 
 
 def packing_fraction(x, radius, lo, hi, margin=None):
@@ -90,7 +90,7 @@ def pack_box(n, box_lo, box_hi, target_radius=None, target_phi=0.64,
     dt = 0.10 * math.sqrt(mass / kn)
     best_x, best_r, best_phi = x.astype(np.float32), r, 0.0
     for macro in range(max_macro):
-        sim = DemSim(n=n, radius=r, mass=mass, box_lo=tuple(lo),
+        sim = DEMSolver(n=n, radius=r, mass=mass, box_lo=tuple(lo),
                      box_hi=tuple(hi), model="linear", kn=kn, cn=cn,
                      open_faces=(False,) * 6,   # packer needs a closed box
                      gravity=(0.0, 0.0, 0.0), device=device, k_slots=32)
@@ -162,7 +162,7 @@ def pack_poly(radii, box_lo, box_hi, seed=0, device=None, max_macro=200,
     stall = 0
     for macro in range(max_macro):
         r_now = s * radii
-        sim = DemSim(n=n, radius=r_now, mass=mass, box_lo=tuple(lo),
+        sim = DEMSolver(n=n, radius=r_now, mass=mass, box_lo=tuple(lo),
                      box_hi=tuple(hi), model="linear", kn=kn, cn=cn,
                      open_faces=(False,) * 6,   # packer needs a closed box
                      gravity=(0.0, 0.0, 0.0), device=device, k_slots=32)
@@ -402,7 +402,7 @@ class DiskInjector:
 # -- multi-sphere clump templates ------------------------------------------
 #
 # A ClumpTemplate is a rigid multi-sphere SHAPE in its own body frame; stamping
-# it places many world-space copies (member spheres) that DemSim.bind_clumps
+# it places many world-space copies (member spheres) that DEMSolver.bind_clumps
 # then rigidifies. The clump rigid-body dynamics, inertia tensor and contact
 # path are already implemented and V&V'd in simtalks.particle.engine (see test_clumps.py);
 # this layer is pure placement geometry — it adds no new physics.
@@ -437,7 +437,7 @@ class ClumpTemplate:
     `offsets` (k,3) are the member-sphere centers and `radii` (k,) their radii.
     On construction the offsets are shifted so the body origin is the
     mass-weighted centroid (sphere mass proportional to r^3), matching
-    DemSim.bind_clumps which derives the COM from the placed members. The body
+    DEMSolver.bind_clumps which derives the COM from the placed members. The body
     axes are left as given (the shape factories orient simple shapes sensibly).
     """
 
@@ -517,7 +517,7 @@ def stamp_clumps(template, positions, orientations=None, rng=None):
                   quaternions.
     Returns (member_xyz (M,3), member_radii (M,), clump_id (M,)) with M =
     K * template.n_spheres and clump_id in 0..K-1 — ready to append to a
-    DemSim and rigidify with bind_clumps. Members of copy c carry clump id c.
+    DEMSolver and rigidify with bind_clumps. Members of copy c carry clump id c.
     """
     pos = np.asarray(positions, dtype=np.float64).reshape(-1, 3)
     k = len(pos)
@@ -548,13 +548,13 @@ def stamp_clumps(template, positions, orientations=None, rng=None):
 
 
 def assemble_clump_sources(sources):
-    """Concatenate several stamped clump sources into one DemSim-ready batch.
+    """Concatenate several stamped clump sources into one DEMSolver-ready batch.
 
     `sources`: list of (member_xyz, member_radii, clump_id_local) tuples, each
     as returned by stamp_clumps (clump ids local to that source, 0..Kc-1).
     Returns (member_xyz (M,3), member_radii (M,), clump_id_global (M,)) with
     clump ids offset so every clump across all sources is unique — the array
-    to hand DemSim.bind_clumps. Free (non-clump) spheres are not part of this;
+    to hand DEMSolver.bind_clumps. Free (non-clump) spheres are not part of this;
     append them separately with clump id -1.
     """
     xyz_parts, r_parts, id_parts = [], [], []

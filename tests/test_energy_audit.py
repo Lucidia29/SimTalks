@@ -1,4 +1,4 @@
-"""V&V for the completed potential-energy audit in DemSim.energy().
+"""V&V for the completed potential-energy audit in DEMSolver.energy().
 
 energy() now reports four PE buckets so a closed system conserves total energy:
   pe_contact   (now includes the hertz_md tangential term)
@@ -23,7 +23,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 RHO = 2500.0
 
@@ -38,7 +38,7 @@ def _mass(r):
 
 def _bonded_pair(r=0.01, knb=1e8, ksb=4e7, rest_gap=0.0):
     m = _mass(r)
-    sim = DemSim(n=2, radius=r, mass=m, box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
+    sim = DEMSolver(n=2, radius=r, mass=m, box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
                  model="linear", kn=1e6, cn=0.0, kt=1e6, ct=0.0, mu=0.0,
                  bond_kn=knb, bond_ks=ksb, bond_sigma_c=1e30, bond_tau_c=1e30,
                  open_faces=(False,) * 6, gravity=(0.0, 0.0, 0.0))
@@ -110,7 +110,7 @@ GAMMA, VOL, THETA = 0.072, 1e-12, 0.0
 
 def _wet_pair(r=1e-3, gap=0.0, v=0.0):
     m = _mass(r)
-    sim = DemSim(n=2, radius=r, mass=m, box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
+    sim = DEMSolver(n=2, radius=r, mass=m, box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
                  model="hertz", e_star=1e8, nu=0.3, mu=0.0,
                  open_faces=(False,) * 6, gravity=(0.0, 0.0, 0.0),
                  liquid_bridge={"surface_tension": GAMMA, "volume": VOL,
@@ -201,7 +201,7 @@ def test_md_tangential_pe_noslip_limit():
     E, NU, MU = 1e8, 0.3, 0.5
     delta0 = 1e-5 * r
     y0 = r - delta0
-    sim = DemSim(n=1, radius=r, mass=m, box_lo=(0, 0, 0), box_hi=(0.2, 0.2, 0.2),
+    sim = DEMSolver(n=1, radius=r, mass=m, box_lo=(0, 0, 0), box_hi=(0.2, 0.2, 0.2),
                  model="hertz_md",
                  materials=[{"E": E, "nu": NU, "mu": MU, "ct": 0.0}], mat=[0],
                  wall_material=0, open_faces=(False,) * 6, gravity=(0, 0, 0))
@@ -228,7 +228,7 @@ def test_energy_keys_present_and_total_sums():
     """The audit dict always carries the four PE buckets and total is their
     sum with ke (a dry monodisperse scene leaves the new buckets at 0)."""
     r = 0.01
-    sim = DemSim(n=2, radius=r, mass=_mass(r), box_lo=(-1, -1, -1),
+    sim = DEMSolver(n=2, radius=r, mass=_mass(r), box_lo=(-1, -1, -1),
                  box_hi=(1, 1, 1), model="linear", kn=1e5, mu=0.0,
                  open_faces=(False,) * 6, gravity=(0.0, -9.81, 0.0))
     sim.set_state(x=[[-r, 0, 0], [r, 0, 0]], v=[[0, 0, 0], [0, 0, 0]])

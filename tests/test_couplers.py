@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.core.couplers import Coupler, MeshReactionProbe
 
 RHO = 2500.0
@@ -40,7 +40,7 @@ def _make_sim(x0=0.0, meshes=None, **kw):
     (~1.8e-6 m for these parameters) so the sphere relaxes into continuous
     contact instead of bouncing (beta gives contact damping; global damping
     kills the residual ring)."""
-    sim = DemSim(n=1, radius=R, mass=_mass(R),
+    sim = DEMSolver(n=1, radius=R, mass=_mass(R),
                  box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
                  model='hertz', e_star=1e6, nu=0.3, beta=0.9, mu=0.0,
                  open_faces=(False,) * 6, gravity=(0.0, -G, 0.0),
@@ -193,7 +193,7 @@ def test_probe_validates_mesh_indices():
 
 
 def test_probe_requires_meshes():
-    sim = DemSim(n=1, radius=R, mass=_mass(R),
+    sim = DEMSolver(n=1, radius=R, mass=_mass(R),
                  box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
                  model='hertz', e_star=1e8, open_faces=(False,) * 6)
     with pytest.raises(ValueError, match="no mesh"):

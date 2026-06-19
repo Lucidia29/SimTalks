@@ -35,7 +35,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, ".."))          # scripts/
 sys.path.insert(0, os.path.join(_HERE, "..", ".."))    # repo root
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.particle.psd import sample_radii, cdf
 from case_screw_conveyor import (DEFAULT_CASE, unpack_case, pack_case,  # noqa
                                  load_edem_case)
@@ -116,7 +116,7 @@ def build(case, n=None, omega_scale=1.0, psd_seed=0, device=None,
                        "material": 1, "omega": tuple(om),
                        "pivot": tuple(m["pivot"])})
 
-    sim = DemSim(
+    sim = DEMSolver(
         n=nP, radius=radii, mass=mass,
         box_lo=tuple(case["domain_lo"]), box_hi=tuple(case["domain_hi"]),
         model="hertz", materials=_materials(case),

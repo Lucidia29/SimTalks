@@ -33,7 +33,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 import warp as wp                                                # noqa: E402
-from simtalks.particle.engine import DemSim, WALLS_ALL                        # noqa: E402
+from simtalks.particle.engine import DEMSolver, WALLS_ALL                        # noqa: E402
 from simtalks.fluid.two_phase import TwoPhaseFluid3D              # noqa: E402
 from simtalks.coupling import FluidDEMCoupling                    # noqa: E402
 
@@ -122,7 +122,7 @@ def make_bed(scale, device="cpu", frozen=False):
     # frictionless: a clean global momentum audit (the fluid carries the
     # full buoyant weight; wall friction would route a Janssen share off-books
     # in a narrow column -- real physics, but not what this anchor measures)
-    sim = DemSim(n=n_p, radius=r, mass=_mass(r),
+    sim = DEMSolver(n=n_p, radius=r, mass=_mass(r),
                  box_lo=(0, 0, 0), box_hi=(L, L, L),
                  model="linear", kn=1e3, cn=0.02, mu=0.0,
                  open_faces=WALLS_ALL, gravity=(0.0, -G, 0.0), device=device)
