@@ -25,22 +25,24 @@
 | 颗粒–颗粒 (PP) | 0.10 | 0.545 | 0.01 |
 | 颗粒–壁 (PW) | 0.20 | 0.50 | 0.01 |
 
-- **法向**:阻尼 Hertz(Hertz + Tsuji/EDEM 标准阻尼,e→β)。
-- **切向**:Hertz-Mindlin(Rocky 用线性弹簧+Coulomb;差异仅切向弹簧形式,对休止角影响小,记录在案)。
-- **滚阻**:type_1 / EDEM standard = **常定向力矩 CDT**(SimTalks `rolling_model="cdt"`)。
+- **法向**:阻尼 Hertz(Hertz + Tsuji/EDEM 标准阻尼,e→β)= Rocky "Hertzian Spring Dashpot"。
+- **切向**:**完整 Mindlin-Deresiewicz 偏滑移**——SimTalks `model="hertz_md"` == Rocky `mindlin_deresiewicz`(严格同模型;早先 `model="hertz"` 是简化无滑线性弹簧,不等同,已弃用于本对标)。
+- **滚阻**:**常定向力矩 CDT** = Rocky "Type A: Constant Moment"(SimTalks `rolling_model="cdt"`,公式 `M=μ_r·r_eff·|Fn|` 反滚向,逐项一致)。
+- 其余:无黏附;Numerical Softening Factor=1(全刚度,无软化)。
 
-**SimTalks 映射**:`model="hertz"`,per-material E/ν,`materials`+`pair_overrides` 给 PP/PW 不同 e/μ,
+**SimTalks 映射**:`model="hertz_md"`,per-material E/ν,`materials`+`pair_overrides` 给 PP/PW 不同 e/μ,
 `rolling_model="cdt"`,μ_r=0.01。β 由 e 经 Tsuji 式(= auto/10 已验证与 EDEM 一致)。
 
 ## 3. 颗粒
-- 球,**单分散 d=2 mm(r=1 mm)**。
-- **初始堆积 = 注入式全过程复现**(非从打包态起步):注入→沉降→提筒。
+- 球,**单分散**(full r=1 mm;dev r=6 mm)。
+- **初始堆积 = 四家共用同一打包网格**:`gen_packing.py` 生成 `packing.csv`(抖动立方网格,落在圆筒内),各家 import **同一文件**(SimTalks `set_state`、Rocky `AddCustomInput`)→ 初始颗粒位置完全相同。沉降→提筒。
+- (注入式全过程复现留作 **vs-实验** 变体;跨码对标用共享打包以消除初始化变量。)
 
 ## 4. 过程与时间
-1. **注入+沉降**:从圆筒顶部注入颗粒,自由沉降至基本静止(填满圆筒)。
+1. **沉降**:从共享打包网格起,在重力下沉降至基本静止(成柱)。
 2. **提筒**:圆筒沿 +Z 以 **0.75 m/s** 上升,持续 **0.4 s**(升 0.3 m,清出筒底),随后停。
 3. **终态沉降**:提筒后再算到颗粒静止,得堆体。
-- 参考(Rocky):打包态起,dt=4e-6 固定,提筒 0–0.4 s,总 0.5 s。**SimTalks 含注入段故总时长更长**(注入+沉降 t_fill + 提筒 0.4 + 终沉 t_set)。
+- 四家同起点(同 packing)、同过程(沉降→提筒→终沉),只剩求解器一个变量。
 
 ## 5. 度量协议(程序化,四家统一)
 对**终态颗粒位置**(x,y,z):

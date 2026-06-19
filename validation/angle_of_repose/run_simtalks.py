@@ -1,11 +1,13 @@
 """SimTalks side of validation case 01 — angle of repose (lift cylinder).
 
-Reproduces the FULL process per SPEC.md: inject particles into the cylinder ->
-settle -> lift the cylinder (only) at 0.75 m/s for 0.4 s -> final settle ->
-measure repose angle. Parametrised by particle radius so the SAME script runs:
+STRICT same-config with the Rocky side: loads the SAME shared packed grid Rocky
+imports (gen_packing.py -> packing.csv), settles it into a column, lifts the
+cylinder (only) at 0.75 m/s for 0.4 s, settles, measures. Contact model matches
+Rocky exactly: Hertz normal + Tsuji damping, full Mindlin-Deresiewicz tangential
+(model="hertz_md"), Type-A constant-moment rolling (cdt). Run:
 
-  dev  (this laptop, CPU):  python run_simtalks.py --radius 0.006   (~few k particles)
-  full (GPU):               python run_simtalks.py --radius 0.001 --device cuda
+  dev  (this laptop, CPU):  python run_simtalks.py --radius 0.006
+  full (GPU):               python run_simtalks.py --radius 0.001 --device cuda --packing <full.csv>
 
 Outputs (SPEC §6, unified format):  <out>/particles_final.npz  +  <out>/meta.json
 """
@@ -39,12 +41,13 @@ def main():
     ap.add_argument("--phi", type=float, default=0.60, help="assumed packing fraction for N estimate")
     ap.add_argument("--device", default=None, help="cpu | cuda (default: warp auto)")
     ap.add_argument("--max-n", type=int, default=2_000_000, help="safety cap on particle count")
+    ap.add_argument("--packing", default=os.path.join(HERE, "results", "rocky", "packing.csv"),
+                    help="shared packed-grid CSV (the SAME file Rocky imports) for identical init")
     ap.add_argument("--out", default=os.path.join(HERE, "results", "simtalks"))
     args = ap.parse_args()
 
     from simtalks.particle import DEMSolver, stable_timestep
     from simtalks.particle.engine import INACTIVE
-    from simtalks.particle.generate import DiskInjector, park_inactive
     from simtalks.io.meshio import load_stl
     from measure import repose_angle
 
@@ -66,18 +69,23 @@ def main():
 
     r = args.radius
     mass = 4.0 / 3.0 * math.pi * r ** 3 * RHO_P
-    N = int(args.phi * (math.pi * R * R * args.fill_height) / (4.0 / 3.0 * math.pi * r ** 3))
+    # identical init to Rocky: load the SAME packed grid Rocky imports (AddCustomInput),
+    # set it as the initial state, settle, then lift  (strict same-config benchmark).
+    pack = np.loadtxt(args.packing, delimiter=",", skiprows=1)
+    pos0 = np.ascontiguousarray(pack[:, :3], dtype=np.float64)
+    N = len(pos0)
     if N > args.max_n:
-        raise SystemExit(f"N={N} exceeds --max-n={args.max_n} (shrink fill or raise cap)")
+        raise SystemExit(f"N={N} exceeds --max-n={args.max_n}")
     G = E_P / (2.0 * (1.0 + NU_P))
     dt = stable_timestep("hertz", radius=r, density=RHO_P, shear_modulus=G)
-    print(f"[setup] R={R:.4f} H={H:.3f}  r={r*1e3:.1f}mm  N={N}  dt={dt:.2e}s  device={args.device}")
+    print(f"[setup] R={R:.4f} H={H:.3f}  r={r*1e3:.1f}mm  N={N} (shared packing)  "
+          f"dt={dt:.2e}s  device={args.device}")
 
     box_lo = (-0.41, -0.41, -0.05)
     box_hi = (0.41, 0.41, 0.85)
     sim = DEMSolver(
         n=N, radius=r, mass=mass, box_lo=box_lo, box_hi=box_hi,
-        model="hertz", rolling_model="cdt",
+        model="hertz_md", rolling_model="cdt",          # full Mindlin-Deresiewicz == Rocky
         materials=materials, mat=np.zeros(N, np.int32),
         wall_material=1, pair_overrides=pair_overrides,
         meshes=[{"vertices": plate_v, "faces": plate_f, "material": 1},   # mesh 0 = plate
@@ -85,13 +93,7 @@ def main():
         gravity=(0.0, 0.0, -9.81), open_faces=(False,) * 6, device=args.device,
     )
     CYL = 1   # mesh index of the cylinder (the one we lift)
-
-    # park all, then pour from a disk just below the cylinder top
-    park_inactive(sim, range(N))
-    inj = DiskInjector(sim, center=(0.0, 0.0, H - 3 * r), radius=R - 3 * r,
-                       direction=(0.0, 0.0, -1.0), speed=0.6, rate=N / 0.4,
-                       particle_radius=r, seed=0)
-    inj.pool = list(range(N))
+    sim.set_state(pos0, np.zeros((N, 3), np.float64))
 
     def max_speed():
         _, v = sim.get_state()
@@ -101,14 +103,14 @@ def main():
     t0 = time.time()
     nstep = 0
 
-    # --- phase 1: inject + settle ---
-    print("[phase1] inject + settle")
+    # --- phase 1: settle the packed grid into a column (no injection) ---
+    print("[phase1] settle packed grid")
     settle_v = 0.02
     for _ in range(2_000_000):
-        sim.step(dt); inj.update(sim.time, dt); nstep += 1
-        if len(inj.pool) == 0 and nstep % 500 == 0 and max_speed() < settle_v:
+        sim.step(dt); nstep += 1
+        if nstep % 500 == 0 and max_speed() < settle_v:
             break
-    print(f"  injected={inj.injected} t={sim.time:.3f}s steps={nstep} vmax={max_speed():.3f}")
+    print(f"  settled t={sim.time:.3f}s steps={nstep} vmax={max_speed():.3f}")
 
     # --- phase 2: lift cylinder +Z 0.75 m/s for 0.4 s ---
     print("[phase2] lift cylinder")
@@ -136,7 +138,8 @@ def main():
     meta = {"code": "simtalks", "n_particles": int(act.sum()), "n_steps": nstep,
             "dt": dt, "sim_time": float(sim.time), "wall_clock_s": wall,
             "device": str(sim.device), "precision": "fp32",
-            "particle_radius": r, "particle_diameter": 2 * r}
+            "particle_radius": r, "particle_diameter": 2 * r,
+            "model": "hertz_md", "rolling": "cdt", "init": "shared_packing"}
     with open(os.path.join(args.out, "meta.json"), "w") as f:
         json.dump(meta, f, indent=2)
 
