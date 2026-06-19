@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .pytest_tmp/
+.warp-cache/
 out/
 *.vtp
 *.png

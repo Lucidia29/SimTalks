@@ -185,9 +185,15 @@ for CFD 宏步:
 5. **Solver ABI**:抽 `core/solver.py` 能力协议,各域实现;forward/inverse/coupling 改为对 ABI 编程。
 6. **adapters/ + surrogate/ + geometry/ + mesh/**:新层,按需逐个落地(每个外部求解器/几何来源一个 adapter)。
 
-**当前↔目标差距**:现状已有 solid/fluid/mbd/coupling/adjoint/core 子包 + 散落顶层文件(sim/dem_diff/
-generate/psd/edem_import/h5io/viz/meshio/fields_thermal);**DEM 是唯一未域化、且占了通用名 sim —— 阶段 1 优先**。
-迁移哲学:拆 sim.py 是低模型需求的机械活,门禁守护即可;绿地新层从第一天按目标结构写,零迁移成本。
+**当前↔目标差距(2026-06-19 更新)**:§8 迁移 **1–5 已完成**——顶层散落文件全部域化(particle/solid/
+fluid/multibody/fields/io/core/coupling),`DemSim→DEMSolver`、`runner→forward`、`calibration→inverse`、
+`mbd→multibody`、`CalibrationSpec→InverseSpec` 改名+别名清除完毕;Solver ABI 基石(`core/solver.py`)落地,
+**particle/multibody 两域已采纳**(capabilities/from_spec/observe/advance),有 `tests/test_solver_abi.py`
+护契约;`import simtalks` 已懒化、不拉 Warp。**未完成**:① fluid/solid/fields 接 ABI(fluid 是稳态、需
+SteadySolver 协议);② coupling 仍是旧式 DEM hook,未按 capabilities 派发;③ 可微两套结构(inverse 的
+family registry 与 Solver ABI 的 GradientProvider)未收敛、GradientProvider registry 未建;④ **顶层 forward
+仍 DEM-centric**(Scene 只有颗粒字段),通用 MultiPhysicsEngine 未起;⑤ §8 第 6 项 adapters/surrogate/
+geometry/mesh 新层未落地。**这些按真实用例(如散热 CHT demo)驱动,不空想先建。**
 
 ---
 **Provenance**:本蓝图出自 2026-06-16 Rui↔Claude 架构讨论 + Codex 跨模型评审(Solver ABI 能力分层、
