@@ -1,7 +1,7 @@
 """Agent-facing calibration schema — the declarative inverse-problem surface.
 
 The forward Scene (`simtalks.schema`) describes *what to simulate*.  A
-`CalibrationSpec` describes *what to fit*: which parameters are unknown, which
+`InverseSpec` describes *what to fit*: which parameters are unknown, which
 observables they should reproduce, and (optionally) the measured target values.
 It is the agent-native entry point to simtalks's differentiable capability —
 `compute_gradient` / `run_calibration` (MCP) consume exactly this object.
@@ -57,7 +57,7 @@ OBSERVABLE_TYPES = {
                    "magnitude/cone deferred — D's equilibrium is marginal)",
 }
 
-# observable family -> which CalibrationSpec scene field it consumes
+# observable family -> which InverseSpec scene field it consumes
 FAMILY_SCENE = {"fluidbed_excess_dp": "fluidbed", "fem_deflection": "solid",
                 "dem_repose": "particle", "mbd_sinkage": "terrain"}
 
@@ -226,7 +226,7 @@ class Observable(BaseModel):
         return self
 
 
-class CalibrationSpec(BaseModel):
+class InverseSpec(BaseModel):
     """Complete declarative inverse problem (simtalks calibration v0.1)."""
     schema_version: Literal["0.1"] = "0.1"
     description: str = ""
@@ -270,9 +270,9 @@ class CalibrationSpec(BaseModel):
 
 
 def json_schema() -> dict:
-    """JSON Schema of CalibrationSpec — give this to an agent to learn the
+    """JSON Schema of InverseSpec — give this to an agent to learn the
     inverse-problem input space (parallel to simtalks.schema.json_schema)."""
-    return CalibrationSpec.model_json_schema()
+    return InverseSpec.model_json_schema()
 
 
 # ===========================================================================
@@ -291,7 +291,7 @@ def _build_fluid(fb: FluidbedScene, params: np.ndarray, u_s: float):
     return f
 
 
-def _full_params(spec: CalibrationSpec) -> np.ndarray:
+def _full_params(spec: InverseSpec) -> np.ndarray:
     """Base TwoPhaseFluid3D params with the unknowns overwritten by their init."""
     p = np.array([150.0, 1.75, 0.15, 0.687, 2.65, 0.44,
                   spec.fluidbed.mu_f, spec.fluidbed.rho_f], dtype=float)
@@ -584,7 +584,7 @@ _JACOBIAN = {"fluidbed_excess_dp": _fluidbed_jacobian, "fem_deflection": _fem_ja
              "dem_repose": _dem_jacobian, "mbd_sinkage": _mbd_jacobian}
 
 
-def evaluate_observables(spec: CalibrationSpec,
+def evaluate_observables(spec: InverseSpec,
                          steady_tol: float = 1e-9,
                          max_steps: int = 12000,
                          check_every: int = 50) -> dict:
@@ -597,7 +597,7 @@ def evaluate_observables(spec: CalibrationSpec,
     return _FORWARD[fam](spec)
 
 
-def compute_jacobian(spec: CalibrationSpec) -> dict:
+def compute_jacobian(spec: InverseSpec) -> dict:
     """Exact dObservable/dParameter at the current parameter values, via the
     family's fixed-point adjoint (no finite differencing).  Returns
     {observable_name: {'type','parameters',<control>,'value','target','jacobian'}}
@@ -615,7 +615,7 @@ def compute_jacobian(spec: CalibrationSpec) -> dict:
 # unknowns span orders of magnitude (viscous ~150 vs inertial ~1.75; E ~1e7).
 # ===========================================================================
 
-def run_calibration(spec: CalibrationSpec, verbose: bool = False) -> dict:
+def run_calibration(spec: InverseSpec, verbose: bool = False) -> dict:
     """Fit the unknown parameters to the measured targets by damped
     (Levenberg-Marquardt) Gauss-Newton over the adjoint Jacobian, with box
     projection.  Every operating point must carry a `target`.  Returns

@@ -75,7 +75,7 @@ claude mcp add simtalks -- .\.venv\Scripts\python.exe -m simtalks.mcp_server
 from simtalks.particle import DEMSolver        # 颗粒 DEM
 from simtalks.multibody import MBDSolver        # 多体 MBD
 from simtalks.forward import run_json, build    # 执行器（原 simtalks.runner）
-from simtalks.inverse import CalibrationSpec, run_calibration, compute_jacobian  # 反演（原 calibration）
+from simtalks.inverse import InverseSpec, run_calibration, compute_jacobian  # 反演（原 calibration）
 ```
 
 `import simtalks` 本身很轻、**不会拉起 Warp/DEM runtime**；`simtalks.DEMSolver` 等公共符号按需懒加载。要明确拉哪个 runtime，就直接 import 对应域包。

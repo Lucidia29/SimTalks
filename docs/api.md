@@ -178,7 +178,7 @@ H5Reader(path)
 | `query_state(what="summary")` | `"summary"`、`"energy"`、`"bounds"` | 最后一次运行的概要、能量或 active bbox。 |
 | `render_snapshot(png_path="", view="side")` | PNG 文件名、`"side"`/`"top"`/`"iso"` | 临时目录中的 PNG 路径、渲染颗粒数和视角。 |
 | `run_vv_gate(scope="fast")` | `"fast"` 或 `"full"` | `{green, exit_code, summary}`。 |
-| `get_calibration_schema()` | 无 | 反演 CalibrationSpec JSON Schema。 |
+| `get_calibration_schema()` | 无 | 反演 InverseSpec JSON Schema。 |
 | `compute_gradient(calibration_json)` | JSON 字符串 | 反演目标对参数的梯度。 |
 | `run_calibration(calibration_json)` | JSON 字符串 | 反演结果（拟合参数 + 收敛信息）。 |
 
