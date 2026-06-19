@@ -37,7 +37,7 @@ python -m venv .venv
 运行：
 
 ```powershell
-.\.venv\Scripts\python.exe -c "from simtalks.runner import run_json; print(run_json(open('examples/scenes/01_settle_box.json', encoding='utf-8').read())['final'])"
+.\.venv\Scripts\python.exe -c "from simtalks.forward import run_json; print(run_json(open('examples/scenes/01_settle_box.json', encoding='utf-8').read())['final'])"
 ```
 
 输出目录：
@@ -52,10 +52,10 @@ python -m venv .venv
 HDF5 示例在 `examples/scenes/03_packed_bed_h5.json`：
 
 ```powershell
-.\.venv\Scripts\python.exe -c "from simtalks.runner import run_json; print(run_json(open('examples/scenes/03_packed_bed_h5.json', encoding='utf-8').read())['output_dir'])"
+.\.venv\Scripts\python.exe -c "from simtalks.forward import run_json; print(run_json(open('examples/scenes/03_packed_bed_h5.json', encoding='utf-8').read())['output_dir'])"
 ```
 
-它会写 `out/03_bed/result.h5`，可用 `simtalks.h5io.H5Reader` 或 h5py 读取。
+它会写 `out/03_bed/result.h5`，可用 `simtalks.io.h5io.H5Reader` 或 h5py 读取。
 
 ## 4. MCP 注册
 
@@ -94,4 +94,4 @@ powershell -ExecutionPolicy Bypass -File .\gates\gate_t0.ps1
 .\.venv\Scripts\python.exe -m pytest -q tests/test_t0.py tests/test_t0_friction.py tests/test_t0_energy.py tests/test_bonds.py
 ```
 
-当前仓库的完整测试收集数是 93 项；D7 战报记录的已验收状态是 82/82，全量数字见 `docs/report_d7/REPORT.md` 和当前 `tests/`。
+当前仓库的完整测试收集数是 456 项（2026-06-19）；全量门禁全绿，历史 D7 战报见 `docs/report_d7/REPORT.md`，实时数字以 `pytest --collect-only -q` 为准。
