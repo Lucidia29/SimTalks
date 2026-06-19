@@ -59,9 +59,8 @@ claude mcp add simtalks -- .\.venv\Scripts\python.exe -m simtalks.mcp_server
 | `gates/` | 本地/云 GPU 门禁入口 |
 | `assets/meshes/` | STL 测试网格：平板、斜板、料斗、滚筒、chute、开口箱 |
 | `docs/` | sprint 报告、V&V 清单、结果格式 spec、验证数据、Quickstart、API 文档 |
-| `tasks/` | Codex 任务 brief |
-| `BACKLOG.md` | 当前限制和冲刺范围外事项 |
-| `DECISIONS.md` | 决策记录 |
+| `docs/meta/` | BACKLOG / DECISIONS / 过程文档 |
+| `archive/` | 并行 session scratch（loop*/tasks/experiments，已归档） |
 
 ## 架构与 canonical 入口
 

@@ -1,7 +1,7 @@
 [project]
 name = "simtalks"
 version = "0.1.0"
-description = "Agent-native particle dynamics kernel (working title)"
+description = "Agent-native multi-physics CAE framework"
 requires-python = ">=3.10"
 dependencies = ["warp-lang>=1.14", "numpy", "h5py", "pydantic>=2"]
 

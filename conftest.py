@@ -12,6 +12,14 @@ import json
 from pathlib import Path
 from typing import Any
 
+# Keep the Warp kernel cache repo-local so the suite runs in CI / sandboxes /
+# fresh machines where the default per-user cache dir may be unwritable.
+# setdefault respects an explicit WARP_CACHE_PATH; must run before any test
+# imports warp (conftest is loaded before collection).
+import os as _os
+_os.environ.setdefault(
+    "WARP_CACHE_PATH", str(Path(__file__).resolve().parent / ".warp-cache"))
+
 
 _JSON_CONFIG: Any = None
 
