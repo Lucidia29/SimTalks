@@ -100,7 +100,7 @@ JSON 接线和 3D/双向闭环还在本 sprint 收口。
 ## B. 手动跑算例工作流（已验证）
 
 ### 0. 环境（一次性，已建好）
-仓库根 `C:\_Projects\SimTalks\main` 下已有 `.venv`。所有命令用 `.venv\Scripts\python.exe`。
+仓库根 `C:\_Projects\SimTalks` 下已有 `.venv`。所有命令用 `.venv\Scripts\python.exe`。
 本机无 CUDA → 自动跑 CPU；几百到几千颗粒的算例 CPU 秒级到分钟级够用。
 
 ### 1. 三步闭环（JSON 路径，最简单）
@@ -109,7 +109,7 @@ JSON 接线和 3D/双向闭环还在本 sprint 收口。
 
 **② 跑：**
 ```powershell
-.venv\Scripts\python.exe -c "from simtalks.runner import run_json; import json; r = run_json(open('examples/scenes/01_settle_box.json', encoding='utf-8').read()); print(json.dumps(r['final'], indent=2)); print('out:', r['output_dir'])"
+.venv\Scripts\python.exe -c "from simtalks.forward import run_json; import json; r = run_json(open('examples/scenes/01_settle_box.json', encoding='utf-8').read()); print(json.dumps(r['final'], indent=2)); print('out:', r['output_dir'])"
 ```
 返回的 dict 关键字段：`n_particles` / `steps` / `dt` / `final`（ke、max_speed、finite）/
 `removed`（出流计数）/ `slot_overflow`（接触槽溢出，应为 0）/ `energy_history` / `output_dir`。
@@ -118,7 +118,7 @@ JSON 接线和 3D/双向闭环还在本 sprint 收口。
 - **ParaView**（最可靠）：打开 `out/<dir>/frame_0000.vtp`，点渲染或 Glyph，检查落位/无飞散/无 NaN。
 - **PNG 快照**（可选，免开 ParaView）：
   ```powershell
-  .venv\Scripts\python.exe -c "from simtalks.viz import snapshot; snapshot('out/01_settle/frame_0009.vtp', 'out/01_settle/last.png')"
+  .venv\Scripts\python.exe -c "from simtalks.io.viz import snapshot; snapshot('out/01_settle/frame_0009.vtp', 'out/01_settle/last.png')"
   ```
 - **机器可读**：`out/<dir>/report.json`（同 run_json 返回值）。
 
@@ -169,14 +169,14 @@ JSON 接线和 3D/双向闭环还在本 sprint 收口。
 改完存成新 `.json`，重复三步闭环。schema 校验会精确报错（字段级），照着改即可。
 
 ### 4. 进阶：Python 路径（多物理，JSON 暂不暴露）
-热/CFD/MBD/墙应力探针目前要直接用 `DemSim` + plugin/coupler。最小骨架：
+热/CFD/MBD/墙应力探针目前要直接用 `DEMSolver` + plugin/coupler。最小骨架：
 ```python
-from simtalks.sim import DemSim
+from simtalks.particle import DEMSolver
 from simtalks.core.couplers import MeshReactionProbe   # 墙应力
-# from simtalks.fields_thermal import ThermalField     # 接触热传导
+# from simtalks.fields.thermal import ThermalField     # 接触热传导
 # from simtalks.coupling.particle_fluid import UniformFlowDrag  # 单向曳力
 
-sim = DemSim(n=..., radius=..., mass=..., box_lo=..., box_hi=...,
+sim = DEMSolver(n=..., radius=..., mass=..., box_lo=..., box_hi=...,
              model="hertz", e_star=..., meshes=[...])
 probe = MeshReactionProbe(); sim.register_coupler(probe)   # 或 sim.attach_plugin(ThermalField(...))
 for _ in range(nsteps):

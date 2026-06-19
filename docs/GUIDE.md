@@ -7,7 +7,9 @@
 > [PLATFORM_STATE_2026-06-14.md](PLATFORM_STATE_2026-06-14.md)（诚实状态快照）、
 > [VISION_agent_native_multiphysics.md](VISION_agent_native_multiphysics.md)（战略）。
 >
-> 维护日期：2026-06-14。本文描述的是**当前真实可跑的**用法与架构，不是 roadmap。
+> 维护日期：2026-06-14（命名/入口 2026-06-19 随 repack 校准）。本文描述**当前真实可跑的**用法与架构。
+>
+> **canonical 入口（repack 后）**：正向执行器 `simtalks.forward`（原 runner）、反演 `simtalks.inverse`（原 calibration）、颗粒 `simtalks.particle.DEMSolver`、多体 `simtalks.multibody.MBDSolver`；`DemSim`/`MbdSystem` 为 legacy 别名（将于 R5b-7 移除，新代码用 canonical 名）。本手册以 **DEM 域**为主（最成熟）；多物理场分层与轻量 import 见 [ARCHITECTURE.md](ARCHITECTURE.md) 和 README「架构与 canonical 入口」。
 
 ---
 
@@ -24,15 +26,15 @@ simtalks 是一个 **agent-native 多物理 CAE 框架**。和传统 CAE（前�
 
 - 两份 JSON 是**孪生、平级**的输入格式（不是父子）。
 - 两者都能用 `get_scene_schema` / `get_calibration_schema` 让 agent 自描述读懂——这就是 "agent-native"。
-- 底下是**两套引擎**（见 §3）：正向生产引擎 `DemSim`（fp32、GPU 可扩展）和可微引擎（fp64、用于求梯度/标定）。它们目前未统一，在"休止角"这类 observable 上对齐。
+- 底下是**两套引擎**（见 §3）：正向生产引擎 `DEMSolver`（fp32、GPU 可扩展）和可微引擎（fp64、用于求梯度/标定）。它们目前未统一，在"休止角"这类 observable 上对齐。
 
-**一句诚实话**：在**求解器层**和**逆问题层**，"particles 只是众多物理域之一" 已经成立；但在**顶层 Scene 入口**目前仍是 **DEM-centric**（`Scene` JSON 只有颗粒字段，`run_scene → DemSim`）。FEM/CFD/MBD 现在只能经 Python API 或标定后端触达。统一编排层（`MultiPhysicsEngine`）是下一步，见 §5。
+**一句诚实话**：在**求解器层**和**逆问题层**，"particles 只是众多物理域之一" 已经成立；但在**顶层 Scene 入口**目前仍是 **DEM-centric**（`Scene` JSON 只有颗粒字段，`run_scene → DEMSolver`）。FEM/CFD/MBD 现在只能经 Python API 或标定后端触达。统一编排层（`MultiPhysicsEngine`）是下一步，见 §5。
 
 ---
 
 ## 1. 安装与环境
 
-仓库根目录（`C:\_Projects\SimTalks\main`），Windows / PowerShell：
+仓库根目录（`C:\_Projects\SimTalks`，已无 `main/` 子目录），Windows / PowerShell：
 
 ```powershell
 python -m venv .venv
@@ -144,17 +146,17 @@ python -m venv .venv
 完整可跑示例见 [repose_rolling_friction.json](../examples/calibration/repose_rolling_friction.json)。Schema 自描述：
 
 ```powershell
-.\.venv\Scripts\python.exe -c "from simtalks.calibration import json_schema; import json; print(json.dumps(json_schema(), indent=1, ensure_ascii=False))"
+.\.venv\Scripts\python.exe -c "from simtalks.inverse import json_schema; import json; print(json.dumps(json_schema(), indent=1, ensure_ascii=False))"
 ```
 
 ### 3.2 求梯度 / 跑闭环
 
 ```powershell
 # 求梯度 + 当前观测值（等价 MCP compute_gradient）
-.\.venv\Scripts\python.exe -c "from simtalks.calibration import CalibrationSpec, compute_jacobian; print(compute_jacobian(CalibrationSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read())))"
+.\.venv\Scripts\python.exe -c "from simtalks.inverse import CalibrationSpec, compute_jacobian; print(compute_jacobian(CalibrationSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read())))"
 
 # 闭环标定（等价 MCP run_calibration）
-.\.venv\Scripts\python.exe -c "from simtalks.calibration import CalibrationSpec, run_calibration as R; print(R(CalibrationSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read()), verbose=True))"
+.\.venv\Scripts\python.exe -c "from simtalks.inverse import CalibrationSpec, run_calibration as R; print(R(CalibrationSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read()), verbose=True))"
 ```
 
 ### 3.3 诚实边界（必读）
@@ -172,15 +174,15 @@ python -m venv .venv
 ```
 声明面（agent-native 输入）
    • Scene JSON (schema.py) — 正向「模拟什么」
-   • CalibrationSpec JSON (calibration.py) — 逆向「拟合什么」+ family registry
+   • CalibrationSpec JSON (inverse.py) — 逆向「拟合什么」+ family registry
         │
 控制面（MCP control surface · mcp_server.py · 9 工具）
    • 正向  get_scene_schema · validate_scene · run_scene · query_state · render_snapshot · run_vv_gate
    • 逆向  get_calibration_schema · compute_gradient · run_calibration
         │
 引擎层（两套引擎，未统一）
-   • 生产正向  DemSim (sim.py · fp32 · GPU)
-   • peer 求解器  two_phase · FemSolid · MbdSystem · ThermalField（各有独立 step()）
+   • 生产正向  DEMSolver (particle/engine.py · fp32 · GPU)
+   • peer 求解器  two_phase · FemSolid · MBDSolver · ThermalField（各有独立 step()）
    • 可微逆向  4 个 adjoint backend（fixed-point / IFT / windowed-pathwise）
         │
 耦合层（一等公民 · coupling/）
@@ -194,10 +196,10 @@ python -m venv .venv
 
 | | 生产正向引擎 | 可微引擎 |
 |---|---|---|
-| 代表 | `DemSim` (`sim.py`) | `dem_diff`/`adjoint_*`, `_repose_sim.py` |
+| 代表 | `DEMSolver` (`particle/engine.py`) | `particle/diff.py`/`adjoint_*`, `_repose_sim.py` |
 | 精度/特性 | fp32、in-place、快、GPU 可扩展 | fp64、双缓冲、可 `wp.Tape` 反传 |
 | 用途 | 跑真实算例（`run_scene`） | 求梯度/标定（`compute_gradient`） |
-| 现状 | DemSim 非 diff-safe（分离接触瞬间 adjoint 爆炸等，见 BACKLOG h） | 走独立可微前向，不复用生产路径 |
+| 现状 | DEMSolver 非 diff-safe（分离接触瞬间 adjoint 爆炸等，见 BACKLOG h） | 走独立可微前向，不复用生产路径 |
 
 统一这两套（让生产前向也可微）是远期工作；当前在 observable 层对齐即可用。
 
@@ -205,10 +207,10 @@ python -m venv .venv
 
 | 域 | 求解器 | 独立 step？ | 成熟度 |
 |---|---|---|---|
-| DEM 接触核 | `DemSim` | 平台主求解器 | **Production**（3 法向-切向模型、Kharaz oblique RMS 0.017） |
+| DEM 接触核 | `DEMSolver` | 平台主求解器 | **Production**（3 法向-切向模型、Kharaz oblique RMS 0.017） |
 | CFD 两相 | `TwoPhaseFluid3D` | YES | **Strong V&V**（Anderson-Jackson，Umf<2%） |
 | FEM 显式 | `FemSolid` | YES | **Early-clean**（Tet4 线弹性，patch test ~1e-15） |
-| MBD 多体 | `MbdSystem` | YES | **Solid 运动学**（case3 wheel 最强耦合 demo） |
+| MBD 多体 | `MBDSolver` | YES | **Solid 运动学**（case3 wheel 最强耦合 demo） |
 | Thermal | `ThermalField` | NO（DEM hook） | Validated solver，但非独立 peer |
 
 peer-readiness：CFD ≈ FEM > MBD（DEM-coupled 用）>> Thermal。完整带 `file:line` 见 [PLATFORM_STATE](PLATFORM_STATE_2026-06-14.md) §2。
@@ -227,12 +229,12 @@ peer-readiness：CFD ≈ FEM > MBD（DEM-coupled 用）>> Thermal。完整带 `f
 | 路径 | 内容 |
 |---|---|
 | `simtalks/schema.py` | 正向 Scene 声明格式 |
-| `simtalks/calibration.py` | 逆向 CalibrationSpec + 4-family registry + 分派 |
+| `simtalks/inverse.py` | 逆向 CalibrationSpec + 4-family registry + 分派 |
 | `simtalks/mcp_server.py` | 9 个 MCP 工具（agent 控制面） |
-| `simtalks/runner.py` | 正向执行器（`run`/`run_json`） |
-| `simtalks/sim.py` | DemSim 生产求解核 |
-| `simtalks/{fluid,solid,mbd}/` | peer 求解器 |
-| `simtalks/{dem_diff.py,mbd_diff/}` | 可微前向 |
+| `simtalks/forward.py` | 正向执行器（`run`/`run_json`） |
+| `simtalks/particle/engine.py` | DEMSolver 生产求解核 |
+| `simtalks/{particle,solid,fluid,multibody,fields}/` | 物理域包（各含 `<方法>Solver`） |
+| `simtalks/particle/diff.py`、`simtalks/multibody/diff/` | 可微前向 |
 | `simtalks/coupling/` | 跨域耦合算子（一等公民） |
 | `loop*/work/adjoint_*.py` | 4 个 adjoint 后端（**注**：当前在 scratch 区经 sys.path 注入，productionization 债，见 BACKLOG g） |
 | `examples/scenes/`, `examples/calibration/` | 正向/逆向 JSON 示例 |
@@ -252,7 +254,7 @@ peer-readiness：CFD ≈ FEM > MBD（DEM-coupled 用）>> Thermal。完整带 `f
 | 求梯度 compute_gradient（4 family） | ✅ 已接线（验证强度①②强 ③sign ④sign-only） |
 | 闭环 run_calibration | ✅ 四族通吃：光滑族 GN、DEM 混沌族 LM 阻尼+边界投影（2026-06-14 修复）。DEM 4-seed 5 步收进 tol；mu_r magnitude 受混沌噪声限，更紧需更多 seed |
 | 非 DEM 域的 Scene 级入口 | ❌ 顶层 Scene 仍 DEM-only；FEM/CFD/MBD 仅经 Python/标定后端 |
-| 统一多物理编排（MultiPhysicsEngine） | ❌ 未起（VISION §3，~1.5-2 天，计划 wrap DemSim 为域、不拆） |
+| 统一多物理编排（MultiPhysicsEngine） | ❌ 未起（VISION §3，~1.5-2 天，计划 wrap DEMSolver 为域、不拆） |
 | adjoint 后端进包 | ❌ 仍在 `loop*/work/`，安装/迁移即断（BACKLOG g） |
 
 完整 backlog（含出处 + 严重度）见 [PLATFORM_STATE](PLATFORM_STATE_2026-06-14.md) §6。
@@ -269,9 +271,9 @@ peer-readiness：CFD ≈ FEM > MBD（DEM-coupled 用）>> Thermal。完整带 `f
 
 2. **入口函数固定**。`run_scene / run_calibration / compute_gradient / query_state / render_snapshot / run_vv_gate` 这组动词不随域增加而改。新域不新增入口，只在既有入口下被分派。
 
-3. **新物理 = 注册一条 family，不是改框架**。逆问题侧已是活样板：新增一个 observable type + 一个 adjoint backend，登记进 `PARAM_REGISTRY / OBSERVABLE_TYPES / FAMILY_SCENE`（`calibration.py:35-62`），分派器自动认领；**未注册的会 fail-loud，绝不静默**。正向侧同理：新域加一个 Scene 子块 + 一个 `step()` 求解器。
+3. **新物理 = 注册一条 family，不是改框架**。逆问题侧已是活样板：新增一个 observable type + 一个 adjoint backend，登记进 `PARAM_REGISTRY / OBSERVABLE_TYPES / FAMILY_SCENE`（`inverse.py:35-62`），分派器自动认领；**未注册的会 fail-loud，绝不静默**。正向侧同理：新域加一个 Scene 子块 + 一个 `step()` 求解器。
 
-4. **唯一一次"看得见的扩展"是 Scene 长字段**。当 `MultiPhysicsEngine` 落地，顶层 Scene 会从 DEM-only 长出 FEM/CFD/MBD 子块（今天这些只能经 Python 触达）。这是**对同一 JSON 格式的加法扩展**，不是换一种用法——你依然是"写 JSON → run → 后处理"。届时 DemSim 从"平台入口"降级为"粒子域求解器"（wrap 不拆），对你的操作透明。
+4. **唯一一次"看得见的扩展"是 Scene 长字段**。当 `MultiPhysicsEngine` 落地，顶层 Scene 会从 DEM-only 长出 FEM/CFD/MBD 子块（今天这些只能经 Python 触达）。这是**对同一 JSON 格式的加法扩展**，不是换一种用法——你依然是"写 JSON → run → 后处理"。届时 DEMSolver 从"平台入口"降级为"粒子域求解器"（wrap 不拆），对你的操作透明。
 
 一句话：**今天学会的这套跑法（正向四步 + 逆向标定），就是未来的跑法。** 新域是"在同一张桌子上多上一道菜"，不是"换一家餐厅"。
 
@@ -290,7 +292,7 @@ peer-readiness：CFD ≈ FEM > MBD（DEM-coupled 用）>> Thermal。完整带 `f
 .\.venv\Scripts\python.exe scripts\showcase\case4a_calibrate.py
 
 # 逆向：框架原生求梯度
-.\.venv\Scripts\python.exe -c "from simtalks.calibration import CalibrationSpec, compute_jacobian; print(compute_jacobian(CalibrationSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read())))"
+.\.venv\Scripts\python.exe -c "from simtalks.inverse import CalibrationSpec, compute_jacobian; print(compute_jacobian(CalibrationSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read())))"
 
 # V&V 门禁
 .\.venv\Scripts\python.exe -m pytest -q tests\test_t0.py tests\test_bonds.py

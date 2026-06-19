@@ -2,16 +2,18 @@
 
 本文只整理当前仓库已有接口。更细的字段约束以 docstring、Pydantic schema 和测试为准。
 
-## simtalks.sim
+## simtalks.particle
 
-### `DemSim`
+### `DEMSolver`
+
+> canonical 导入：`from simtalks.particle import DEMSolver`。`DemSim` 是 legacy 别名（将于 R5b-7 移除，新代码用 `DEMSolver`）。
 
 命令式 DEM 求解器，支持球形颗粒、线性或 Hertz 接触、切向/滚动历史、多材料、可选 STL mesh boundary、基础 PBC、BPM bond、checkpoint。
 
 构造函数：
 
 ```python
-DemSim(
+DEMSolver(
     n, radius, mass, box_lo, box_hi, model="linear",
     kn=0.0, cn=0.0, kt=None, ct=0.0,
     e_star=0.0, g_star=None, nu=0.3, beta=0.0,
@@ -41,7 +43,7 @@ DemSim(
 | `bond_count()` | 返回 intact bond 数，每条 bond 只计一次。 |
 | `set_mesh_motion(velocity, omega, pivot)` | 设置 mesh boundary 刚体平移和绕 pivot 旋转。 |
 | `save(path)` | 写 npz restart checkpoint。 |
-| `DemSim.load(path, device=None)` | 从 `save()` 写出的 checkpoint 重建求解器。 |
+| `DEMSolver.load(path, device=None)` | 从 `save()` 写出的 checkpoint 重建求解器。 |
 
 ### `stable_timestep`
 
@@ -68,7 +70,7 @@ stable_timestep(
 | `contact_model` | `{"type": "linear"}` 或 `{"type": "hertz"}`。 |
 | `materials` | `Material` 列表。linear 需要 `kn`；hertz 需要 `young`。 |
 | `domain` | `lo`、`hi`、`periodic`、`wall_material`。 |
-| `mesh_boundaries` | `MeshBoundary` 列表；runner v1 只支持一个 mesh。 |
+| `mesh_boundaries` | `MeshBoundary` 列表；forward v1 只支持一个 mesh。 |
 | `particles` | `ExplicitParticles`、`PackedBed` 或 `PourInjector`。 |
 | `bonds` | 可选 `Bonds`。 |
 | `solver` | `duration`、`dt` 或 `"auto"`、`gravity`、`global_damping`、`device`。 |
@@ -82,7 +84,7 @@ stable_timestep(
 | `Domain` | 轴对齐盒域；周期轴 v1 为 wrap-only 普通接触。 |
 | `MeshBoundary` | STL boundary，含 translate、velocity、omega、pivot。 |
 | `ExplicitParticles` | 显式 positions 和可选 velocities。 |
-| `PackedBed` | 调用 `generate.pack_box` 做半径生长填充。 |
+| `PackedBed` | 调用 `particle.generate.pack_box` 做半径生长填充。 |
 | `PourInjector` | 圆盘源注入颗粒。 |
 | `Bonds` | BPM bond 网络参数。 |
 | `Solver` | 时间步、时长、重力、阻尼和设备。 |
@@ -96,11 +98,11 @@ json_schema() -> dict
 
 返回 `Scene.model_json_schema()`，供 agent 学习输入空间。
 
-## simtalks.runner
+## simtalks.forward
 
 | 函数 | 说明 |
 |---|---|
-| `build(scene)` | 从已验证 `Scene` 构造 `(DemSim, injectors)`。 |
+| `build(scene)` | 从已验证 `Scene` 构造 `(DEMSolver, injectors)`。 |
 | `run(scene, progress=None, return_sim=False)` | 执行 `Scene`，返回机器可读 report；`return_sim=True` 时返回 `(report, sim)`。 |
 | `run_json(scene_json, progress=None)` | 接收 JSON 文本或 dict，验证后运行，是 agent 最短入口。 |
 
@@ -118,7 +120,7 @@ json_schema() -> dict
 | `output_dir` | 有输出时的目录，否则为 `None`。 |
 | `warnings` | 可选，注入器饱和等非静默告警。 |
 
-## simtalks.h5io
+## simtalks.io.h5io
 
 ### `H5Writer`
 
@@ -172,14 +174,17 @@ H5Reader(path)
 |---|---|---|
 | `get_scene_schema()` | 无 | Scene JSON Schema。 |
 | `validate_scene(scene_json)` | JSON 字符串 | `{valid, errors}`。 |
-| `run_scene(scene_json)` | JSON 字符串 | runner report；最终状态保留给后续 query/render。 |
+| `run_scene(scene_json)` | JSON 字符串 | forward report；最终状态保留给后续 query/render。 |
 | `query_state(what="summary")` | `"summary"`、`"energy"`、`"bounds"` | 最后一次运行的概要、能量或 active bbox。 |
 | `render_snapshot(png_path="", view="side")` | PNG 文件名、`"side"`/`"top"`/`"iso"` | 临时目录中的 PNG 路径、渲染颗粒数和视角。 |
 | `run_vv_gate(scope="fast")` | `"fast"` 或 `"full"` | `{green, exit_code, summary}`。 |
+| `get_calibration_schema()` | 无 | 反演 CalibrationSpec JSON Schema。 |
+| `compute_gradient(calibration_json)` | JSON 字符串 | 反演目标对参数的梯度。 |
+| `run_calibration(calibration_json)` | JSON 字符串 | 反演结果（拟合参数 + 收敛信息）。 |
 
 资源限制通过环境变量控制：`DEMCORE_MCP_MAX_PARTICLES` 和 `DEMCORE_MCP_MAX_STEPS`。
 
-## simtalks.generate
+## simtalks.particle.generate
 
 | 接口 | 说明 |
 |---|---|
@@ -189,7 +194,7 @@ H5Reader(path)
 | `park_inactive(sim, indices, anchor=None)` | 将颗粒停泊到域外并置为 `INACTIVE`。 |
 | `DiskInjector(sim, center, radius, direction=(0,-1,0), speed=1.0, rate=None, mass_rate=None, particle_radius=None, spacing_factor=1.1, seed=0, start_time=0.0, end_time=None, recycle=False)` | 圆盘源工厂；`rate`(个/s) 与 `mass_rate`(kg/s) 二选一；`[start_time, end_time]` 内开启；`recycle=True` 回收本源经开放面删除的颗粒（稳态输送）。调用 `update(t, dt)` 激活停泊颗粒。 |
 
-## simtalks.meshio 与 simtalks.viz
+## simtalks.io.meshio 与 simtalks.io.viz
 
 | 接口 | 说明 |
 |---|---|
