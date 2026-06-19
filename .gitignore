@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 .pytest_tmp/
 .warp-cache/
+validation/**/results/
 out/
 *.vtp
 *.png
