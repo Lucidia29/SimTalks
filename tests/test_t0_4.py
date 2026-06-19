@@ -17,7 +17,10 @@ import pytest
 from scripts.kharaz_oblique import (
     run_oblique, _normal_restitution, load_reference)
 
-BETA = 0.0144   # calibrated so e_n = 0.98 (Al2O3/glass, Hertz)
+BETA = 0.0064   # calibrated so e_n = 0.98 (Al2O3/glass, Hertz). Re-calibrated from
+#                 0.0144 after the auto/10 Hertz-damping fix (standard Tsuji form is
+#                 ~2.24x stronger): 0.0144 now yields e_n=0.956, 0.0064 -> e_n=0.980.
+#                 The experimental e_n=0.98 anchor is unchanged; only the knob moves.
 
 
 def test_t0_4_normal_restitution_calibration():

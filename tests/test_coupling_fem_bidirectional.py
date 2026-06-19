@@ -24,7 +24,12 @@ PARTICLE_MASS = PARTICLE_DENSITY * 4.0 / 3.0 * math.pi * RADIUS**3
 WEIGHT = PARTICLE_MASS * GRAVITY
 E_STAR = 1.0e6
 YOUNG = 2.0e4
-STEPS = 10_000
+STEPS = 40_000   # settle to true static equilibrium. After the auto/10 Hertz-damping
+#                  fix (standard Tsuji form, ~2.24x stronger), the contact is more
+#                  damped and creeps to the equilibrium overlap more slowly: at 10k
+#                  steps the geometric overlap->force cross-check read 0.82*WEIGHT
+#                  (under-settled); it converges to the plateau 0.97*WEIGHT by 40k
+#                  (== 80k). The direct contact_load==WEIGHT check passed throughout.
 DT = 2.0e-6
 
 
