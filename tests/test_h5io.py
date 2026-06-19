@@ -25,7 +25,7 @@ def _settling_sim(n=200):
 
     kn = 1e4
     cn = 2.0 * 0.2 * math.sqrt(kn * MASS / 2.0)
-    sim = DEMSolver(open_faces=(False,) * 6, 
+    sim = DEMSolver(open_faces=(False,) * 6,
         n=n,
         radius=R,
         mass=MASS,
