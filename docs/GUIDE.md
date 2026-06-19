@@ -9,7 +9,7 @@
 >
 > 维护日期：2026-06-14（命名/入口 2026-06-19 随 repack 校准）。本文描述**当前真实可跑的**用法与架构。
 >
-> **canonical 入口（repack 后）**：正向执行器 `simtalks.forward`（原 runner）、反演 `simtalks.inverse`（原 calibration）、颗粒 `simtalks.particle.DEMSolver`、多体 `simtalks.multibody.MBDSolver`；`DemSim`/`MbdSystem` 为 legacy 别名（将于 R5b-7 移除，新代码用 canonical 名）。本手册以 **DEM 域**为主（最成熟）；多物理场分层与轻量 import 见 [ARCHITECTURE.md](ARCHITECTURE.md) 和 README「架构与 canonical 入口」。
+> **canonical 入口（repack 后）**：正向执行器 `simtalks.forward`（原 runner）、反演 `simtalks.inverse`（原 calibration）、颗粒 `simtalks.particle.DEMSolver`、多体 `simtalks.multibody.MBDSolver`；旧 `DemSim`/`MbdSystem` 别名已于 R5b-7 移除，请用 `DEMSolver`/`MBDSolver`。本手册以 **DEM 域**为主（最成熟）；多物理场分层与轻量 import 见 [ARCHITECTURE.md](ARCHITECTURE.md) 和 README「架构与 canonical 入口」。
 
 ---
 
@@ -20,7 +20,7 @@ simtalks 是一个 **agent-native 多物理 CAE 框架**。和传统 CAE（前�
 ```
               ┌─ 正向：Scene JSON ──────────► run_scene ──► report + 状态  （"模拟什么"）
   你 / agent ─┤
-              └─ 逆向：CalibrationSpec JSON ─► run_calibration ──► 拟合参数  （"拟合什么"）
+              └─ 逆向：InverseSpec JSON ─► run_calibration ──► 拟合参数  （"拟合什么"）
                                             └► compute_gradient ─► 精确梯度/灵敏度
 ```
 
@@ -131,11 +131,11 @@ python -m venv .venv
 
 这是 simtalks 区别于一切商业 DEM 的能力：**给定实测宏观量，反推微观参数**（梯度穿过求解器本身，非黑箱搜索、非 ML 代理）。
 
-### 3.1 正向 Scene → 逆向 CalibrationSpec 的映射
+### 3.1 正向 Scene → 逆向 InverseSpec 的映射
 
-逆问题**不是**在 Scene JSON 上加字段，而是切到平级的 `CalibrationSpec` JSON：
+逆问题**不是**在 Scene JSON 上加字段，而是切到平级的 `InverseSpec` JSON：
 
-| 正向 Scene | → | 逆向 CalibrationSpec |
+| 正向 Scene | → | 逆向 InverseSpec |
 |---|---|---|
 | `rolling_friction: 0.3`（已知输入） | → | **未知数**：`parameters:[{target:"rolling_friction", init:0.32}]` |
 | `friction: 0.5` | → | 固定值 `particle.mu_s: 0.5` |
@@ -153,10 +153,10 @@ python -m venv .venv
 
 ```powershell
 # 求梯度 + 当前观测值（等价 MCP compute_gradient）
-.\.venv\Scripts\python.exe -c "from simtalks.inverse import CalibrationSpec, compute_jacobian; print(compute_jacobian(CalibrationSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read())))"
+.\.venv\Scripts\python.exe -c "from simtalks.inverse import InverseSpec, compute_jacobian; print(compute_jacobian(InverseSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read())))"
 
 # 闭环标定（等价 MCP run_calibration）
-.\.venv\Scripts\python.exe -c "from simtalks.inverse import CalibrationSpec, run_calibration as R; print(R(CalibrationSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read()), verbose=True))"
+.\.venv\Scripts\python.exe -c "from simtalks.inverse import InverseSpec, run_calibration as R; print(R(InverseSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read()), verbose=True))"
 ```
 
 ### 3.3 诚实边界（必读）
@@ -174,7 +174,7 @@ python -m venv .venv
 ```
 声明面（agent-native 输入）
    • Scene JSON (schema.py) — 正向「模拟什么」
-   • CalibrationSpec JSON (inverse.py) — 逆向「拟合什么」+ family registry
+   • InverseSpec JSON (inverse.py) — 逆向「拟合什么」+ family registry
         │
 控制面（MCP control surface · mcp_server.py · 9 工具）
    • 正向  get_scene_schema · validate_scene · run_scene · query_state · render_snapshot · run_vv_gate
@@ -229,7 +229,7 @@ peer-readiness：CFD ≈ FEM > MBD（DEM-coupled 用）>> Thermal。完整带 `f
 | 路径 | 内容 |
 |---|---|
 | `simtalks/schema.py` | 正向 Scene 声明格式 |
-| `simtalks/inverse.py` | 逆向 CalibrationSpec + 4-family registry + 分派 |
+| `simtalks/inverse.py` | 逆向 InverseSpec + 4-family registry + 分派 |
 | `simtalks/mcp_server.py` | 9 个 MCP 工具（agent 控制面） |
 | `simtalks/forward.py` | 正向执行器（`run`/`run_json`） |
 | `simtalks/particle/engine.py` | DEMSolver 生产求解核 |
@@ -267,7 +267,7 @@ peer-readiness：CFD ≈ FEM > MBD（DEM-coupled 用）>> Thermal。完整带 `f
 
 为什么稳定：
 
-1. **契约是"声明式 JSON → 机器可读结果"**，且可经 `get_*_schema` 自描述。无论加多少域，你和 agent 的交互方式不变：写 JSON → validate → run → inspect → compare（正向）；或 pose CalibrationSpec → compute_gradient / run_calibration（逆向）。
+1. **契约是"声明式 JSON → 机器可读结果"**，且可经 `get_*_schema` 自描述。无论加多少域，你和 agent 的交互方式不变：写 JSON → validate → run → inspect → compare（正向）；或 pose InverseSpec → compute_gradient / run_calibration（逆向）。
 
 2. **入口函数固定**。`run_scene / run_calibration / compute_gradient / query_state / render_snapshot / run_vv_gate` 这组动词不随域增加而改。新域不新增入口，只在既有入口下被分派。
 
@@ -292,7 +292,7 @@ peer-readiness：CFD ≈ FEM > MBD（DEM-coupled 用）>> Thermal。完整带 `f
 .\.venv\Scripts\python.exe scripts\showcase\case4a_calibrate.py
 
 # 逆向：框架原生求梯度
-.\.venv\Scripts\python.exe -c "from simtalks.inverse import CalibrationSpec, compute_jacobian; print(compute_jacobian(CalibrationSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read())))"
+.\.venv\Scripts\python.exe -c "from simtalks.inverse import InverseSpec, compute_jacobian; print(compute_jacobian(InverseSpec.model_validate_json(open('examples/calibration/repose_rolling_friction.json').read())))"
 
 # V&V 门禁
 .\.venv\Scripts\python.exe -m pytest -q tests\test_t0.py tests\test_bonds.py

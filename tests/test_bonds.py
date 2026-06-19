@@ -17,7 +17,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import (DemSim, FIX_TRANSLATION, FIX_ROTATION, BOND_BROKEN,
+from simtalks.particle.engine import (DEMSolver, FIX_TRANSLATION, FIX_ROTATION, BOND_BROKEN,
                          stable_timestep)
 
 R = 0.005
@@ -34,7 +34,7 @@ def _chain(n_seg, bond_kn, sigma_c=1e30, tau_c=1e30, damping=40.0,
     x[:, 0] = 0.1 + np.arange(n) * 2.0 * R
     x[:, 1] = 0.5
     x[:, 2] = 0.1
-    sim = DemSim(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
+    sim = DEMSolver(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                  model="linear", kn=1e4,
                  cn=2.0 * 0.3 * math.sqrt(1e4 * MASS / 2.0),
@@ -108,7 +108,7 @@ def test_t0_10_tensile_break_force():
     x = np.array([[0.5, 0.5, 0.5], [0.5 + 2 * R, 0.5, 0.5]])
     # pull via a ramped global "gravity" along +x; sphere 0 is fully fixed,
     # so the body force loads only sphere 1 and hence the bond
-    sim = DemSim(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
+    sim = DEMSolver(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                  model="linear", kn=1e4, bond_kn=bond_kn,
                  bond_sigma_c=sigma_c, global_damping=200.0,

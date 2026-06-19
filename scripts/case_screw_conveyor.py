@@ -19,7 +19,7 @@ import time as wall
 
 import numpy as np
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.particle.edem_import import load_edem_case
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_screw")
@@ -49,7 +49,7 @@ def build(case, device=None, k_slots=12, rolling="epsd"):
                "omega": tuple(m["omega"]), "pivot": tuple(m["pivot"])}
               for m in case["meshes"]]
 
-    sim = DemSim(
+    sim = DEMSolver(
         n=n, radius=r_p, mass=mass,
         box_lo=tuple(case["domain_lo"]), box_hi=tuple(case["domain_hi"]),
         model="hertz",

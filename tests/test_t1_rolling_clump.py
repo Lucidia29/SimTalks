@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 # --- geometry ---------------------------------------------------------------
 R = 0.5              # sphere radius (m)
@@ -54,7 +54,7 @@ def _omega_sliding(mu, t):
 
 
 def _make_sim(mu):
-    sim = DemSim(
+    sim = DEMSolver(
         n=2, radius=R, mass=M_SPHERE,
         box_lo=(0, 0, 0), box_hi=(5, 5, 5),
         model="hertz", e_star=E_STAR, nu=NU,

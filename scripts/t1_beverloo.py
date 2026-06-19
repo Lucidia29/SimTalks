@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from gen_mesh_assets import hopper as gen_hopper          # noqa: E402
 
 import warp as wp                                          # noqa: E402
-from simtalks.particle.engine import DemSim, INACTIVE                   # noqa: E402
+from simtalks.particle.engine import DEMSolver, INACTIVE                   # noqa: E402
 from simtalks.particle.generate import DiskInjector, park_inactive   # noqa: E402
 from simtalks.io.meshio import _from_tris                      # noqa: E402
 
@@ -50,7 +50,7 @@ def run_case(d_orifice, n=8000, device=None, seed=5):
     V = V + np.array([cx, y_orifice, cx], dtype=np.float32)
     top_y = float(V[:, 1].max())
 
-    sim = DemSim(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
+    sim = DEMSolver(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
                  box_lo=(0.0, y_orifice - 0.8 * R, 0.0),   # plugged floor
                  box_hi=(0.7, top_y + 0.3, 0.7),
                  model="linear", kn=KN, cn=CN, ct=CN, mu=0.4, mu_r=0.1,

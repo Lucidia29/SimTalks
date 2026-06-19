@@ -16,7 +16,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.particle.generate import (ClumpTemplate, stamp_clumps,
                               assemble_clump_sources)
 
@@ -28,9 +28,9 @@ def _mass(r):
 
 
 def _build(member_xyz, member_r, clump_id, **kw):
-    """DemSim with the stamped members rigidified into clumps."""
+    """DEMSolver with the stamped members rigidified into clumps."""
     n = len(member_r)
-    sim = DemSim(n=n, radius=member_r, mass=_mass(member_r),
+    sim = DEMSolver(n=n, radius=member_r, mass=_mass(member_r),
                  box_lo=(-1, -1, -1), box_hi=(1, 1, 1), model="linear",
                  kn=1e5, open_faces=(False,) * 6, gravity=(0, 0, 0), **kw)
     sim.set_state(x=member_xyz, v=np.zeros_like(member_xyz))

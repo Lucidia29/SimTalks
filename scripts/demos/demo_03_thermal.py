@@ -13,7 +13,7 @@ import sys
 import pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.fields.thermal import ThermalField
 
 
@@ -27,7 +27,7 @@ def main():
     tau = cap / (2.0 * H)                    # 双 lumped 容时间常数
 
     # 两球静接触（力学惰性：只用颗粒数组+网格，不调 sim.step）
-    sim = DemSim(n=2, radius=R, mass=mass,
+    sim = DEMSolver(n=2, radius=R, mass=mass,
                  box_lo=(0, 0, 0), box_hi=(4, 4, 4),
                  model="linear", kn=1e5, open_faces=(False,) * 6,
                  gravity=(0, 0, 0))

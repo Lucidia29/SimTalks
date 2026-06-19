@@ -31,7 +31,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import case_fcc_triaxial as fcc          # noqa: E402
 
-from simtalks.particle.engine import DemSim, OPEN_ALL  # noqa: E402
+from simtalks.particle.engine import DEMSolver, OPEN_ALL  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -122,7 +122,7 @@ class TestTriaxialCellScaffold:
         meshes = fcc.build_triaxial_cell(pos, r, half, plate_vel=0.0)
 
         guard = tuple(half + 0.5 * fcc.A_CELL)            # OPEN guard box
-        sim = DemSim(
+        sim = DEMSolver(
             n=n, radius=radii, mass=mass,
             box_lo=tuple(-np.array(guard)), box_hi=guard,
             open_faces=OPEN_ALL,

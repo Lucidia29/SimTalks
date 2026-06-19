@@ -2285,8 +2285,3 @@ def stable_timestep(model, radius, mass=None, density=None,
                / (0.1631 * nu + 0.8766))
         return safety * t_r
     raise ValueError(f"unknown model {model}")
-
-
-# Repack R1 (2026-06-16): class renamed DemSim -> DEMSolver; alias kept for
-# backward compatibility (removed at Repack R5 once call sites are migrated).
-DemSim = DEMSolver

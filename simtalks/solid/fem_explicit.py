@@ -1,6 +1,6 @@
 """Explicit-dynamics FEM: Tet4 linear elasticity, lumped mass, central diff.
 
-Standalone solver (does NOT depend on DemSim) for stream D milestone F0.
+Standalone solver (does NOT depend on DEMSolver) for stream D milestone F0.
 Independent clean-room implementation from public textbook theory:
 
   - Tet4 (4-node linear tetrahedron): linear shape functions => constant

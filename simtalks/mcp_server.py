@@ -148,7 +148,7 @@ def run_vv_gate(scope: str = "fast") -> dict:
 
 @mcp.tool()
 def get_calibration_schema() -> dict:
-    """JSON Schema of the CalibrationSpec format — the declarative inverse-problem
+    """JSON Schema of the InverseSpec format — the declarative inverse-problem
     surface (which parameters are unknown, which observables they must reproduce,
     measured targets).  Read this to learn how to pose a calibration; feed the
     resulting JSON to compute_gradient / run_calibration."""
@@ -158,7 +158,7 @@ def get_calibration_schema() -> dict:
 
 @mcp.tool()
 def compute_gradient(calibration_json: str) -> dict:
-    """Given a CalibrationSpec JSON, return the observed values AND the exact
+    """Given a InverseSpec JSON, return the observed values AND the exact
     Jacobian d(observable)/d(parameter) at the current parameter values,
     computed by the fixed-point adjoint (NOT finite differencing). This is the
     differentiable control surface: an agent can request exact gradients to
@@ -167,8 +167,8 @@ def compute_gradient(calibration_json: str) -> dict:
     geometry-general (any power-of-two n_cells>=4, any rows/layers, CPU fp64);
     the n=4 bed is the bitwise-validated point and other beds are FD-checked.
     Genuinely unsupported scenes (e.g. a non-CPU device) raise."""
-    from .inverse import CalibrationSpec, compute_jacobian
-    spec = CalibrationSpec.model_validate_json(calibration_json)
+    from .inverse import InverseSpec, compute_jacobian
+    spec = InverseSpec.model_validate_json(calibration_json)
     try:
         return compute_jacobian(spec)
     except NotImplementedError as exc:
@@ -177,15 +177,15 @@ def compute_gradient(calibration_json: str) -> dict:
 
 @mcp.tool()
 def run_calibration(calibration_json: str) -> dict:
-    """Fit a CalibrationSpec's unknown parameters to its measured targets,
+    """Fit a InverseSpec's unknown parameters to its measured targets,
     end to end, by gradient-driven Gauss-Newton over the fixed-point adjoint
     Jacobian. Every operating point must carry a `target`. Returns the fitted
     parameters, convergence flag, iteration count and residual history. This is
     the closed loop: measured observations in, calibrated coefficients out — the
     differentiable inverse solve an agent would otherwise approximate with many
     black-box forward runs."""
-    from .inverse import CalibrationSpec, run_calibration as _run
-    spec = CalibrationSpec.model_validate_json(calibration_json)
+    from .inverse import InverseSpec, run_calibration as _run
+    spec = InverseSpec.model_validate_json(calibration_json)
     try:
         return _run(spec)
     except (NotImplementedError, ValueError) as exc:

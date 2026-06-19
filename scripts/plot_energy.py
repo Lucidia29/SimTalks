@@ -14,7 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
@@ -59,7 +59,7 @@ def build_sim(args):
     dt = args.dt if args.dt is not None else args.dt_scale * math.sqrt(mass / args.kn)
 
     x, box = make_initial_lattice(args.n, args.radius, args.seed)
-    sim = DemSim(open_faces=(False,) * 6, 
+    sim = DEMSolver(open_faces=(False,) * 6,
         n=args.n,
         radius=args.radius,
         mass=mass,

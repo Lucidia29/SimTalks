@@ -11,7 +11,7 @@ import os
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim, stable_timestep
+from simtalks.particle.engine import DEMSolver, stable_timestep
 
 R = 0.005
 RHO = 2500.0
@@ -29,7 +29,7 @@ def _make(n_seed=11):
     x = np.stack([ix, iy, iz], 1).astype(np.float64) * sp + sp
     x += rng.uniform(-0.2 * R, 0.2 * R, x.shape)
     box = (side + 2) * sp
-    sim = DemSim(open_faces=(False,) * 6, n=len(idx), radius=R, mass=MASS,
+    sim = DEMSolver(open_faces=(False,) * 6, n=len(idx), radius=R, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(box, box * 2, box),
                  model="linear", kn=kn, cn=cn, ct=cn, mu=0.5, mu_r=0.1,
                  gravity=(0.0, -9.81, 0.0))
@@ -50,7 +50,7 @@ def test_restart_matches_uninterrupted(tmp_path):
         a.step(dt)
     ckpt = os.path.join(tmp_path, "ck.npz")
     a.save(ckpt)
-    b = DemSim.load(ckpt)
+    b = DEMSolver.load(ckpt)
     assert b.nsteps == 700
     assert abs(b.time - 700 * dt) < 1e-12
     for _ in range(800):
@@ -70,7 +70,7 @@ def test_restart_preserves_contact_history(tmp_path):
         a.step(dt)
     ck = os.path.join(tmp_path, "c.npz")
     a.save(ck)
-    b = DemSim.load(ck)
+    b = DEMSolver.load(ck)
     assert np.array_equal(a.ids.numpy(), b.ids.numpy())
     assert np.allclose(a.xi_t.numpy(), b.xi_t.numpy())
     assert np.allclose(a.th_r.numpy(), b.th_r.numpy())
@@ -88,7 +88,7 @@ def test_stable_timestep_linear_elastic_restitution():
 
     def restitution_err(safety):
         dt = stable_timestep("linear", radius=R, mass=MASS, kn=kn, safety=safety)
-        sim = DemSim(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
+        sim = DEMSolver(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                      model="linear", kn=kn, cn=0.0, gravity=(0, 0, 0))
         gap = 2e-4
         sim.set_state(
@@ -122,7 +122,7 @@ def test_stable_timestep_hertz_max_overlap_converges():
     d_max_ana = (15.0 * m_eff * v**2 / (16.0 * e_star * math.sqrt(r_eff))) ** 0.4
 
     def max_overlap(dt):
-        sim = DemSim(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0),
+        sim = DEMSolver(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0),
                      box_hi=(1, 1, 1), model="hertz", e_star=e_star,
                      g_star=G, beta=0.0, gravity=(0, 0, 0))
         gap = 2e-4

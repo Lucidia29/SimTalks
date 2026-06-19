@@ -8,7 +8,7 @@ import os
 
 import numpy as np
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.io.viz import dump_frame, snapshot
 from simtalks.io.meshio import load_stl
 
@@ -45,7 +45,7 @@ x = np.array(pts[:1500]) + rng.uniform(-0.1 * R, 0.1 * R, (min(1500, len(pts)), 
 n = len(x)
 
 pad = 0.5
-sim = DemSim(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
+sim = DEMSolver(open_faces=(False,) * 6, n=n, radius=R, mass=MASS,
              box_lo=(lo[0] - pad, lo[1] - 2.0, lo[2] - pad),
              box_hi=(hi[0] + pad, hi[1] + pad, hi[2] + pad),
              model="linear", kn=kn, cn=cn, ct=cn, mu=0.4, mu_r=0.1,

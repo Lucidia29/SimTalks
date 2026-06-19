@@ -46,7 +46,7 @@ from ..particle.engine import MESH_PARTNER
 
 
 class Coupler:
-    """Base class for mesh-boundary couplers attached to a DemSim.
+    """Base class for mesh-boundary couplers attached to a DEMSolver.
 
     Subclass and override:
 

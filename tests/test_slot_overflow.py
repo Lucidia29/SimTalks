@@ -20,7 +20,7 @@ import math
 import numpy as np
 import warp as wp
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 R = 0.01
 RHO = 2500.0
@@ -39,7 +39,7 @@ def _hub_and_spokes(k_slots):
             e[ax] = s
             pos.append(e)
     pos = np.array(pos, dtype=np.float64)          # 7 spheres
-    sim = DemSim(n=len(pos), radius=R, mass=M, box_lo=(-1, -1, -1),
+    sim = DEMSolver(n=len(pos), radius=R, mass=M, box_lo=(-1, -1, -1),
                  box_hi=(1, 1, 1), model="linear", kn=1e3, kt=1e3, ct=0.0,
                  mu=0.5, open_faces=(False,) * 6, gravity=(0, 0, 0),
                  k_slots=k_slots)

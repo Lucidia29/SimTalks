@@ -15,12 +15,12 @@ import warp as wp
 
 wp.init()
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 
 def run():
     rng = np.random.default_rng(0)
-    sim = DemSim(n=3000, radius=0.005, mass=1.3e-3,
+    sim = DEMSolver(n=3000, radius=0.005, mass=1.3e-3,
                  box_lo=(0, 0, 0), box_hi=(0.3, 0.3, 0.3),
                  model="hertz", e_star=1e7, nu=0.3, beta=0.5, mu=0.3,
                  open_faces=(False,) * 6, gravity=(0.0, 0.0, -9.81),

@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.particle.engine import DemSim, WALLS_ALL
+from simtalks.particle.engine import DEMSolver, WALLS_ALL
 from simtalks.coupling import UniformFlowDrag
 
 G = 9.81
@@ -35,7 +35,7 @@ RHO_P = 2500.0     # glass bead
 
 def _sphere_sim(r, rho_p=RHO_P, gravity=(0.0, -G, 0.0)):
     m = 4.0 / 3.0 * math.pi * r**3 * rho_p
-    sim = DemSim(
+    sim = DEMSolver(
         n=1, radius=r, mass=m,
         box_lo=(0, 0, 0), box_hi=(0.01, 0.01, 0.01),
         model="linear", kn=1e4, cn=0.0, mu=0.0,

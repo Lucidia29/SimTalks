@@ -32,7 +32,7 @@ def _spec(p0, p1, targets=None):
 
 def test_calibration_schema_tool():
     js = srv.get_calibration_schema()
-    assert js["title"] == "CalibrationSpec"
+    assert js["title"] == "InverseSpec"
     assert "parameters" in js["properties"] and "observables" in js["properties"]
 
 

@@ -18,7 +18,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim, INACTIVE, REMOVED
+from simtalks.particle.engine import DEMSolver, INACTIVE, REMOVED
 from simtalks.particle.generate import DiskInjector, park_inactive
 from simtalks.schema import Scene
 from simtalks.forward import run_json
@@ -31,7 +31,7 @@ CN = 2.0 * 0.3 * math.sqrt(KN * MASS / 2.0)
 
 
 def _sim(n, open_faces=(False,) * 6, box=0.3, box_h=0.6):
-    return DemSim(n=n, radius=R, mass=MASS, box_lo=(0, 0, 0),
+    return DEMSolver(n=n, radius=R, mass=MASS, box_lo=(0, 0, 0),
                   box_hi=(box, box_h, box), model="linear", kn=KN, cn=CN,
                   ct=CN, mu=0.4, open_faces=open_faces,
                   gravity=(0.0, -9.81, 0.0))

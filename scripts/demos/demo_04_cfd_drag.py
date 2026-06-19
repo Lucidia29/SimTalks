@@ -14,7 +14,7 @@ import sys
 import pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 import numpy as np
-from simtalks.particle.engine import DemSim, WALLS_ALL
+from simtalks.particle.engine import DEMSolver, WALLS_ALL
 from simtalks.coupling import UniformFlowDrag
 
 
@@ -26,7 +26,7 @@ def main():
     v_t = (rho_p - rho_f) * g * d * d / (18.0 * mu_f)        # Stokes 终端速度
     tau = rho_p * d * d / (18.0 * mu_f)                       # 弛豫时间
 
-    sim = DemSim(n=1, radius=r, mass=m,
+    sim = DEMSolver(n=1, radius=r, mass=m,
                  box_lo=(0, 0, 0), box_hi=(0.01, 0.01, 0.01),
                  model="linear", kn=1e4, cn=0.0, mu=0.0,
                  open_faces=WALLS_ALL, gravity=(0.0, -g, 0.0))

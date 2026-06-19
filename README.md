@@ -75,14 +75,14 @@ claude mcp add simtalks -- .\.venv\Scripts\python.exe -m simtalks.mcp_server
 from simtalks.particle import DEMSolver        # 颗粒 DEM
 from simtalks.multibody import MBDSolver        # 多体 MBD
 from simtalks.forward import run_json, build    # 执行器（原 simtalks.runner）
-from simtalks.inverse import CalibrationSpec, run_calibration, compute_jacobian  # 反演（原 calibration）
+from simtalks.inverse import InverseSpec, run_calibration, compute_jacobian  # 反演（原 calibration）
 ```
 
 `import simtalks` 本身很轻、**不会拉起 Warp/DEM runtime**；`simtalks.DEMSolver` 等公共符号按需懒加载。要明确拉哪个 runtime，就直接 import 对应域包。
 
 **Solver ABI**（`simtalks/core/solver.py`）：每个求解器暴露 `capabilities()`（typed、机器可读）/`from_spec()`/`observe()`/`advance()`；编排器与 agent 按 capabilities 调度，不靠 isinstance。
 
-**legacy 别名**：`DemSim`=`DEMSolver`、`MbdSystem`=`MBDSolver`（兼容保留，将在 R5b-7 集中移除；新代码一律用 canonical 名）。
+**旧别名已移除（R5b-7）**：`DemSim`/`MbdSystem` 兼容别名已删除，统一用 `DEMSolver`/`MBDSolver`。
 
 ## 当前限制
 

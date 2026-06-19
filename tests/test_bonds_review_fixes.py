@@ -13,7 +13,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim, INACTIVE
+from simtalks.particle.engine import DEMSolver, INACTIVE
 
 R = 0.005
 RHO = 2500.0
@@ -24,7 +24,7 @@ INERTIA = 0.4 * MASS * R * R
 def test_torsional_oscillator_bounded_and_frequency():
     bond_kn = 2e8
     ksb = 0.4 * bond_kn
-    sim = DemSim(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
+    sim = DEMSolver(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                  model="linear", kn=1e4, bond_kn=bond_kn,
                  gravity=(0.0, 0.0, 0.0))
     sim.set_state(x=[[0.5 - R, 0.5, 0.5], [0.5 + R, 0.5, 0.5]],
@@ -62,7 +62,7 @@ def test_torsional_oscillator_bounded_and_frequency():
 def test_bond_across_periodic_seam_pulls_together():
     L = 0.2
     bond_kn = 1e7
-    sim = DemSim(open_faces=(False,) * 6, n=2, radius=R, mass=MASS,
+    sim = DEMSolver(open_faces=(False,) * 6, n=2, radius=R, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(L, L, L),
                  model="linear", kn=1e4, bond_kn=bond_kn,
                  periodic=(True, False, False), gravity=(0.0, 0.0, 0.0))
@@ -90,7 +90,7 @@ def test_bond_across_periodic_seam_pulls_together():
 
 
 def test_bond_to_inactive_particle_is_frozen():
-    sim = DemSim(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
+    sim = DEMSolver(open_faces=(False,) * 6, n=2, radius=R, mass=MASS, box_lo=(0, 0, 0), box_hi=(1, 1, 1),
                  model="linear", kn=1e4, bond_kn=1e8,
                  gravity=(0.0, 0.0, 0.0))
     # stretched bond, then park particle 1
@@ -115,7 +115,7 @@ def test_checkpoint_preserves_periodic_and_mesh(tmp_path):
     V = np.array([[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]],
                  dtype=np.float32)
     F = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int32)
-    sim = DemSim(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-2, -1, -2),
+    sim = DEMSolver(open_faces=(False,) * 6, n=1, radius=R, mass=MASS, box_lo=(-2, -1, -2),
                  box_hi=(2, 5, 2), model="linear", kn=1e4,
                  periodic=(True, False, True),
                  mesh_vertices=V, mesh_faces=F, gravity=(0.0, -9.81, 0.0))
@@ -124,7 +124,7 @@ def test_checkpoint_preserves_periodic_and_mesh(tmp_path):
                         pivot=(0, 0, 0))
     ck = os.path.join(tmp_path, "pm.npz")
     sim.save(ck)
-    b = DemSim.load(ck)
+    b = DEMSolver.load(ck)
     assert (b.periodic[0], b.periodic[1], b.periodic[2]) == (1, 0, 1)
     assert b.mesh is not None and b.mesh_id != 0
     assert np.allclose(b.mesh.points.numpy(), V)

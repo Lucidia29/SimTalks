@@ -44,7 +44,7 @@ import numpy as np
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_HERE))
 
-from simtalks.particle.engine import (DemSim, WALLS_ALL, OPEN_ALL,
+from simtalks.particle.engine import (DEMSolver, WALLS_ALL, OPEN_ALL,
                          FIX_TRANSLATION, FIX_ROTATION)
 from simtalks.core.couplers import MeshReactionProbe
 
@@ -190,7 +190,7 @@ def build_triaxial_cell(pos, r_sim, half_ext, plate_vel=0.0):
     """Six prescribed-velocity plates enclosing the lattice (Phase-2 scaffold).
 
     Each plate moves inward at `plate_vel` (displacement-controlled load).
-    Returns a list of mesh dicts for DemSim(meshes=...). Wall stress is read
+    Returns a list of mesh dicts for DEMSolver(meshes=...). Wall stress is read
     in Phase 2 via MeshReactionProbe (force / plate area); not exercised here.
     """
     hx, hy, hz = half_ext
@@ -238,7 +238,7 @@ def build_case(freeze=False):
     lo = pos.min(axis=0) - 1.05 * r_sim
     hi = pos.max(axis=0) + 1.05 * r_sim
 
-    sim = DemSim(
+    sim = DEMSolver(
         n=n, radius=radii, mass=mass,
         box_lo=tuple(lo), box_hi=tuple(hi),
         open_faces=WALLS_ALL,
@@ -501,7 +501,7 @@ def compress_point(nx, eps, settle=SETTLE_P2):
     a_face = (2.0 * H) ** 2
     meshes = build_triaxial_cell(pos, R_NOM, (H, H, H), plate_vel=0.0)
     guard = (3.0 * H,) * 3
-    sim = DemSim(n=n, radius=radii, mass=mass,
+    sim = DEMSolver(n=n, radius=radii, mass=mass,
                  box_lo=tuple(-np.array(guard)), box_hi=guard,
                  open_faces=OPEN_ALL,
                  model="hertz", e_star=E_STAR, nu=NU_P2, beta=BETA_P2, mu=0.3,

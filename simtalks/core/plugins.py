@@ -1,6 +1,6 @@
 """FieldPlugin: per-particle field registration + step-cycle hooks.
 
-A FieldPlugin extends DemSim with new per-particle state (scalars or
+A FieldPlugin extends DEMSolver with new per-particle state (scalars or
 vectors) and injects physics at two hook points in the step cycle:
 
     grid.build  ->  prune_slots  ->  compute_forces  ->  bond_forces
@@ -20,7 +20,7 @@ import numpy as np
 
 
 class FieldPlugin:
-    """Base class for physics field plugins attached to a DemSim."""
+    """Base class for physics field plugins attached to a DEMSolver."""
 
     name: str = "unnamed"
 
@@ -88,7 +88,7 @@ def add_field(sim, name: str, dtype=float, dim=1, default=0.0):
         The allocated array (also stored as ``sim.<name>``).
     """
     if hasattr(sim, name):
-        raise ValueError(f"field '{name}' already exists on DemSim")
+        raise ValueError(f"field '{name}' already exists on DEMSolver")
     if dim == 1:
         arr = wp.full(sim.n, default, dtype=dtype, device=sim.device)
     else:

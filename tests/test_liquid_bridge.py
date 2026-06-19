@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.particle.engine import DemSim, FIX_TRANSLATION, FIX_ROTATION
+from simtalks.particle.engine import DEMSolver, FIX_TRANSLATION, FIX_ROTATION
 
 
 GAMMA = 0.072          # water-air surface tension, N/m
@@ -50,7 +50,7 @@ def _measure_force(S, r1=1e-3, r2=1e-3, gamma=GAMMA, V=1e-12, theta=0.0):
     p0 at origin, p1 at +x distance (r1+r2+S). For S >= 0 there is no contact
     overlap, so the measured force is purely capillary (attractive => +x)."""
     d = r1 + r2 + S
-    sim = DemSim(n=2, radius=[r1, r2], mass=[_mass(r1), _mass(r2)],
+    sim = DEMSolver(n=2, radius=[r1, r2], mass=[_mass(r1), _mass(r2)],
                  box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
                  model='hertz', e_star=1e8, nu=0.3, mu=0.0,
                  open_faces=(False,) * 6, gravity=(0.0, 0.0, 0.0),
@@ -129,7 +129,7 @@ def test_unequal_spheres_effective_radius():
 def test_disabled_by_default():
     """No liquid_bridge => identical to a dry run (zero capillary force)."""
     r = 1e-3
-    sim = DemSim(n=2, radius=r, mass=_mass(r),
+    sim = DEMSolver(n=2, radius=r, mass=_mass(r),
                  box_lo=(-1, -1, -1), box_hi=(1, 1, 1),
                  model='hertz', e_star=1e8, nu=0.3, mu=0.0,
                  open_faces=(False,) * 6, gravity=(0.0, 0.0, 0.0))
@@ -145,7 +145,7 @@ def test_disabled_by_default():
 def test_zero_volume_disables():
     """gamma > 0 but volume = 0 leaves the model off (guard against /0)."""
     r = 1e-3
-    sim = DemSim(n=2, radius=r, mass=_mass(r),
+    sim = DEMSolver(n=2, radius=r, mass=_mass(r),
                  box_lo=(-1, -1, -1), box_hi=(1, 1, 1), model='hertz',
                  e_star=1e8, nu=0.3, open_faces=(False,) * 6,
                  liquid_bridge={'surface_tension': GAMMA, 'volume': 0.0})
@@ -166,7 +166,7 @@ def test_dynamic_load_capacity():
 
     def run(weight_fraction):
         g = weight_fraction * f_max / m       # so that m g = fraction * F_max
-        sim = DemSim(n=2, radius=r, mass=m,
+        sim = DEMSolver(n=2, radius=r, mass=m,
                      box_lo=(-0.1, -0.1, -0.1), box_hi=(0.1, 0.1, 0.1),
                      model='hertz', e_star=1e8, nu=0.3, mu=0.0,
                      open_faces=(False,) * 6, gravity=(0.0, -g, 0.0),
@@ -203,7 +203,7 @@ def test_checkpoint_roundtrip(tmp_path):
     """save()/load() preserves the liquid-bridge configuration and force."""
     r = 1e-3
     f_before = _measure_force(2e-5, r1=r, r2=r)[0, 0]
-    sim = DemSim(n=2, radius=r, mass=_mass(r),
+    sim = DEMSolver(n=2, radius=r, mass=_mass(r),
                  box_lo=(-1, -1, -1), box_hi=(1, 1, 1), model='hertz',
                  e_star=1e8, nu=0.3, open_faces=(False,) * 6,
                  gravity=(0.0, 0.0, 0.0),
@@ -211,7 +211,7 @@ def test_checkpoint_roundtrip(tmp_path):
                                 'contact_angle': 0.0})
     p = str(tmp_path / "lb_ckpt")
     sim.save(p)
-    sim2 = DemSim.load(p)
+    sim2 = DEMSolver.load(p)
     assert sim2.lb_gamma == pytest.approx(GAMMA)
     assert sim2.lb_vol == pytest.approx(1e-12)
     assert sim2.lb_scmax == pytest.approx(sim.lb_scmax)

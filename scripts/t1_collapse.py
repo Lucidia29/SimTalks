@@ -21,7 +21,7 @@ import os
 
 import numpy as np
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.particle.generate import pack_box
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "report_t1_collapse")
@@ -56,7 +56,7 @@ def run_case(aspect, r0=0.05, mu_r=0.15, device=None):
     x = col + [cx, r_eff * 1.05, cx]              # rest just above floor
     x[:, 1] = np.maximum(x[:, 1], r_eff * 1.05)
 
-    sim = DemSim(open_faces=(False,) * 6, n=n, radius=r_eff, mass=MASS,
+    sim = DEMSolver(open_faces=(False,) * 6, n=n, radius=r_eff, mass=MASS,
                  box_lo=(0, 0, 0), box_hi=(box, max(0.5, 2 * h0), box),
                  model="linear", kn=KN, cn=CN, ct=CN, mu=0.5, mu_r=mu_r,
                  gravity=(0.0, -9.81, 0.0), device=device)

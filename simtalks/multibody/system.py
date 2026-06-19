@@ -506,9 +506,3 @@ class MBDSolver:
         if name == "time":                 return self.time
         if name == "constraint_violation": return self.constraint_violation()
         raise KeyError(f"unknown observable '{name}'; see capabilities().observables")
-
-
-# Repack R4 (2026-06-16): class renamed MbdSystem -> MBDSolver; alias kept for
-# backward compatibility, incl. the old submodule path
-# `from simtalks.multibody.system import MbdSystem` (via shim). Removed at Repack R5.
-MbdSystem = MBDSolver

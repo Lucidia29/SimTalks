@@ -28,7 +28,7 @@ is pinned separately by the inertial-torque V&V (T0-M2b, test_mbd_pendulum).
 """
 import numpy as np
 
-from simtalks.multibody import MbdSystem
+from simtalks.multibody import MBDSolver
 
 
 def _qmul(a, b):
@@ -73,7 +73,7 @@ def _rich_system():
     """One system touching every constraint primitive, with non-trivial
     orientation and arbitrary (inconsistent is fine) velocities so every
     velocity-quadratic gamma term is active."""
-    s = MbdSystem(gravity=(0.0, -9.81, 0.0))
+    s = MBDSolver(gravity=(0.0, -9.81, 0.0))
     b0 = s.add_body(mass=1.0, inertia=np.diag([0.2, 0.3, 0.4]),
                     x=(0.10, 0.20, 0.00), q=_rot_quat((0, 0, 1), 0.30),
                     v=(0.20, 0.10, -0.10), w=(0.50, -0.30, 0.80))
@@ -83,7 +83,7 @@ def _rich_system():
     b2 = s.add_body(mass=1.0, inertia=np.diag([0.10, 0.20, 0.30]),
                     x=(0.90, 0.00, 0.10), q=_rot_quat((0, 1, 0), 0.20),
                     v=(0.05, -0.20, 0.15), w=(-0.30, 0.20, 0.50))
-    s.add_spherical(b0, MbdSystem.GROUND, point=(0.0, 0.0, 0.0))
+    s.add_spherical(b0, MBDSolver.GROUND, point=(0.0, 0.0, 0.0))
     s.add_revolute(b1, b0, point=(0.30, 0.15, 0.00), axis=(0, 0, 1))
     s.add_prismatic(b2, b1, point=(0.70, 0.05, 0.05), axis=(1, 0, 0))
     s.finalize()

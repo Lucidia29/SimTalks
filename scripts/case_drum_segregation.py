@@ -32,8 +32,8 @@ import numpy as np
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_HERE))
 
-from simtalks.particle.engine import DemSim
-from simtalks.multibody import MbdSystem
+from simtalks.particle.engine import DEMSolver
+from simtalks.multibody import MBDSolver
 from simtalks.coupling.particle_mbd import ParticleMbdCoupling
 
 
@@ -76,7 +76,7 @@ OUT_DIR = os.path.join(os.path.dirname(_HERE), "docs", "report_t1_drum")
 def make_drum_mesh(R, L, n_sides):
     """Closed polygonal-prism: 2 caps + n_sides side rectangles, normals out.
 
-    Returns (vertices [N,3], faces [M,3]) suitable for DemSim meshes=[...].
+    Returns (vertices [N,3], faces [M,3]) suitable for DEMSolver meshes=[...].
     Axis aligned with z; z spans [-L/2, +L/2].
     """
     # ring vertices on the two caps
@@ -182,7 +182,7 @@ def build_case():
     mass = (4.0 / 3.0) * math.pi * (radii ** 3) * RHO
     v0 = np.zeros_like(x0)
 
-    sim = DemSim(
+    sim = DEMSolver(
         n=n, radius=radii, mass=mass,
         box_lo=(-2 * R_DRUM, -2 * R_DRUM, -L_DRUM),
         box_hi=(2 * R_DRUM, 2 * R_DRUM, L_DRUM),
@@ -196,10 +196,10 @@ def build_case():
         device="cpu")
     sim.set_state(x=x0, v=v0)
 
-    mbd = MbdSystem(gravity=(0.0, -G, 0.0), device=sim.device)
+    mbd = MBDSolver(gravity=(0.0, -G, 0.0), device=sim.device)
     drum = mbd.add_body(mass=1.0, inertia=np.diag([0.01] * 3), x=(0, 0, 0))
-    mbd.add_revolute(drum, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
-    mbd.add_angle_driver(drum, MbdSystem.GROUND, point=(0, 0, 0),
+    mbd.add_revolute(drum, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    mbd.add_angle_driver(drum, MBDSolver.GROUND, point=(0, 0, 0),
                          axis=(0, 0, 1), omega=OMEGA)
     mbd.finalize()
     cpl = ParticleMbdCoupling(mbd)

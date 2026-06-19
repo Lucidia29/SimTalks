@@ -2,15 +2,15 @@
 
 Interpretations of docs/result_format_spec.md used here:
 - Frame groups are named from 0001 upward; H5Reader.frame(i) is zero-based.
-- DemSim stores model as an int, but the result-file root attribute follows
+- DEMSolver stores model as an int, but the result-file root attribute follows
   the spec and stores "linear" or "hertz".
-- DemSim material tables use compact internal keys. HDF5 datasets use the spec
+- DEMSolver material tables use compact internal keys. HDF5 datasets use the spec
   names: table_e_star, table_g_star, table_beta, table_mu_s, table_mu_r.
-- DemSim does not expose material display names, so names are generated as
+- DEMSolver does not expose material display names, so names are generated as
   material_0 ... material_N.
-- DemSim.energy() exposes aggregate KE, contact PE, gravity PE, and total. The
+- DEMSolver.energy() exposes aggregate KE, contact PE, gravity PE, and total. The
   history group also includes spec-required rot_ke, computed from w and inertia.
-- DemSim does not expose contact counts through the public API; n_contacts is
+- DEMSolver does not expose contact counts through the public API; n_contacts is
   written as 0 to keep the v0.1 history schema stable.
 
 codex_005 done

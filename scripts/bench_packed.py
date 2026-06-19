@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 RHO = 2500.0
 R = 0.005
@@ -38,7 +38,7 @@ def main():
     x += rng.uniform(-0.2 * R, 0.2 * R, size=x.shape)
     box = (side + 2) * spacing
 
-    sim = DemSim(open_faces=(False,) * 6, n=args.n, radius=R, mass=mass,
+    sim = DEMSolver(open_faces=(False,) * 6, n=args.n, radius=R, mass=mass,
                  box_lo=(0.0, 0.0, 0.0), box_hi=(box, box * 2.0, box),
                  model="linear", kn=kn, cn=cn, ct=cn, mu=0.5, mu_r=0.1,
                  gravity=(0.0, -9.81, 0.0), device=args.device)

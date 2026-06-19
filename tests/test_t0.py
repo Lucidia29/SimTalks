@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pytest
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 
 RHO = 2500.0
 R = 0.01
@@ -26,7 +26,7 @@ def test_t0_1_free_fall():
     n_steps = 5000
     T = dt * n_steps
 
-    sim = DemSim(open_faces=(False,) * 6, 
+    sim = DEMSolver(open_faces=(False,) * 6,
         n=1, radius=R, mass=MASS,
         box_lo=(0.0, 0.0, 0.0), box_hi=(100.0, 100.0, 100.0),
         model="linear", kn=1e5, cn=0.0, mu=0.0, ct=0.0,
@@ -74,7 +74,7 @@ def test_t0_2_restitution_linear():
     # approach + contact (~pi/omega_d) + exit, with margin
     n_steps = int((gap / v0 + 2.0 * math.pi / omega_d) / dt)
 
-    sim = DemSim(open_faces=(False,) * 6, 
+    sim = DEMSolver(open_faces=(False,) * 6,
         n=1, radius=R, mass=MASS,
         box_lo=(0.0, 0.0, 0.0), box_hi=(1.0, 1.0, 1.0),
         model="linear", kn=kn, cn=cn, mu=0.0, ct=0.0,
@@ -107,7 +107,7 @@ def test_t0_3_hertz_impact():
     gap = 2e-4
     dt = 2e-6
 
-    sim = DemSim(open_faces=(False,) * 6, 
+    sim = DEMSolver(open_faces=(False,) * 6,
         n=2, radius=R, mass=MASS,
         box_lo=(0.0, 0.0, 0.0), box_hi=(1.0, 1.0, 1.0),
         model="hertz", e_star=e_star, beta=0.0, mu=0.0, ct=0.0,

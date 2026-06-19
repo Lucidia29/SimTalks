@@ -17,10 +17,10 @@ from __future__ import annotations
 
 __version__ = "0.1.0"
 
-# DEM-domain convenience aliases, resolved lazily (keeps `import simtalks` free of
-# the Warp runtime). DemSim is a legacy alias of DEMSolver (removed in R5b-7).
+# DEM-domain convenience symbols, resolved lazily (keeps `import simtalks` free of
+# the Warp runtime).
 _LAZY_FROM_PARTICLE = (
-    "DEMSolver", "DemSim", "stable_timestep",
+    "DEMSolver", "stable_timestep",
     "MODEL_LINEAR", "MODEL_HERTZ", "FIX_TRANSLATION", "FIX_ROTATION",
 )
 __all__ = ["__version__", *_LAZY_FROM_PARTICLE]

@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.solid import FemSolid
 from simtalks.coupling.particle_fem import FemCoupler, _fem_to_skin
 
@@ -54,7 +54,7 @@ def _column(a=0.02, H=0.04, nz=4, shift=(0.0, 0.0, 0.0)):
 
 
 def _sim(mesh, box=2.0):
-    sim = DemSim(n=1, radius=3e-3, mass=1e-4, box_lo=(-box, -box, -box),
+    sim = DEMSolver(n=1, radius=3e-3, mass=1e-4, box_lo=(-box, -box, -box),
                  box_hi=(box, box, box), model='hertz', e_star=1e6, nu=0.3,
                  beta=0.9, mu=0.0, open_faces=(False,) * 6, gravity=(0, 0, -9.81),
                  global_damping=5.0, meshes=[mesh], device=DEV)

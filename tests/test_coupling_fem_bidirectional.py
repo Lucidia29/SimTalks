@@ -11,7 +11,7 @@ import pytest
 wp = pytest.importorskip("warp")
 
 from simtalks.coupling.particle_fem import FemCoupler
-from simtalks.particle.engine import DemSim
+from simtalks.particle.engine import DEMSolver
 from simtalks.solid import FemSolid
 from scripts.fem_coupling_ref import column_mesh, hertz_normal_force, hertz_overlap_for_force
 
@@ -35,7 +35,7 @@ DT = 2.0e-6
 
 @dataclass(frozen=True)
 class CoupledRun:
-    sim: DemSim
+    sim: DEMSolver
     fem: FemSolid
     column: object
     coupler: FemCoupler
@@ -96,7 +96,7 @@ def _run_scene(*, bidirectional: bool) -> CoupledRun:
     column, mesh = _make_column_scene()
     initial_overlap = 1.02 * hertz_overlap_for_force(WEIGHT, radius=RADIUS, e_star=E_STAR)
     initial_y = RADIUS - initial_overlap
-    sim = DemSim(
+    sim = DEMSolver(
         n=1,
         radius=RADIUS,
         mass=PARTICLE_MASS,

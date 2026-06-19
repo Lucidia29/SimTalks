@@ -7,7 +7,7 @@ errors common to one formulation.
 """
 import numpy as np
 
-from simtalks.multibody import MbdSystem
+from simtalks.multibody import MBDSolver
 from scripts.mbd_ref import double_pendulum_reference
 
 G = 9.81
@@ -30,12 +30,12 @@ def test_t0_m4_double_pendulum_trajectory():
     u2 = np.array([np.sin(th2_0), -np.cos(th2_0), 0.0])
     tip1 = l1 * u1
 
-    s = MbdSystem(gravity=(0.0, -G, 0.0))
+    s = MBDSolver(gravity=(0.0, -G, 0.0))
     b1 = s.add_body(mass=m1, inertia=_rod_inertia(m1, l1, u1),
                     x=0.5 * l1 * u1)
     b2 = s.add_body(mass=m2, inertia=_rod_inertia(m2, l2, u2),
                     x=tip1 + 0.5 * l2 * u2)
-    s.add_revolute(b1, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    s.add_revolute(b1, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
     s.add_revolute(b2, b1, point=tip1, axis=(0, 0, 1))
     s.finalize()
     e0 = s.energy()["total"]

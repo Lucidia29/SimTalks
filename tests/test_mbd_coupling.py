@@ -12,8 +12,8 @@ Two layers of comparison:
 import numpy as np
 import warp as wp
 
-from simtalks.particle.engine import DemSim
-from simtalks.multibody import MbdSystem
+from simtalks.particle.engine import DEMSolver
+from simtalks.multibody import MBDSolver
 from simtalks.coupling.particle_mbd import ParticleMbdCoupling
 
 OMEGA = 10.0
@@ -56,7 +56,7 @@ def _particles():
 def _make_sim(mesh_omega, device):
     verts, faces = _box_mesh()
     x0, v0 = _particles()
-    sim = DemSim(
+    sim = DEMSolver(
         n=len(x0), radius=0.015, mass=0.01,
         box_lo=(-1.0, -1.0, -1.0), box_hi=(1.0, 1.0, 1.0),
         model="linear", kn=1.0e4, cn=2.0, kt=2857.0, ct=2.0, mu=0.4,
@@ -79,11 +79,11 @@ def test_t0_m5_drum_equivalence():
 
     # path B: MBD body, revolute + constant-speed driver, coupled skin
     sim_mbd = _make_sim(mesh_omega=0.0, device=dev)
-    mbd = MbdSystem(gravity=(0.0, -9.81, 0.0), device=dev)   # same device as sim
+    mbd = MBDSolver(gravity=(0.0, -9.81, 0.0), device=dev)   # same device as sim
     drum = mbd.add_body(mass=1.0, inertia=np.diag([0.01] * 3),
                         x=(0.0, 0.0, 0.0), w=(0.0, 0.0, OMEGA))
-    mbd.add_revolute(drum, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
-    mbd.add_angle_driver(drum, MbdSystem.GROUND, point=(0, 0, 0),
+    mbd.add_revolute(drum, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    mbd.add_angle_driver(drum, MBDSolver.GROUND, point=(0, 0, 0),
                          axis=(0, 0, 1), omega=OMEGA)
     mbd.finalize()
     cpl = ParticleMbdCoupling(mbd)
@@ -135,7 +135,7 @@ def test_t0_m6_static_load_feedback():
     faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int32)
     x0 = np.array([[d, r + 0.002, 0.0]])        # just above the plate
     v0 = np.zeros_like(x0)
-    sim = DemSim(
+    sim = DEMSolver(
         n=1, radius=r, mass=m, box_lo=(-1.0, -1.0, -1.0), box_hi=(1.0, 1.0, 1.0),
         model="linear", kn=1.0e4, cn=3.0, kt=2857.0, ct=2.0, mu=0.4,
         gravity=(0.0, -g, 0.0),
@@ -145,11 +145,11 @@ def test_t0_m6_static_load_feedback():
         device=dev)
     sim.set_state(x=x0, v=v0)
 
-    mbd = MbdSystem(gravity=(0.0, -g, 0.0), device=dev)
+    mbd = MBDSolver(gravity=(0.0, -g, 0.0), device=dev)
     plate = mbd.add_body(mass=1.0, inertia=np.diag([0.02, 0.02, 0.02]),
                          x=(0.0, 0.0, 0.0))      # COM on the hinge axis
-    mbd.add_revolute(plate, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
-    jd = mbd.add_angle_driver(plate, MbdSystem.GROUND, point=(0, 0, 0),
+    mbd.add_revolute(plate, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    jd = mbd.add_angle_driver(plate, MBDSolver.GROUND, point=(0, 0, 0),
                               axis=(0, 0, 1), omega=0.0)
     mbd.finalize()
     cpl = ParticleMbdCoupling(mbd)
@@ -188,7 +188,7 @@ def _coupled_pile_run(n_steps):
     faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int32)
     x0 = np.array([[-0.05, r + 0.002, 0.00], [0.00, r + 0.002, 0.02],
                    [0.05, r + 0.002, -0.02], [0.03, r + 0.05, 0.00]])
-    sim = DemSim(
+    sim = DEMSolver(
         n=len(x0), radius=r, mass=m, box_lo=(-1.0, -1.0, -1.0),
         box_hi=(1.0, 1.0, 1.0), model="linear", kn=1.0e4, cn=3.0, kt=2857.0,
         ct=2.0, mu=0.4, gravity=(0.0, -g, 0.0),
@@ -197,11 +197,11 @@ def _coupled_pile_run(n_steps):
                  "pivot": (0.0, 0.0, 0.0)}],
         device=dev)
     sim.set_state(x=x0, v=np.zeros_like(x0))
-    mbd = MbdSystem(gravity=(0.0, -g, 0.0), device=dev)
+    mbd = MBDSolver(gravity=(0.0, -g, 0.0), device=dev)
     plate = mbd.add_body(mass=1.0, inertia=np.diag([0.02, 0.02, 0.02]),
                          x=(0.0, 0.0, 0.0))
-    mbd.add_revolute(plate, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
-    mbd.add_angle_driver(plate, MbdSystem.GROUND, point=(0, 0, 0),
+    mbd.add_revolute(plate, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    mbd.add_angle_driver(plate, MBDSolver.GROUND, point=(0, 0, 0),
                          axis=(0, 0, 1), omega=0.0)
     mbd.finalize()
     cpl = ParticleMbdCoupling(mbd)
@@ -229,16 +229,16 @@ def test_coupling_determinism_bitwise():
 
 
 def test_coupling_device_mismatch_guard():
-    """bind() must reject an MbdSystem on a different device than the sim — on
+    """bind() must reject an MBDSolver on a different device than the sim — on
     CUDA that mismatch is a hard segfault inside the launch (foreign device
     pointer), which is how the GPU regression originally died. The guard turns
     it into a clear error. Forced here with a sentinel so it is deterministic
     on a CPU-only box (no second real device needed)."""
     import pytest
     sim = _make_sim(mesh_omega=0.0, device="cpu")
-    mbd = MbdSystem(gravity=(0.0, -9.81, 0.0), device="cpu")
+    mbd = MBDSolver(gravity=(0.0, -9.81, 0.0), device="cpu")
     drum = mbd.add_body(mass=1.0, inertia=np.diag([0.01] * 3), x=(0, 0, 0))
-    mbd.add_revolute(drum, MbdSystem.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
+    mbd.add_revolute(drum, MBDSolver.GROUND, point=(0, 0, 0), axis=(0, 0, 1))
     mbd.finalize()
     cpl = ParticleMbdCoupling(mbd)
     mbd.device = object()                  # sentinel: unequal to any wp.Device

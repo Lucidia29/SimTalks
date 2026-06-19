@@ -12,7 +12,7 @@ draft 1e-8 with reason recorded).
 """
 import numpy as np
 
-from simtalks.multibody import MbdSystem
+from simtalks.multibody import MBDSolver
 from scripts.mbd_ref import (
     pendulum_period,
     driven_pendulum_torque,
@@ -35,9 +35,9 @@ def _hinged_rod(theta0, length=1.0, mass=1.0):
     vertical in the xy-plane, at rest. Returns (system, body_id)."""
     d = length / 2.0
     u = np.array([np.sin(theta0), -np.cos(theta0), 0.0])
-    s = MbdSystem(gravity=(0.0, -G, 0.0))
+    s = MBDSolver(gravity=(0.0, -G, 0.0))
     b = s.add_body(mass=mass, inertia=_rod_inertia(mass, length, u), x=d * u)
-    s.add_revolute(b, MbdSystem.GROUND, point=(0.0, 0.0, 0.0),
+    s.add_revolute(b, MBDSolver.GROUND, point=(0.0, 0.0, 0.0),
                    axis=(0.0, 0.0, 1.0))
     return s, b
 
@@ -92,12 +92,12 @@ def test_t0_m2_driver_torque_multiplier():
     omega = 3.0
     u0 = np.array([0.0, -1.0, 0.0])
 
-    s = MbdSystem(gravity=(0.0, -G, 0.0))
+    s = MBDSolver(gravity=(0.0, -G, 0.0))
     b = s.add_body(mass=mass, inertia=_rod_inertia(mass, length, u0),
                    x=d * u0)
-    s.add_revolute(b, MbdSystem.GROUND, point=(0.0, 0.0, 0.0),
+    s.add_revolute(b, MBDSolver.GROUND, point=(0.0, 0.0, 0.0),
                    axis=(0.0, 0.0, 1.0))
-    jd = s.add_angle_driver(b, MbdSystem.GROUND, point=(0.0, 0.0, 0.0),
+    jd = s.add_angle_driver(b, MBDSolver.GROUND, point=(0.0, 0.0, 0.0),
                             axis=(0.0, 0.0, 1.0), omega=omega)
     s.finalize()
 
@@ -135,11 +135,11 @@ def test_t0_m2b_driver_inertial_torque():
     driver multiplier is exactly the axial torque needed: I_zz * accel."""
     izz, accel = 0.2, 2.0
     inertia = np.diag([0.3, 0.5, izz])          # drive z; izz != ixx, iyy
-    s = MbdSystem(gravity=(0.0, 0.0, 0.0))
+    s = MBDSolver(gravity=(0.0, 0.0, 0.0))
     b = s.add_body(mass=1.0, inertia=inertia, x=(0.0, 0.0, 0.0))
-    s.add_revolute(b, MbdSystem.GROUND, point=(0.0, 0.0, 0.0),
+    s.add_revolute(b, MBDSolver.GROUND, point=(0.0, 0.0, 0.0),
                    axis=(0.0, 0.0, 1.0))
-    jd = s.add_angle_driver(b, MbdSystem.GROUND, point=(0.0, 0.0, 0.0),
+    jd = s.add_angle_driver(b, MBDSolver.GROUND, point=(0.0, 0.0, 0.0),
                             axis=(0.0, 0.0, 1.0), omega=0.0, accel=accel)
     s.finalize()
 

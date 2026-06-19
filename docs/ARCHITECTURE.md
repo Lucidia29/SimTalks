@@ -42,7 +42,7 @@ simtalks/
 │   └─ adapters/      Gmsh / Netgen / 商业 mesher
 │
 │  ── L1 入口 / 编排(框架公开面;只对 Solver ABI 编程)──
-├─ schema.py   Scene + CalibrationSpec(正/逆 孪生 schema)
+├─ schema.py   Scene + InverseSpec(正/逆 孪生 schema)
 ├─ forward.py  正向求解(run_scene → 多域编排/分派)      [原 runner.py]
 ├─ inverse.py  逆向求解(run_calibration / compute_gradient) [原 calibration.py]
 ├─ mcp_server.py  agent/MCP 接口
@@ -73,7 +73,7 @@ simtalks/
 3. **域内模块 = 方法/组件描述名**:`fem_explicit` · `mpm` · `mac`。
 4. **主求解器类 = `<方法>Solver`**:`DEMSolver`(particle)· `MPMSolver`/`FEMSolver`(solid)· `MACSolver`(fluid)· `MBDSolver`(multibody)。**去掉 "Sim"**。
 5. **公开 API 从域包根暴露**:`from simtalks.particle import DEMSolver`。
-6. **正/逆对称**:`forward.py` / `inverse.py`(镜像 Scene / CalibrationSpec 孪生 schema)。
+6. **正/逆对称**:`forward.py` / `inverse.py`(镜像 Scene / InverseSpec 孪生 schema)。
 7. **耦合 = `coupling/<域A>_<域B>.py`**,域名固定字母序(`particle_fluid`,非 `fluid_particle`)。
 8. **可微归域**:每域内自带 `diff.py`/`adjoint.py`(域 = 正向+梯度自洽);中央 `adjoint/` 解散进各域;跨域逆编排留 L1 `inverse.py`。
 

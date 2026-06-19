@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import warp as wp
 
-from simtalks.particle.engine import DemSim, WALLS_ALL
+from simtalks.particle.engine import DEMSolver, WALLS_ALL
 from simtalks.core.plugins import FieldPlugin, add_field
 
 
@@ -16,7 +16,7 @@ MASS = 4.0 / 3.0 * math.pi * R**3 * RHO
 
 
 def _box_sim(n=2, **kw):
-    return DemSim(
+    return DEMSolver(
         n=n, radius=R, mass=MASS,
         box_lo=(0, 0, 0), box_hi=(1, 1, 1),
         model="linear", kn=1e5, cn=0.0, mu=0.0,
@@ -123,7 +123,7 @@ def test_hook_ordering_post_force_before_integrate():
     sim = _box_sim(n=1)
     sim.set_state(x=[[0.5, 0.9, 0.5]], v=[[0, 0, 0]])
     # gravity will create a force
-    sim2 = DemSim(
+    sim2 = DEMSolver(
         n=1, radius=R, mass=MASS,
         box_lo=(0, 0, 0), box_hi=(1, 1, 1),
         model="linear", kn=1e5, cn=0.0, mu=0.0,
