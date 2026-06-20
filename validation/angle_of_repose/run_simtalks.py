@@ -43,6 +43,9 @@ def main():
     ap.add_argument("--max-n", type=int, default=2_000_000, help="safety cap on particle count")
     ap.add_argument("--packing", default=os.path.join(HERE, "results", "rocky", "packing.csv"),
                     help="shared packed-grid CSV (the SAME file Rocky imports) for identical init")
+    ap.add_argument("--mu-r", type=float, default=0.01, help="rolling resistance coeff (PP & PW)")
+    ap.add_argument("--rolling", default="cdt", choices=["cdt", "epsd"],
+                    help="cdt=dynamic constant torque; epsd=spring (holds static configs)")
     ap.add_argument("--out", default=os.path.join(HERE, "results", "simtalks"))
     args = ap.parse_args()
 
@@ -62,10 +65,10 @@ def main():
     RHO_P, E_P, NU_P = 2678.0, 5.98e7, 0.3
     E_W, NU_W = 1.82e11, 0.3
     materials = [
-        {"E": E_P, "nu": NU_P, "beta": _beta(0.10), "mu": 0.545, "mu_r": 0.01},  # 0 particle (PP)
-        {"E": E_W, "nu": NU_W},                                                   # 1 wall
+        {"E": E_P, "nu": NU_P, "beta": _beta(0.10), "mu": 0.545, "mu_r": args.mu_r},  # 0 particle (PP)
+        {"E": E_W, "nu": NU_W},                                                        # 1 wall
     ]
-    pair_overrides = {(0, 1): {"be": _beta(0.20), "mus": 0.50, "mur": 0.01}}      # PW
+    pair_overrides = {(0, 1): {"be": _beta(0.20), "mus": 0.50, "mur": args.mu_r}}      # PW
 
     r = args.radius
     mass = 4.0 / 3.0 * math.pi * r ** 3 * RHO_P
@@ -85,7 +88,7 @@ def main():
     box_hi = (0.41, 0.41, 0.85)
     sim = DEMSolver(
         n=N, radius=r, mass=mass, box_lo=box_lo, box_hi=box_hi,
-        model="hertz_md", rolling_model="cdt",          # full Mindlin-Deresiewicz == Rocky
+        model="hertz_md", rolling_model=args.rolling,    # full Mindlin-Deresiewicz == Rocky
         materials=materials, mat=np.zeros(N, np.int32),
         wall_material=1, pair_overrides=pair_overrides,
         meshes=[{"vertices": plate_v, "faces": plate_f, "material": 1},   # mesh 0 = plate
@@ -139,7 +142,7 @@ def main():
             "dt": dt, "sim_time": float(sim.time), "wall_clock_s": wall,
             "device": str(sim.device), "precision": "fp32",
             "particle_radius": r, "particle_diameter": 2 * r,
-            "model": "hertz_md", "rolling": "cdt", "init": "shared_packing"}
+            "model": "hertz_md", "rolling": args.rolling, "init": "shared_packing"}
     with open(os.path.join(args.out, "meta.json"), "w") as f:
         json.dump(meta, f, indent=2)
 

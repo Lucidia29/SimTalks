@@ -10,7 +10,7 @@ import json
 import os
 
 BASE = r'C:\_Projects\SimTalks\validation\angle_of_repose'
-OUTDIR = os.path.join(BASE, 'results', 'rocky')
+OUTDIR = os.environ.get('REPOSE_DIR', os.path.join(BASE, 'results', 'rocky'))
 PROJ = os.path.join(OUTDIR, 'repose_cpu.rocky')
 
 
