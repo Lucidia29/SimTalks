@@ -26,19 +26,22 @@ args, _ = parser.parse_known_args()
 # __file__-relative paths resolve under Rocky's install. Hardcode the case dir.
 BASE = r'C:\_Projects\SimTalks\validation\angle_of_repose'
 GEOM = os.path.join(BASE, 'geometry')
-PACKING = os.path.join(BASE, 'results', 'rocky', 'packing.csv')   # shared grid (mu_r-independent)
+# shared packed grid; REPOSE_PACKING lets a GPU large-scale run point at a big packing
+PACKING = os.environ.get('REPOSE_PACKING', os.path.join(BASE, 'results', 'rocky', 'packing.csv'))
 OUTDIR = os.environ.get('REPOSE_DIR', os.path.join(BASE, 'results', 'rocky'))
 PROJECT = os.path.join(OUTDIR, 'repose_cpu.rocky')
 
-# --- parameters (SPEC §2-4; dev r=6mm) ---
-R_P = 0.006
+# --- parameters (SPEC §2-4; dev r=6mm, full r=1mm via REPOSE_RADIUS) ---
+R_P = float(os.environ.get('REPOSE_RADIUS', '0.006'))   # 0.006 dev, 0.001 GPU full
 D_P = 2 * R_P
 RHO_P, E_P, NU_P = 2678.0, 5.98e7, 0.3
 RHO_W, E_W, NU_W = 7800.0, 1.82e11, 0.3
-_MU_R = float(os.environ.get('REPOSE_MU_R', '0.01'))   # case 01=0.01, 01b=0.3
+_MU_R = float(os.environ.get('REPOSE_MU_R', '0.01'))   # case 01=0.01, 01b=0.3, settling=0
 PP_E, PP_MU, PP_ROLL = 0.10, 0.545, _MU_R
 PW_E, PW_MU, PW_ROLL = 0.20, 0.50, _MU_R
-DURATION, DT, OUT_INT = float(os.environ.get('REPOSE_DURATION', '1.0')), 1.5e-5, 0.05
+# DT must shrink with radius (Rayleigh ~ r); set REPOSE_DT to match the SimTalks run.
+DURATION, DT, OUT_INT = (float(os.environ.get('REPOSE_DURATION', '1.0')),
+                         float(os.environ.get('REPOSE_DT', '1.5e-5')), 0.05)
 LIFT_V, LIFT_START, LIFT_STOP = 0.75, 0.30, 0.70   # settle 0.3s, then lift 0.4s
 _NO_LIFT = os.environ.get('REPOSE_NO_LIFT', '') not in ('', '0')   # Phase B: settle-only
 
@@ -138,7 +141,7 @@ solver.SetSimulationDuration(DURATION, 's')
 if hasattr(solver, 'SetUseFixedTimestep'):
     solver.SetUseFixedTimestep(True)
 solver.SetFixedTimestep(DT, 's'); solver.SetTimeInterval(OUT_INT, 's')
-solver.SetSimulationTarget('CPU')
+solver.SetSimulationTarget(os.environ.get('REPOSE_TARGET', 'CPU').upper())   # CPU | GPU
 if hasattr(solver, 'SetNumProcessors'):
     solver.SetNumProcessors(args.cores)
 if hasattr(solver, 'SetSimulationPrecision'):

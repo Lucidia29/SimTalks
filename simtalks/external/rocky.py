@@ -58,6 +58,7 @@ class RockyDEM:
         self.export_script = s.get("export_script", os.path.join(_CASE, "export_rocky.py"))
         self.packing = s.get("packing", _SHARED_PACKING)
         self.device = s.get("device", "cpu")
+        self._gpu = ("gpu" in self.device.lower()) or ("cuda" in self.device.lower())
         self.ncpus = int(s.get("ncpus", 6))
         self.mu_r = float(s.get("mu_r", 0.01))
         self.timeout = int(s.get("timeout_s", 1800))
@@ -140,7 +141,8 @@ class RockyDEM:
     def _rocky(self, *args, errlog: str) -> None:
         # Rocky's headless exit code is unreliable (benign Close error on teardown);
         # success is judged by output artifacts downstream, not returncode.
-        env = dict(os.environ, REPOSE_MU_R=str(self.mu_r), REPOSE_DIR=self.work_dir)
+        env = dict(os.environ, REPOSE_MU_R=str(self.mu_r), REPOSE_DIR=self.work_dir,
+                   REPOSE_TARGET=("GPU" if self._gpu else "CPU"))
         env.update({k: str(v) for k, v in self.spec.get("env", {}).items()})   # e.g. REPOSE_NO_LIFT
         subprocess.run([self.rocky_exe, "--headless", *args,
                         "--redirect-error", os.path.join(self.work_dir, errlog)],
@@ -167,12 +169,14 @@ class RockyDEM:
             elif os.path.exists(p):
                 os.remove(p)
 
-        nc = str(self.ncpus)
-        self._rocky("--script", self.build_script, "--ncpus", nc, errlog="build_err.log")
+        # GPU: --use-gpu (also sets REPOSE_TARGET=GPU via env so the build picks GPU);
+        # CPU: --ncpus N. (--use-gpu value untested here — adjust on the GPU box if needed.)
+        dev = ["--use-gpu", "1"] if self._gpu else ["--ncpus", str(self.ncpus)]
+        self._rocky("--script", self.build_script, *dev, errlog="build_err.log")
         if not os.path.exists(proj):
             raise RuntimeError(f"Rocky build produced no .rocky — see {wd}/build_err.log")
         _t = time.time()
-        self._rocky("--simulate", proj, "--ncpus", nc, errlog="sim_err.log")
+        self._rocky("--simulate", proj, *dev, errlog="sim_err.log")
         self.sim_wall = time.time() - _t
         self._rocky("--script", self.export_script, errlog="export_err.log")
         if not os.path.exists(npz):
