@@ -44,6 +44,8 @@ def main():
     ap.add_argument("--packing", default=os.path.join(HERE, "results", "rocky", "packing.csv"),
                     help="shared packed-grid CSV (the SAME file Rocky imports) for identical init")
     ap.add_argument("--mu-r", type=float, default=0.01, help="rolling resistance coeff (PP & PW)")
+    ap.add_argument("--settle-only", action="store_true",
+                    help="Phase B: settle the packed grid into a bed, NO lift; report bed metrics")
     ap.add_argument("--rolling", default="cdt", choices=["cdt", "epsd"],
                     help="cdt=dynamic constant torque; epsd=spring (holds static configs)")
     ap.add_argument("--out", default=os.path.join(HERE, "results", "simtalks"))
@@ -115,20 +117,20 @@ def main():
             break
     print(f"  settled t={sim.time:.3f}s steps={nstep} vmax={max_speed():.3f}")
 
-    # --- phase 2: lift cylinder +Z 0.75 m/s for 0.4 s ---
-    print("[phase2] lift cylinder")
-    sim.set_mesh_motion(velocity=(0.0, 0.0, 0.75), index=CYL)
-    t_lift = sim.time
-    while sim.time - t_lift < 0.4:
-        sim.step(dt); nstep += 1
-
-    # --- phase 3: stop + final settle ---
-    print("[phase3] stop + final settle")
-    sim.set_mesh_motion(velocity=(0.0, 0.0, 0.0), index=CYL)
-    for _ in range(2_000_000):
-        sim.step(dt); nstep += 1
-        if nstep % 500 == 0 and max_speed() < settle_v:
-            break
+    if not args.settle_only:
+        # --- phase 2: lift cylinder +Z 0.75 m/s for 0.4 s ---
+        print("[phase2] lift cylinder")
+        sim.set_mesh_motion(velocity=(0.0, 0.0, 0.75), index=CYL)
+        t_lift = sim.time
+        while sim.time - t_lift < 0.4:
+            sim.step(dt); nstep += 1
+        # --- phase 3: stop + final settle ---
+        print("[phase3] stop + final settle")
+        sim.set_mesh_motion(velocity=(0.0, 0.0, 0.0), index=CYL)
+        for _ in range(2_000_000):
+            sim.step(dt); nstep += 1
+            if nstep % 500 == 0 and max_speed() < settle_v:
+                break
     wall = time.time() - t0
     print(f"  final t={sim.time:.3f}s total_steps={nstep} vmax={max_speed():.3f} wall={wall:.1f}s")
 
@@ -136,20 +138,35 @@ def main():
     x, _ = sim.get_state()
     act = (sim.flags.numpy() & INACTIVE) == 0
     xyz = np.asarray(x)[act]
+    n_active = int(act.sum())
     os.makedirs(args.out, exist_ok=True)
     np.savez_compressed(os.path.join(args.out, "particles_final.npz"), xyz=xyz)
-    meta = {"code": "simtalks", "n_particles": int(act.sum()), "n_steps": nstep,
+    p_steps = n_active * nstep / max(wall, 1e-9)
+    meta = {"code": "simtalks", "n_particles": n_active, "n_steps": nstep,
             "dt": dt, "sim_time": float(sim.time), "wall_clock_s": wall,
-            "device": str(sim.device), "precision": "fp32",
+            "device": str(sim.device), "precision": "fp32", "p_steps_per_s": p_steps,
             "particle_radius": r, "particle_diameter": 2 * r,
-            "model": "hertz_md", "rolling": args.rolling, "init": "shared_packing"}
-    with open(os.path.join(args.out, "meta.json"), "w") as f:
-        json.dump(meta, f, indent=2)
+            "model": "hertz_md", "rolling": args.rolling, "init": "shared_packing",
+            "mode": "settle" if args.settle_only else "repose"}
 
-    res = repose_angle(xyz, 2 * r)
-    print(f"[result] repose angle = {res['angle_deg']:.2f} deg  "
-          f"(R^2={res['r2']:.3f}, H={res['H']*1e3:.0f}mm, N_active={meta['n_particles']}, "
-          f"{nstep} steps in {wall:.1f}s = {meta['n_particles']*nstep/max(wall,1e-9):.2e} p-steps/s)")
+    if args.settle_only:
+        # settled bed in the cylinder (R = inner radius from geometry)
+        z = xyz[:, 2]
+        H_bed = float(np.percentile(z, 99)) + r       # bed top (99th pct + radius)
+        V_solid = n_active * (4.0 / 3.0 * math.pi * r ** 3)
+        phi = float(V_solid / (math.pi * R * R * max(H_bed, 1e-9)))
+        meta.update({"H_bed": H_bed, "packing_fraction": phi})
+        with open(os.path.join(args.out, "meta.json"), "w") as f:
+            json.dump(meta, f, indent=2)
+        print(f"[settle] H_bed={H_bed*1e3:.1f}mm  phi={phi:.3f}  N={n_active}  "
+              f"{nstep} steps in {wall:.1f}s = {p_steps:.2e} p-steps/s")
+    else:
+        with open(os.path.join(args.out, "meta.json"), "w") as f:
+            json.dump(meta, f, indent=2)
+        res = repose_angle(xyz, 2 * r)
+        print(f"[result] repose angle = {res['angle_deg']:.2f} deg  "
+              f"(R^2={res['r2']:.3f}, H={res['H']*1e3:.0f}mm, N_active={n_active}, "
+              f"{nstep} steps in {wall:.1f}s = {p_steps:.2e} p-steps/s)")
 
 
 if __name__ == "__main__":

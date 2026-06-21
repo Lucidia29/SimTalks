@@ -83,11 +83,18 @@ if act is not None and act.size == xyz.shape[0]:
 xyz = xyz.reshape(-1, 3)
 
 np.savez_compressed(os.path.join(OUTDIR, 'particles_final.npz'), xyz=xyz)
+_mu_r = float(os.environ.get('REPOSE_MU_R', '0.01'))
+_no_lift = os.environ.get('REPOSE_NO_LIFT', '') not in ('', '0')
+_dur = float(os.environ.get('REPOSE_DURATION', '1.0'))
+# wall_clock is NOT recorded here (export runs in a separate process); the framework
+# adapter (simtalks/external/rocky.py) times the --simulate step for throughput.
 meta = {'code': 'rocky', 'n_particles': int(xyz.shape[0]),
-        'n_steps': int(round(1.0 / 1.5e-5)), 'dt': 1.5e-5, 'sim_time': 1.0,
-        'wall_clock_s': 62.0, 'device': 'cpu', 'precision': 'double',
+        'n_steps': int(round(_dur / 1.5e-5)), 'dt': 1.5e-5, 'sim_time': _dur,
+        'device': 'cpu', 'precision': 'double', 'mu_r': _mu_r,
+        'mode': 'settle' if _no_lift else 'repose',
         'particle_radius': 0.006, 'particle_diameter': 0.012,
-        'note': 'Rocky v251/rocky30, CPU x6; packed grid + settle + lift 0.75m/s/0.4s'}
+        'note': 'Rocky v251/rocky30 CPU; packed grid (AddCustomInput) + '
+                + ('settle-only' if _no_lift else 'settle + lift 0.75m/s/0.4s')}
 with open(os.path.join(OUTDIR, 'meta.json'), 'w') as f:
     json.dump(meta, f, indent=2)
 log(f'EXPORT OK -> particles_final.npz  n={xyz.shape[0]}  (z range '

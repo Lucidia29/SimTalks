@@ -29,6 +29,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 from typing import Optional
 
 import numpy as np
@@ -64,6 +65,7 @@ class RockyDEM:
         self._xyz: Optional[np.ndarray] = None
         self._meta: dict = {}
         self._time = 0.0
+        self.sim_wall: Optional[float] = None   # wall-clock of the --simulate step (throughput)
 
     # --- ABI: Solver -------------------------------------------------------
     @classmethod
@@ -139,6 +141,7 @@ class RockyDEM:
         # Rocky's headless exit code is unreliable (benign Close error on teardown);
         # success is judged by output artifacts downstream, not returncode.
         env = dict(os.environ, REPOSE_MU_R=str(self.mu_r), REPOSE_DIR=self.work_dir)
+        env.update({k: str(v) for k, v in self.spec.get("env", {}).items()})   # e.g. REPOSE_NO_LIFT
         subprocess.run([self.rocky_exe, "--headless", *args,
                         "--redirect-error", os.path.join(self.work_dir, errlog)],
                        env=env, cwd=self.work_dir, capture_output=True,
@@ -168,7 +171,9 @@ class RockyDEM:
         self._rocky("--script", self.build_script, "--ncpus", nc, errlog="build_err.log")
         if not os.path.exists(proj):
             raise RuntimeError(f"Rocky build produced no .rocky — see {wd}/build_err.log")
+        _t = time.time()
         self._rocky("--simulate", proj, "--ncpus", nc, errlog="sim_err.log")
+        self.sim_wall = time.time() - _t
         self._rocky("--script", self.export_script, errlog="export_err.log")
         if not os.path.exists(npz):
             raise RuntimeError(f"Rocky export produced no particles_final.npz — see {wd}/export_err.log")

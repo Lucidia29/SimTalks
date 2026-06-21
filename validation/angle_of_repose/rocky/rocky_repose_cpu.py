@@ -38,8 +38,9 @@ RHO_W, E_W, NU_W = 7800.0, 1.82e11, 0.3
 _MU_R = float(os.environ.get('REPOSE_MU_R', '0.01'))   # case 01=0.01, 01b=0.3
 PP_E, PP_MU, PP_ROLL = 0.10, 0.545, _MU_R
 PW_E, PW_MU, PW_ROLL = 0.20, 0.50, _MU_R
-DURATION, DT, OUT_INT = 1.0, 1.5e-5, 0.05
+DURATION, DT, OUT_INT = float(os.environ.get('REPOSE_DURATION', '1.0')), 1.5e-5, 0.05
 LIFT_V, LIFT_START, LIFT_STOP = 0.75, 0.30, 0.70   # settle 0.3s, then lift 0.4s
+_NO_LIFT = os.environ.get('REPOSE_NO_LIFT', '') not in ('', '0')   # Phase B: settle-only
 
 
 def log(m):
@@ -119,11 +120,14 @@ plate.SetName('BasePlate'); plate.SetMaterial('Wall Material')
 cyl = study.ImportWall(os.path.join(GEOM, 'geometry_cylinder.stl'))[0]
 cyl.SetName('Cylinder'); cyl.SetMaterial('Wall Material')
 
-log('cylinder lift motion...')
-mot = study.GetMotionFrameSource().NewFrame(); mot.SetName('Lift')
-mot.AddTranslationMotion(start_time=(LIFT_START, 's'), stop_time=(LIFT_STOP, 's'),
-                         velocity=((0.0, 0.0, LIFT_V), 'm/s'))
-mot.ApplyTo(cyl)
+if not _NO_LIFT:
+    log('cylinder lift motion...')
+    mot = study.GetMotionFrameSource().NewFrame(); mot.SetName('Lift')
+    mot.AddTranslationMotion(start_time=(LIFT_START, 's'), stop_time=(LIFT_STOP, 's'),
+                             velocity=((0.0, 0.0, LIFT_V), 'm/s'))
+    mot.ApplyTo(cyl)
+else:
+    log('settle-only (Phase B): no lift motion')
 
 log(f'packed input from {PACKING}')
 ci = study.GetParticleInputCollection().AddCustomInput()
