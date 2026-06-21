@@ -1,0 +1,55 @@
+{
+  "params": {
+    "R": 0.01,
+    "rho": 2500.0,
+    "mass": 0.010471975511965978,
+    "e_star": 10000000.0,
+    "r_eff_pp": 0.005,
+    "note": "model=hertz, e_star passed directly; beta from -ln(e)/sqrt(ln^2 e+pi^2); Tsuji damping F_d=-2 sqrt(5/6) beta sqrt(m_eff S_n) v_n, S_n=2 E* sqrt(r_eff delta)"
+  },
+  "hertz_static_force": [
+    {
+      "delta": 1e-06,
+      "Fx_abs": 0.0009039089782163501,
+      "F_norm": 0.0009039089782163501
+    },
+    {
+      "delta": 5e-06,
+      "Fx_abs": 0.010621403343975544,
+      "F_norm": 0.010621403343975544
+    },
+    {
+      "delta": 1e-05,
+      "Fx_abs": 0.02982499450445175,
+      "F_norm": 0.02982499450445175
+    },
+    {
+      "delta": 2e-05,
+      "Fx_abs": 0.08442851901054382,
+      "F_norm": 0.08442851901054382
+    }
+  ],
+  "hertz_impact": {
+    "delta_max": 0.0005453117191791534,
+    "t_c": 0.001604,
+    "dt": 2e-06
+  },
+  "restitution_tsuji": {
+    "0.3": 0.39689117670059204,
+    "0.5": 0.5502060651779175,
+    "0.7": 0.7182371020317078,
+    "0.9": 0.90206378698349
+  },
+  "restitution_linear": {
+    "e_sim": 0.7438534498214722,
+    "kn": 100000.0,
+    "cn": 6.472086375185665,
+    "zeta": 0.1
+  },
+  "head_on_two_sphere": {
+    "vrel_in": 1.0,
+    "vrel_out": 0.5501578450202942,
+    "e_rel": 0.5501578450202942,
+    "momentum_drift": 0.0
+  }
+}

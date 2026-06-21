@@ -1,21 +1,30 @@
-"""Restitution gate for the Hertz normal contact (simtalks/particle/engine.py contact_response).
+"""Restitution gate for the Hertz normal contact (simtalks/particle/engine.py).
 
-A binary collision must realise the damping prescribed by the STANDARD Tsuji /
-EDEM Hertz-Mindlin form:
+The coefficient of restitution is measured at SEPARATION — v_out/v_in, the
+velocity AFTER contact ends — NOT the peak velocity during contact. With the
+standard Tsuji / EDEM Hertz damping
 
-    F_damp = -2*sqrt(5/6) * beta * sqrt(m_eff * S_n) * v_n,   S_n = 2 E* sqrt(R delta)
+    F_damp = -2*sqrt(5/6) * beta * sqrt(m_eff * S_n) * v_n,   S_n = 2 E* sqrt(R delta),
+    beta = -ln(e)/sqrt(ln^2 e + pi^2),
 
-with beta = -ln(e)/sqrt(ln^2 e + pi^2). NOTE: applied to the *nonlinear* Hertz
-spring, this beta does NOT reproduce e exactly (a known DEM convention quirk —
-e.g. input e=0.30 realises e_eff~0.40, velocity-independent); EDEM/LIGGGHTS share
-this. So we do NOT assert e_eff == e. Instead we assert ST matches an INDEPENDENT
-1D integration of the same standard law (an implementation check that locks the
-prefactor + stiffness), plus velocity-independence.
+the realised separation restitution equals the input e. The form is designed to,
+and does — verified here against an independent 1D integration of the same law,
+and (blind) by an external numerical audit + scripts/kharaz_oblique._normal_restitution.
 
-Regression context: ST previously used F_damp = -beta*sqrt(m_eff*k_hz)*v_n with
-the SECANT stiffness k_hz=4/3 E* sqrt(R delta) and no prefactor -> 0.4472x too
-weak -> e_eff~0.63 for input e=0.30 (a real, long-hidden bug). This test would
-have caught it (the reference predicts ~0.40, ST gave ~0.63).
+CORRECTION (2026-06-21): an earlier version measured vmax (peak rebound velocity
+*during* contact) instead of v_out (separation velocity). Damping during late
+rebound makes vmax > v_out — more so at low e — so it read e.g. e=0.30 -> 0.40 and
+was mis-described as an "e_eff != e_in Hertz quirk". That quirk does not exist: a
+blind Codex audit + validation/dem_micro/verify_restitution.py show v_out == e_in
+exactly (0.30->0.2995, 0.50->0.4999, ...). The solver was always correct; the test's
+measurement (and its docstring) were wrong. This is the self-consistent-error class
+the 2-model loop exists to catch (the old internal reference also used vmax, so the
+test passed against its own mistake).
+
+Regression context: ST once used F_damp = -beta*sqrt(m_eff*k_hz)*v_n with the SECANT
+stiffness k_hz=4/3 E* sqrt(R delta) and no 2*sqrt(5/6) prefactor -> ~0.45x too weak
+-> realised restitution too high (too bouncy). Asserting v_out == e_in catches that
+class of bug directly.
 """
 import math
 
@@ -39,61 +48,69 @@ def _dt():
 
 
 def _st_restitution(e_in, vimp=1.0):
-    """ST DEMSolver: one sphere bounces off the floor, no gravity, no friction."""
+    """ST DEMSolver: one sphere bounces off the floor; return v_out/v_in measured at
+    SEPARATION. No gravity/friction -> velocity is constant once contact ends."""
     beta = _beta(e_in)
     mass = 4.0 / 3.0 * math.pi * R ** 3 * RHO
     mats = [{"E": E, "nu": NU, "beta": beta, "mu": 0.0, "mu_r": 0.0}]
-    sim = DEMSolver(n=1, radius=R, mass=mass, box_lo=(0, 0, 0), box_hi=(0.1, 0.1, 0.1),
-                 model="hertz", materials=mats, mat=np.zeros(1, np.int32),
-                 wall_material=0, open_faces=(False,) * 6, gravity=(0, 0, 0))
-    sim.set_state(x=np.array([[0.05, R + 1e-6, 0.05]], float),
+    sim = DEMSolver(n=1, radius=R, mass=mass, box_lo=(0, 0, 0), box_hi=(0.2, 0.2, 0.2),
+                    model="hertz", materials=mats, mat=np.zeros(1, np.int32),
+                    wall_material=0, open_faces=(False,) * 6, gravity=(0, 0, 0))
+    sim.set_state(x=np.array([[0.1, R + 1e-6, 0.1]], float),
                   v=np.array([[0.0, -vimp, 0.0]], float), w=np.zeros((1, 3)))
-    dt, vmax = _dt(), -vimp
-    for _ in range(6000):
+    dt = _dt()
+    in_contact = False
+    for _ in range(8000):
         sim.step(dt)
-        _, v = sim.get_state()
-        vmax = max(vmax, float(v[0, 1]))
-    return vmax / vimp
+        x, v = sim.get_state()
+        if R - x[0, 1] > 0.0:
+            in_contact = True
+        elif in_contact and v[0, 1] > 0.0:      # just separated, moving up
+            break
+    else:
+        raise AssertionError("sphere did not separate within the step budget")
+    _, v = sim.get_state()
+    return float(v[0, 1]) / vimp
 
 
 def _reference_restitution(e_in, vimp=1.0):
-    """Independent semi-implicit-Euler integration of the SAME standard law:
-    m dv/dt = k_hz*delta - 2*sqrt(5/6)*beta*sqrt(m*S_n)*v   (sphere-on-plane,
-    m_eff=m, r_eff=R). Pure Python, no Warp — a separate code path from the kernel."""
+    """Independent 1D integration of the SAME standard law, also read at separation
+    (v_out). Pure Python, separate code path from the Warp kernel."""
     e_star = E / (1.0 - NU * NU)
     m = 4.0 / 3.0 * math.pi * R ** 3 * RHO
     beta = _beta(e_in)
-    dt, y, v, vmax = _dt(), R + 1e-6, -vimp, -vimp
-    for _ in range(6000):
+    dt, y, v = _dt(), R + 1e-6, -vimp
+    in_contact = False
+    for _ in range(8000):
         delta = R - y
         if delta > 0.0:
+            in_contact = True
             sq = math.sqrt(R * delta)
             k_hz = 4.0 / 3.0 * e_star * sq
             s_n = 2.0 * e_star * sq
             fn = k_hz * delta - 2.0 * math.sqrt(5.0 / 6.0) * beta * math.sqrt(m * s_n) * v
-            v += (fn / m) * dt          # semi-implicit Euler (v then x), like ST
+            v += (fn / m) * dt          # semi-implicit Euler (v then x)
+        elif in_contact and v > 0.0:
+            break
         y += v * dt
-        vmax = max(vmax, v)
-    return vmax / vimp
+    else:
+        raise AssertionError("reference sphere did not separate within the step budget")
+    return v / vimp
 
 
 @pytest.mark.parametrize("e_in", [0.3, 0.5, 0.7, 0.9])
-def test_hertz_damping_matches_standard_form(e_in):
-    """ST's realised restitution matches an independent integration of the
-    standard Tsuji/EDEM Hertz-Mindlin damping (locks prefactor + S_n stiffness)."""
+def test_hertz_restitution_realizes_input_e(e_in):
+    """Separation restitution v_out/v_in equals the input e (standard Tsuji Hertz
+    form realises its target), and matches an independent integration of the law."""
     e_st = _st_restitution(e_in)
     e_ref = _reference_restitution(e_in)
-    assert abs(e_st - e_ref) < 0.02, (
-        f"input e={e_in}: ST e_eff={e_st:.4f} vs reference {e_ref:.4f}")
+    assert abs(e_st - e_in) < 0.01, (
+        f"e_in={e_in}: ST separation restitution v_out/v_in={e_st:.4f} != e_in")
+    assert abs(e_st - e_ref) < 0.01, (
+        f"e_in={e_in}: ST {e_st:.4f} vs independent integration {e_ref:.4f}")
 
 
 def test_hertz_restitution_velocity_independent():
     """The standard form gives velocity-independent restitution."""
-    es = [_st_restitution(0.4, vimp=v) for v in (0.5, 1.0, 2.0)]
-    assert max(es) - min(es) < 0.02, f"e_eff varies with impact speed: {es}"
-
-
-def test_hertz_damping_not_underdamped_regression():
-    """Guard the specific bug: the old secant/no-prefactor damping realised
-    e_eff~0.63 for input e=0.30. The fixed form must be far below that."""
-    assert _st_restitution(0.3) < 0.50
+    es = [_st_restitution(0.5, vimp=v) for v in (0.5, 1.0, 2.0)]
+    assert max(es) - min(es) < 0.01, f"restitution varies with impact speed: {es}"
