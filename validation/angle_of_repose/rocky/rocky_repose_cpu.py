@@ -23,8 +23,10 @@ args, _ = parser.parse_known_args()
 
 # --- paths ---
 # Rocky's macro sandbox sets a bogus __file__ (inside its frozen library.zip), so
-# __file__-relative paths resolve under Rocky's install. Hardcode the case dir.
-BASE = r'C:\_Projects\SimTalks\validation\angle_of_repose'
+# __file__-relative paths resolve under Rocky's install. The framework adapter passes
+# the real case dir via REPOSE_BASE; the hardcoded default is only for standalone runs
+# on the dev machine. (Make it portable -> set REPOSE_BASE when running elsewhere.)
+BASE = os.environ.get('REPOSE_BASE', r'C:\_Projects\SimTalks\validation\angle_of_repose')
 GEOM = os.path.join(BASE, 'geometry')
 # shared packed grid; REPOSE_PACKING lets a GPU large-scale run point at a big packing
 PACKING = os.environ.get('REPOSE_PACKING', os.path.join(BASE, 'results', 'rocky', 'packing.csv'))

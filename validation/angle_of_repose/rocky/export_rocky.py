@@ -9,7 +9,7 @@ Run headless after --simulate:
 import json
 import os
 
-BASE = r'C:\_Projects\SimTalks\validation\angle_of_repose'
+BASE = os.environ.get('REPOSE_BASE', r'C:\_Projects\SimTalks\validation\angle_of_repose')
 OUTDIR = os.environ.get('REPOSE_DIR', os.path.join(BASE, 'results', 'rocky'))
 PROJ = os.path.join(OUTDIR, 'repose_cpu.rocky')
 

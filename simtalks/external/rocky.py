@@ -57,6 +57,9 @@ class RockyDEM:
         self.build_script = s.get("build_script", os.path.join(_CASE, "rocky_repose_cpu.py"))
         self.export_script = s.get("export_script", os.path.join(_CASE, "export_rocky.py"))
         self.packing = s.get("packing", _SHARED_PACKING)
+        # case dir for the Rocky scripts (their __file__ is bogus in Rocky's sandbox);
+        # = <case>/ from <case>/rocky/<build_script>. Makes the bundle path-portable.
+        self._case_base = os.path.dirname(os.path.dirname(os.path.abspath(self.build_script)))
         self.device = s.get("device", "cpu")
         self._gpu = ("gpu" in self.device.lower()) or ("cuda" in self.device.lower())
         self.ncpus = int(s.get("ncpus", 6))
@@ -142,7 +145,7 @@ class RockyDEM:
         # Rocky's headless exit code is unreliable (benign Close error on teardown);
         # success is judged by output artifacts downstream, not returncode.
         env = dict(os.environ, REPOSE_MU_R=str(self.mu_r), REPOSE_DIR=self.work_dir,
-                   REPOSE_TARGET=("GPU" if self._gpu else "CPU"))
+                   REPOSE_TARGET=("GPU" if self._gpu else "CPU"), REPOSE_BASE=self._case_base)
         env.update({k: str(v) for k, v in self.spec.get("env", {}).items()})   # e.g. REPOSE_NO_LIFT
         subprocess.run([self.rocky_exe, "--headless", *args,
                         "--redirect-error", os.path.join(self.work_dir, errlog)],

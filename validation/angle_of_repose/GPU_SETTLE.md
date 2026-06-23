@@ -10,7 +10,10 @@
   `python -c "import warp as wp; wp.init(); print(wp.get_cuda_device_count())"` 应 > 0。
 - Rocky(ANSYS,GPU license)。若 `Rocky.exe` 不在 `C:\Program Files\ANSYS Inc\v251\rocky\bin\`,
   记下路径,第 2 步用 `--rocky-exe` 指定。
-- 共享几何 STL 已随仓库:`validation/angle_of_repose/geometry/`。
+- 共享几何 STL 已随包:`validation/angle_of_repose/geometry/`。
+- **安装(若用打包文件)**:解压后保持 `simtalks/` 与 `validation/` **同级目录**;装依赖
+  `pip install warp-lang numpy pydantic`(GPU 版 Warp 自带 CUDA),或 `pip install -e .`。
+  脚本会自动把根目录加入 `sys.path`,无需 `pip install -e .`。**所有命令从解压根目录执行。**
 
 ## 规模(用 `--radius` 调,两码用同一个 packing)
 
