@@ -39,18 +39,18 @@ python validation/angle_of_repose/run_simtalks.py --settle-only --radius 0.001 -
   --packing validation/angle_of_repose/results/gpu/packing.csv \
   --out validation/angle_of_repose/results/gpu/simtalks
 ```
-→ **记下它打印的 `dt=`**(如 `7.3e-06`)。下一步 Rocky 用同一个 dt 才是公平对比。
+(SimTalks 自动算 dt 并写进 meta;下一步 Rocky 会**自动用同一个 dt**,不用你抄。)
 
-**2. Rocky GPU 沉降 + 跨码对比(框架经适配器驱动 = forward demo)**
+**2. Rocky GPU 沉降 + 跨码对比(框架经适配器自动驱动 Rocky = forward demo)**
 ```
 python validation/angle_of_repose/run_settle_compare.py --radius 0.001 --device gpu \
   --packing validation/angle_of_repose/results/gpu/packing.csv \
-  --dt 7.3e-6 \
   --simtalks-dir validation/angle_of_repose/results/gpu/simtalks \
   --rocky-dir   validation/angle_of_repose/results/gpu/rocky
-  # 若 Rocky 不在默认路径,加:  --rocky-exe "D:\...\Rocky.exe"
+  # 台式机 Rocky 在默认路径 C:\Program Files\ANSYS Inc\v251\rocky\bin,无需 --rocky-exe
 ```
-这步框架经 `RockyDEM` 适配器无头驱动 Rocky(build → `--simulate --use-gpu` → export),再对比。
+**这一条命令就把 Rocky 跑了**——框架经 `RockyDEM` 适配器无头驱动 Rocky(build →
+`--simulate --use-gpu` → export),再做对比。**你不用单独开 Rocky**。dt 默认取 SimTalks 那一步的值。
 输出形如:
 ```
 code               N  H_bed mm     phi   p-steps/s  sim wall s

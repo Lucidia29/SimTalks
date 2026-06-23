@@ -9,10 +9,10 @@ GPU large-scale validation on a CUDA desktop (see GPU_SETTLE.md):
   1) python rocky/gen_packing.py --radius 0.001 --out results/gpu/packing.csv
   2) python run_simtalks.py --settle-only --radius 0.001 --device cuda \\
        --packing results/gpu/packing.csv --out results/gpu/simtalks
-     (note the dt it prints, e.g. 7.3e-6)
   3) python run_settle_compare.py --radius 0.001 --device gpu \\
-       --packing results/gpu/packing.csv --dt 7.3e-6 \\
+       --packing results/gpu/packing.csv \\
        --simtalks-dir results/gpu/simtalks --rocky-dir results/gpu/rocky
+     (Rocky dt defaults to the dt SimTalks used; this one command drives Rocky too)
 """
 import argparse
 import json
@@ -44,7 +44,8 @@ def main():
     ap.add_argument("--device", default="cpu", help="cpu | gpu (Rocky target via the adapter)")
     ap.add_argument("--packing", default=os.path.join(HERE, "results", "rocky", "packing.csv"))
     ap.add_argument("--ncpus", type=int, default=6)
-    ap.add_argument("--dt", type=float, default=1.5e-5, help="Rocky dt (match SimTalks' printed dt)")
+    ap.add_argument("--dt", type=float, default=None,
+                    help="Rocky dt (default: auto = same dt SimTalks used, from its meta.json)")
     ap.add_argument("--duration", type=float, default=1.0)
     ap.add_argument("--simtalks-dir", default=os.path.join(HERE, "results", "settle", "simtalks"))
     ap.add_argument("--rocky-dir", default=os.path.join(HERE, "results", "settle", "rocky"))
@@ -52,13 +53,14 @@ def main():
     args = ap.parse_args()
 
     st = json.load(open(os.path.join(args.simtalks_dir, "meta.json")))
+    dt = args.dt if args.dt else float(st["dt"])   # default: same dt SimTalks used (fair compare)
 
-    print(f"[forward demo] framework -> RockyDEM adapter ({args.device}) -> Rocky settling ...",
-          flush=True)
+    print(f"[forward demo] framework -> RockyDEM adapter ({args.device}) -> Rocky settling "
+          f"(dt={dt:.2e}) ...", flush=True)
     spec = {
         "work_dir": args.rocky_dir, "mu_r": 0.0, "ncpus": args.ncpus, "device": args.device,
         "env": {"REPOSE_NO_LIFT": "1", "REPOSE_RADIUS": str(args.radius),
-                "REPOSE_PACKING": args.packing, "REPOSE_DT": str(args.dt),
+                "REPOSE_PACKING": args.packing, "REPOSE_DT": str(dt),
                 "REPOSE_DURATION": str(args.duration)},
     }
     if args.rocky_exe:
@@ -66,7 +68,7 @@ def main():
     rk = RockyDEM.from_spec(spec)
     xyz = rk.run()
     H_rk, phi_rk = bed(xyz, args.radius)
-    n_steps = int(round(args.duration / args.dt))
+    n_steps = int(round(args.duration / dt))
     ps_rk = len(xyz) * n_steps / max(rk.sim_wall or 0.0, 1e-9)
 
     print(f"\n=== settling cross-code  (r={args.radius*1e3:.1f}mm, device={args.device}, "
