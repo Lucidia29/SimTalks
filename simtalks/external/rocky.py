@@ -56,7 +56,9 @@ class RockyDEM:
         self.rocky_exe = s.get("rocky_exe", _DEFAULT_ROCKY)
         self.build_script = s.get("build_script", os.path.join(_CASE, "rocky_repose_cpu.py"))
         self.export_script = s.get("export_script", os.path.join(_CASE, "export_rocky.py"))
-        self.packing = s.get("packing", _SHARED_PACKING)
+        # absolute: Rocky build runs with cwd=work_dir, so a relative packing path
+        # would resolve against the wrong dir and silently import zero particles.
+        self.packing = os.path.abspath(s.get("packing", _SHARED_PACKING))
         # case dir for the Rocky scripts (their __file__ is bogus in Rocky's sandbox);
         # = <case>/ from <case>/rocky/<build_script>. Makes the bundle path-portable.
         self._case_base = os.path.dirname(os.path.dirname(os.path.abspath(self.build_script)))
@@ -147,6 +149,7 @@ class RockyDEM:
         env = dict(os.environ, REPOSE_MU_R=str(self.mu_r), REPOSE_DIR=self.work_dir,
                    REPOSE_TARGET=("GPU" if self._gpu else "CPU"), REPOSE_BASE=self._case_base)
         env.update({k: str(v) for k, v in self.spec.get("env", {}).items()})   # e.g. REPOSE_NO_LIFT
+        env["REPOSE_PACKING"] = self.packing   # authoritative absolute path (override any relative)
         subprocess.run([self.rocky_exe, "--headless", *args,
                         "--redirect-error", os.path.join(self.work_dir, errlog)],
                        env=env, cwd=self.work_dir, capture_output=True,
