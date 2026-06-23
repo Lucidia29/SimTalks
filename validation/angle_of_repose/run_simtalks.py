@@ -48,6 +48,10 @@ def main():
                     help="Phase B: settle the packed grid into a bed, NO lift; report bed metrics")
     ap.add_argument("--settle-cap", type=float, default=1.5,
                     help="max settle sim-time (s) before forcing stop (robust termination for large N)")
+    ap.add_argument("--dt", type=float, default=None,
+                    help="fixed timestep (default: auto stable_timestep); set to match Rocky, e.g. 2e-6")
+    ap.add_argument("--settle-time", type=float, default=None,
+                    help="run a FIXED sim-time (s), ignore mean<0.02 stop (fair same-duration cross-code compare)")
     ap.add_argument("--rolling", default="cdt", choices=["cdt", "epsd"],
                     help="cdt=dynamic constant torque; epsd=spring (holds static configs)")
     ap.add_argument("--out", default=os.path.join(HERE, "results", "simtalks"))
@@ -84,7 +88,7 @@ def main():
     if N > args.max_n:
         raise SystemExit(f"N={N} exceeds --max-n={args.max_n}")
     G = E_P / (2.0 * (1.0 + NU_P))
-    dt = stable_timestep("hertz", radius=r, density=RHO_P, shear_modulus=G)
+    dt = args.dt if args.dt is not None else stable_timestep("hertz", radius=r, density=RHO_P, shear_modulus=G)
     print(f"[setup] R={R:.4f} H={H:.3f}  r={r*1e3:.1f}mm  N={N} (shared packing)  "
           f"dt={dt:.2e}s  device={args.device}")
 
@@ -126,7 +130,10 @@ def main():
                 mean_v, max_v = speed_stats()
                 print(f"  [{label}] step {nstep} t={sim.time:.3f}s mean_v={mean_v:.4f} "
                       f"max_v={max_v:.3f} wall={time.time()-t0:.0f}s", flush=True)
-                if mean_v < settle_v or (sim.time - t_ref) >= args.settle_cap:
+                if args.settle_time is not None:
+                    if (sim.time - t_ref) >= args.settle_time:
+                        return
+                elif mean_v < settle_v or (sim.time - t_ref) >= args.settle_cap:
                     return
 
     # --- phase 1: settle the packed grid into a bed ---
