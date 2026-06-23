@@ -46,6 +46,8 @@ def main():
     ap.add_argument("--mu-r", type=float, default=0.01, help="rolling resistance coeff (PP & PW)")
     ap.add_argument("--settle-only", action="store_true",
                     help="Phase B: settle the packed grid into a bed, NO lift; report bed metrics")
+    ap.add_argument("--settle-cap", type=float, default=1.5,
+                    help="max settle sim-time (s) before forcing stop (robust termination for large N)")
     ap.add_argument("--rolling", default="cdt", choices=["cdt", "epsd"],
                     help="cdt=dynamic constant torque; epsd=spring (holds static configs)")
     ap.add_argument("--out", default=os.path.join(HERE, "results", "simtalks"))
@@ -100,39 +102,52 @@ def main():
     CYL = 1   # mesh index of the cylinder (the one we lift)
     sim.set_state(pos0, np.zeros((N, 3), np.float64))
 
-    def max_speed():
+    def speed_stats():
+        """mean & max particle speed from one GPU->host copy. MEAN is robust to the
+        few jittering outliers that keep MAX above threshold in a large settled bed."""
         _, v = sim.get_state()
         act = (sim.flags.numpy() & INACTIVE) == 0
-        return float(np.linalg.norm(v[act], axis=1).max()) if act.any() else 0.0
+        if not act.any():
+            return 0.0, 0.0
+        sp = np.linalg.norm(v[act], axis=1)
+        return float(sp.mean()), float(sp.max())
 
     t0 = time.time()
     nstep = 0
-
-    # --- phase 1: settle the packed grid into a column (no injection) ---
-    print("[phase1] settle packed grid")
     settle_v = 0.02
-    for _ in range(2_000_000):
-        sim.step(dt); nstep += 1
-        if nstep % 500 == 0 and max_speed() < settle_v:
-            break
-    print(f"  settled t={sim.time:.3f}s steps={nstep} vmax={max_speed():.3f}")
+
+    def run_settle(label, t_ref):
+        """Step until mean speed < settle_v OR sim.time-t_ref >= --settle-cap (guaranteed
+        termination). Live progress every 2000 steps. Returns the step count delta."""
+        nonlocal nstep
+        while True:
+            sim.step(dt); nstep += 1
+            if nstep % 2000 == 0:
+                mean_v, max_v = speed_stats()
+                print(f"  [{label}] step {nstep} t={sim.time:.3f}s mean_v={mean_v:.4f} "
+                      f"max_v={max_v:.3f} wall={time.time()-t0:.0f}s", flush=True)
+                if mean_v < settle_v or (sim.time - t_ref) >= args.settle_cap:
+                    return
+
+    # --- phase 1: settle the packed grid into a bed ---
+    print("[phase1] settle packed grid", flush=True)
+    run_settle("settle", sim.time)
 
     if not args.settle_only:
         # --- phase 2: lift cylinder +Z 0.75 m/s for 0.4 s ---
-        print("[phase2] lift cylinder")
+        print("[phase2] lift cylinder", flush=True)
         sim.set_mesh_motion(velocity=(0.0, 0.0, 0.75), index=CYL)
         t_lift = sim.time
         while sim.time - t_lift < 0.4:
             sim.step(dt); nstep += 1
         # --- phase 3: stop + final settle ---
-        print("[phase3] stop + final settle")
+        print("[phase3] stop + final settle", flush=True)
         sim.set_mesh_motion(velocity=(0.0, 0.0, 0.0), index=CYL)
-        for _ in range(2_000_000):
-            sim.step(dt); nstep += 1
-            if nstep % 500 == 0 and max_speed() < settle_v:
-                break
+        run_settle("settle3", sim.time)
     wall = time.time() - t0
-    print(f"  final t={sim.time:.3f}s total_steps={nstep} vmax={max_speed():.3f} wall={wall:.1f}s")
+    mean_v, max_v = speed_stats()
+    print(f"  final t={sim.time:.3f}s total_steps={nstep} mean_v={mean_v:.4f} max_v={max_v:.3f} "
+          f"wall={wall:.1f}s", flush=True)
 
     # --- save (unified format) + measure ---
     x, _ = sim.get_state()
