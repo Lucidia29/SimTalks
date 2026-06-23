@@ -59,6 +59,7 @@ def main():
           f"(dt={dt:.2e}) ...", flush=True)
     spec = {
         "work_dir": args.rocky_dir, "mu_r": 0.0, "ncpus": args.ncpus, "device": args.device,
+        "packing": args.packing,   # also the adapter's existence pre-check (not just env)
         "env": {"REPOSE_NO_LIFT": "1", "REPOSE_RADIUS": str(args.radius),
                 "REPOSE_PACKING": args.packing, "REPOSE_DT": str(dt),
                 "REPOSE_DURATION": str(args.duration)},
