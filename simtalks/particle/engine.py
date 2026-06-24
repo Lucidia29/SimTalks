@@ -37,7 +37,11 @@ MODEL_HERTZ_MD = 2    # Hertz normal + Mindlin-Deresiewicz partial-slip
 
 # rolling-resistance models (orthogonal to the contact normal/tangential model)
 ROLL_EPSD = 0    # elastic-plastic spring-dashpot (default; spring + saturation)
-ROLL_CDT = 1     # constant directional torque (EDEM "standard rolling friction")
+ROLL_CDT = 1     # constant directional torque, RELATIVE rolling, lever r_eff (Ai et al. Model A)
+ROLL_ROCKY_A = 2  # Sakaguchi-type DCT: opposes the particle's OWN (absolute) spin,
+#                   lever = particle radius ri. IDENTICAL formula in Rocky "Type A"
+#                   (Tech Manual Eq 2.32) and EDEM "Standard" (tau=-mu_r*Fn*R*omega_hat,
+#                   Sakaguchi 1993) -> the default rolling model of BOTH commercial codes.
                       # tangential (Thornton-Randall 1988 incremental form)
 
 # Reverse-mode AD guard (E-13, diff_feasibility): theta = th3^(1/3) has an
@@ -326,11 +330,21 @@ def contact_response(
         f = f + ft_vec
         t = t + wp.cross(-(ri - 0.5 * delta) * n, ft_vec)
 
-    # rolling resistance: CDT (constant directional torque) or EPSD (spring)
-    if rolling_model == ROLL_CDT and mu_r > 0.0:
-        # EDEM "standard rolling friction": a constant torque of magnitude
-        # mu_r * r_eff * |Fn| opposing the relative rolling direction. No
-        # spring -> th is left untouched (stays 0 -> 0 rolling PE).
+    # rolling resistance: ROCKY_A (Rocky Type A) / CDT (Ai et al.) / EPSD (spring)
+    if rolling_model == ROLL_ROCKY_A and mu_r > 0.0:
+        # Rocky "Type A" constant moment (Tech Manual Eq 2.32):
+        #   M = -mu_r |r| Fn (w/|w|),  |r| = ri (centroid->contact = particle radius),
+        #   w = THIS particle's OWN angular velocity (absolute spin), NOT relative rolling.
+        # The per-particle loop applies to i; j gets its own term when processed. Damps
+        # all spin (incl. co-rotating contacts) -> stronger / less-saturating in piles than
+        # CDT; lever ri (vs CDT's reduced r_eff=r/2 on PP) -> matches Rocky's repose angle.
+        w_mag = wp.length(wi)
+        if w_mag > 1.0e-12:
+            t = t - (mu_r * ri * fn_pos) * (wi / w_mag)
+    elif rolling_model == ROLL_CDT and mu_r > 0.0:
+        # Ai et al. Model A / EDEM "standard rolling friction": constant torque
+        # mu_r * r_eff * |Fn| opposing the RELATIVE rolling direction. No spring ->
+        # th untouched (0 rolling PE).
         w_rel = wi - wj
         w_roll = w_rel - wp.dot(w_rel, n) * n
         wr_mag = wp.length(w_roll)
@@ -1195,7 +1209,9 @@ class DEMSolver:
         self.n = n
         self.model = {"linear": MODEL_LINEAR, "hertz": MODEL_HERTZ,
                       "hertz_md": MODEL_HERTZ_MD}[model]
-        self.rolling_model = {"epsd": ROLL_EPSD, "cdt": ROLL_CDT}[rolling_model]
+        self.rolling_model = {"epsd": ROLL_EPSD, "cdt": ROLL_CDT,
+                              "rocky_a": ROLL_ROCKY_A,
+                              "standard": ROLL_ROCKY_A}[rolling_model]  # EDEM/Rocky default
         self.k_slots = int(k_slots)
         self.kb_slots = int(kb_slots)
         self.bond_kn = float(bond_kn)
@@ -1999,7 +2015,7 @@ class DEMSolver:
                 d = p.default
                 optional[name] = d if isinstance(
                     d, (int, float, str, bool, type(None))) else repr(d)
-        hints = {"model": "linear|hertz|hertz_md", "rolling_model": "epsd|cdt"}
+        hints = {"model": "linear|hertz|hertz_md", "rolling_model": "epsd|cdt|rocky_a"}
         return {"required": required, "optional": optional, "hints": hints}
 
     def preferred_dt(self):

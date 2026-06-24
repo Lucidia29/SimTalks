@@ -3,8 +3,10 @@
 STRICT same-config with the Rocky side: loads the SAME shared packed grid Rocky
 imports (gen_packing.py -> packing.csv), settles it into a column, lifts the
 cylinder (only) at 0.75 m/s for 0.4 s, settles, measures. Contact model matches
-Rocky exactly: Hertz normal + Tsuji damping, full Mindlin-Deresiewicz tangential
-(model="hertz_md"), Type-A constant-moment rolling (cdt). Run:
+Rocky: Hertz normal + Tsuji damping, full Mindlin-Deresiewicz tangential
+(model="hertz_md"). For an apples-to-apples repose ANGLE vs Rocky's Type-A rolling,
+use --rolling rocky_a (absolute spin, lever=R); --rolling cdt is Ai et al.
+relative-rolling (lever r/2) and gives a LOWER angle at the same mu_r. Run:
 
   dev  (this laptop, CPU):  python run_simtalks.py --radius 0.006
   full (GPU):               python run_simtalks.py --radius 0.001 --device cuda --packing <full.csv>
@@ -52,8 +54,10 @@ def main():
                     help="fixed timestep (default: auto stable_timestep); set to match Rocky, e.g. 2e-6")
     ap.add_argument("--settle-time", type=float, default=None,
                     help="run a FIXED sim-time (s), ignore mean<0.02 stop (fair same-duration cross-code compare)")
-    ap.add_argument("--rolling", default="cdt", choices=["cdt", "epsd"],
-                    help="cdt=dynamic constant torque; epsd=spring (holds static configs)")
+    ap.add_argument("--rolling", default="cdt",
+                    choices=["cdt", "epsd", "rocky_a", "standard"],
+                    help="cdt=Ai et al. relative-rolling (lever r/2); epsd~=Rocky/EDEM Type C; "
+                         "rocky_a/standard=Rocky Type A == EDEM Standard (absolute spin, lever=R)")
     ap.add_argument("--out", default=os.path.join(HERE, "results", "simtalks"))
     args = ap.parse_args()
 
