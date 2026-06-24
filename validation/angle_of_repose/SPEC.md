@@ -27,11 +27,14 @@
 
 - **法向**:阻尼 Hertz(Hertz + Tsuji/EDEM 标准阻尼,e→β)= Rocky "Hertzian Spring Dashpot"。
 - **切向**:**完整 Mindlin-Deresiewicz 偏滑移**——SimTalks `model="hertz_md"` == Rocky `mindlin_deresiewicz`(严格同模型;早先 `model="hertz"` 是简化无滑线性弹簧,不等同,已弃用于本对标)。
-- **滚阻**:**常定向力矩 CDT** = Rocky "Type A: Constant Moment"(SimTalks `rolling_model="cdt"`,公式 `M=μ_r·r_eff·|Fn|` 反滚向,逐项一致)。
+- **滚阻**:**Sakaguchi 型常定向力矩**——`M = μ_r·R·F_n·ω̂`,**力臂 = 颗粒半径 R**(质心→接触点),**ω = 颗粒自身绝对角速度**(非相对滚动)。**Rocky "Type A: Constant Moment"** 与 **EDEM "Standard Rolling Friction"** 为**逐字同式**(EDEM 文档:`τ=−μ_r·F_n·R_i·ω_i`,R_i=contact-to-CoM,ω_i=object absolute)。SimTalks `rolling_model="rocky_a"`(别名 `"standard"`)。
+  > ⚠️ 修正(2026-06-23):本 SPEC 早先写的 `cdt`(Ai et al. Model A:**相对**滚动 + **约化**力臂 r/2)**不对应任一商软默认**,μ_r=0.3 时比 Type A 低 ~19°,已弃用于本对标。弹簧型变体:Rocky/EDEM **Type C** ≈ SimTalks `epsd`(相对+约化+限幅 μ_r·R_r·F_n)。
 - 其余:无黏附;Numerical Softening Factor=1(全刚度,无软化)。
 
 **SimTalks 映射**:`model="hertz_md"`,per-material E/ν,`materials`+`pair_overrides` 给 PP/PW 不同 e/μ,
-`rolling_model="cdt"`,μ_r=0.01。β 由 e 经 Tsuji 式(= auto/10 已验证与 EDEM 一致)。
+`rolling_model="rocky_a"`(= Rocky Type A = EDEM Standard)。β 由 e 经 Tsuji 式(= auto/10 已验证与 EDEM 一致)。
+
+> **μ_r 取值**:μ_r 是标定量,**其数值不跨码移植**(只有"同家族同公式"才能比)。本表 0.01 = 参照案例原值(滚阻近乎可忽略 → 角度由摩擦主导、跨码**最稳**,是准确性的安全底)。建议**两点跑**:① μ_r=0.01(convention-robust,验证基础准确性)+ ② μ_r=0.3(角度由滚阻主导,压力测试滚阻模型一致性 —— 三家须同选 Standard/Type A 才可比)。
 
 ## 3. 颗粒
 - 球,**单分散**(full r=1 mm;dev r=6 mm)。
