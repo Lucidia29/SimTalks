@@ -147,6 +147,10 @@ def main():
         t_lift = sim.time
         while sim.time - t_lift < 0.4:
             sim.step(dt); nstep += 1
+            if nstep % 2000 == 0:
+                mean_v, max_v = speed_stats()
+                print(f"  [lift] step {nstep} t={sim.time:.3f}s mean_v={mean_v:.4f} "
+                      f"max_v={max_v:.3f} wall={time.time()-t0:.0f}s", flush=True)
         # --- phase 3: stop + final settle ---
         print("[phase3] stop + final settle", flush=True)
         sim.set_mesh_motion(velocity=(0.0, 0.0, 0.0), index=CYL)
