@@ -27,3 +27,9 @@ gate_bench.txt
 
 # local working handoff (strategy/IP/profile — keep out of git)
 PROJECT_STATUS.md
+
+# loop-skill plans live tracked under dev/plans/. The loop-plan / loop-execute
+# skills regenerate these at the repo ROOT during an active loop; ignore those
+# root copies so ephemeral working plans never clutter root/git again.
+/MASTER_PLAN.md
+/CURRENT_PLAN.md

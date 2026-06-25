@@ -62,10 +62,10 @@
 
 | 任务 | 状态 | 分支 | review packet |
 |---|---|---|---|
-| ① adjoint 进包 | **GATE GREEN** | `auto/01-adjoint-into-pkg` (442d7c5) | `review_packets/01_adjoint_into_pkg.md` |
-| ⑤ 边界地图草稿 | **GATE GREEN**（1 轮 repair）| `auto/01-adjoint-into-pkg` | `review_packets/05_boundary_map_article.md` |
-| ③ 几何泛化 fluidbed | **GATE GREEN** | `auto/03-geo-fluidbed` | `review_packets/03_geo_fluidbed.md` |
-| ② 拓扑优化 MVP | **GATE GREEN**（setup 待 Rui 认可）| `auto/02-topology` | `review_packets/02_topology.md` |
-| ⑥ 稀疏/CG 解 | **GATE GREEN** | `auto/06-sparse-solver` | `review_packets/06_sparse_cg_solver.md` |
-| ⑦ 拓扑 benchmark+Heaviside | **GATE GREEN** | `auto/07-topo-benchmarks` | `review_packets/07_topo_benchmarks_heaviside.md` |
+| ① adjoint 进包 | **GATE GREEN** | `auto/01-adjoint-into-pkg` (442d7c5) | `dev/review/01_adjoint_into_pkg.md` |
+| ⑤ 边界地图草稿 | **GATE GREEN**（1 轮 repair）| `auto/01-adjoint-into-pkg` | `dev/review/05_boundary_map_article.md` |
+| ③ 几何泛化 fluidbed | **GATE GREEN** | `auto/03-geo-fluidbed` | `dev/review/03_geo_fluidbed.md` |
+| ② 拓扑优化 MVP | **GATE GREEN**（setup 待 Rui 认可）| `auto/02-topology` | `dev/review/02_topology.md` |
+| ⑥ 稀疏/CG 解 | **GATE GREEN** | `auto/06-sparse-solver` | `dev/review/06_sparse_cg_solver.md` |
+| ⑦ 拓扑 benchmark+Heaviside | **GATE GREEN** | `auto/07-topo-benchmarks` | `dev/review/07_topo_benchmarks_heaviside.md` |
 | ⑧ from_file 颗粒源（快照/重启）| **QUEUED** | — | — |
