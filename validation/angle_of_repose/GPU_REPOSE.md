@@ -108,6 +108,7 @@ python validation/angle_of_repose/harness.py \
 
 ## 坑 / 备注
 
+- **⚠️ 绝不要用 Excel 打开 packing.csv**:>104.8 万行(2²⁰)会被 Excel **静默截断**——打开会弹"此数据集对 Excel 网格而言太大",**一旦保存,磁盘文件就被截到 ~1,048,575 行**,后续任何代码导入的都是残缺颗粒(实测 ZWDEM 曾导入 1,048,574 而非 1,110,499,整轮作废)。要数行用 PowerShell:`[Linq.Enumerable]::Count([System.IO.File]::ReadLines("...\packing.csv")) - 1`;要看内容用文本编辑器/`head`。`gen_packing.py` 是确定性的(seed=0),误删了就**重生成**即与原文件逐字节相同。
 - **Rocky 无头导入截断**:1M 用 GUI(见上)。≤~100k 适配器可全自动(路径 A)。
 - **dt 对齐**:Rocky/SimTalks 同 dt(脚本默认取 SimTalks meta 的值)。SimTalks 自动算稳定 dt。
 - **μ_r 必须三码一致**(`run_repose_compare --mu-r` 要等于 SimTalks 那次的 `--mu-r`)。
