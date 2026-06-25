@@ -55,12 +55,14 @@ claude mcp add simtalks -- .\.venv\Scripts\python.exe -m simtalks.mcp_server
 | `examples/scenes/` | 声明式 JSON 示例场景，覆盖沉降、成堆、HDF5、bond、料斗 |
 | `examples/README.md` | 示例场景说明和最短运行命令 |
 | `tests/` | T0/T1/forward/HDF5/MCP/Solver ABI/示例场景门禁测试 |
+| `validation/` | 工业级 V&V 对标(DEM 三码对标 Rocky/EDEM/ZWDEM：`angle_of_repose`、`dem_micro`)；第三方结果数据不入 git |
 | `scripts/` | V&V、性能、云端批次、demo agent loop 和后处理脚本 |
 | `gates/` | 本地/云 GPU 门禁入口 |
 | `assets/meshes/` | STL 测试网格：平板、斜板、料斗、滚筒、chute、开口箱 |
 | `docs/` | sprint 报告、V&V 清单、结果格式 spec、验证数据、Quickstart、API 文档 |
 | `docs/meta/` | BACKLOG / DECISIONS / 过程文档 |
 | `archive/` | 并行 session scratch（loop*/tasks/experiments，已归档） |
+| `dev/` | 过程/分支产物（**非框架主线**）：`plans/`(loop 计划归档)、`review/`(Codex 盲审包)；见 [dev/README.md](dev/README.md) |
 
 ## 架构与 canonical 入口
 
