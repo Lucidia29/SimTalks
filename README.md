@@ -4,6 +4,8 @@ simtalks 是一个 **Agent-native 多物理场 CAE 框架**：以统一的 Solve
 
 > 定位：**多物理场**框架，不是以颗粒物理场为主。当前最成熟、经完整 V&V 的是颗粒（DEM）域；多体（MBD）已接入 Solver ABI；固体 / 流体 / 场在建。下表的"已验证能力"主要是 DEM 域的 V&V 战报。
 
+> 📍 **换设备 / 新 session / 给 Codex 继续工作**：读本 README（身份·架构·结构·quickstart）+ [`docs/STATE.md`](docs/STATE.md)（当前状态·下一步·关键经验·约定）= 完整全貌，无信息丢失。
+
 ## 已验证能力
 
 | 能力 | 当前结果 | 来源 |
