@@ -24,3 +24,6 @@ gate_bench.txt
 .claude/
 /fem/
 /particle/
+
+# local working handoff (strategy/IP/profile — keep out of git)
+PROJECT_STATUS.md
