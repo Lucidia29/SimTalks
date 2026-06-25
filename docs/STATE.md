@@ -28,7 +28,7 @@ moat = **任何求解器之上的 agent-native 编排 + 可微标定层**(自研
 
 - **SimTalks ↔ Rocky,111 万颗粒提筒堆积角**:**33.60° vs 34.70°(差 1.1%)**,均 R²0.999;效率 **Rocky 1.56×**(GPU,fp32,同 dt/步数/packing/卡,严格同配置)。
 - 报告:[`DEM_VALIDATION_REPORT.md`](DEM_VALIDATION_REPORT.md)。复现:`validation/angle_of_repose/GPU_REPOSE.md` + `SPEC.md` + `harness.py`。
-- **跨码滚阻家族矩阵已闭环(2026-06-25)**:对齐家族即一致 —— Type A(常矩):Rocky 34.70° ↔ SimTalks `rocky_a` 33.60°(差 1.1°);Type C(弹簧):Rocky 13.80° ↔ **ZWDEM 14.19°**(差 0.39°,床高均 91mm)↔ SimTalks `epsd`。**SimTalks 一套框架复现两家族**。滚阻对效率近乎无影响(Rocky A vs C <1%)。**ZWDEM Type-C 正确,但缺 Type-A 模型 + GPU 慢 Rocky 3.7×**(详见 `C:\_Projects\_ZwDEM\01_res_and_dev\ZWSim_DEM_改进待办_跨码对标发现.md`,ZWDEM 工作区,不在本仓)。
+- **跨码滚阻家族矩阵已闭环(2026-06-25)**:对齐家族即一致 —— Type A(常矩):Rocky 34.70° ↔ SimTalks `rocky_a` 33.60°(差 1.1°);Type C(弹簧):Rocky 13.80° ↔ **ZWDEM 14.19°**(差 0.39°,床高均 91mm)↔ SimTalks `epsd`。**SimTalks 一套框架复现两家族**。滚阻对效率近乎无影响(Rocky A vs C <1%)。**ZWDEM Type-C 正确,但缺 Type-A 模型 + GPU 慢 Rocky 3.7×**(已确认大部分来自 **ZWDEM 默认 fp64**,而 Rocky/SimTalks 均 fp32;消费卡 fp64 算力仅 1/64——非对等比较;详见 `C:\_Projects\_ZwDEM\01_res_and_dev\ZWSim_DEM_改进待办_跨码对标发现.md`,ZWDEM 工作区,不在本仓)。
 - **EDEM 第三方待跑**。需 Python 3.8 + EDEMpy(`C:\Program Files\Altair\2025\EDEM\EDEMpy\edempy-1.7.0-cp38...whl`,EDEMpy 主后处理);初态用同一 `packing.csv` 或静态 factory 放同 N=1,110,499(沉降抹平初始微观差)。效率比须 GPU-vs-GPU、同精度。
 - **结论**:simtalks-particle forward 已坐实(解析真值 ✓ + 跨码沉降 1% ✓ + 跨码堆积角 1.1% ✓ + GPU 吞吐同档 1.5× ✓)。
 
