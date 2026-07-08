@@ -11,6 +11,7 @@ out/
 gate_bench.txt
 *.egg-info/
 # never commit credentials
+.env
 .autodl_token
 *.token
 

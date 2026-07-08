@@ -25,6 +25,21 @@ def _make_solid(mesh, *, E=1.0, nu=0.0, rho=1.0, fixed_nodes=None):
     )
 
 
+def _two_tet_mesh():
+    nodes = np.array([
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [2.0, 0.0, 0.0],
+        [3.0, 0.0, 0.0],
+        [2.0, 1.0, 0.0],
+        [2.0, 0.0, 1.0],
+    ], dtype=np.float64)
+    elems = np.array([[0, 1, 2, 3], [4, 5, 6, 7]], dtype=np.int64)
+    return nodes, elems
+
+
 def _assign_state_array(obj, names, value, label: str) -> None:
     value = np.asarray(value, dtype=np.float64)
     for name in names:
@@ -210,3 +225,56 @@ def test_short_transient_matches_numpy_reference():
     expected = ref.displacement
     rel = np.linalg.norm(got - expected) / max(np.linalg.norm(expected), 1.0e-30)
     assert rel < 1.0e-3
+
+
+def test_elementwise_material_recovers_element_stress_and_mass():
+    nodes, elems = _two_tet_mesh()
+    solid = FemSolid(
+        nodes,
+        elems,
+        E=np.asarray([2.0, 8.0]),
+        nu=np.asarray([0.0, 0.0]),
+        rho=np.asarray([1.0, 4.0]),
+        device="cpu",
+    )
+    assert solid.material_mode == "elementwise_isotropic"
+    np.testing.assert_allclose(solid.m_node.numpy()[:4], np.full(4, 1.0 / 24.0))
+    np.testing.assert_allclose(solid.m_node.numpy()[4:], np.full(4, 4.0 / 24.0))
+
+    gradient = np.diag([1.0e-3, 0.0, 0.0])
+    _set_positions(solid, nodes + nodes @ gradient.T)
+    stress = solid.element_stresses().astype(np.float64)
+    assert math.isclose(stress[0, 0, 0], 2.0e-3, rel_tol=1.0e-4)
+    assert math.isclose(stress[1, 0, 0], 8.0e-3, rel_tol=1.0e-4)
+    assert math.isclose(stress[1, 0, 0] / stress[0, 0, 0], 4.0, rel_tol=1.0e-4)
+
+
+def test_elementwise_material_stable_dt_uses_stiffest_element():
+    nodes, elems = _two_tet_mesh()
+    multi = FemSolid(
+        nodes,
+        elems,
+        E=np.asarray([2.0, 18.0]),
+        nu=np.asarray([0.0, 0.0]),
+        rho=np.asarray([1.0, 1.0]),
+        device="cpu",
+    )
+    tet0 = FemSolid(nodes[:4], np.asarray([[0, 1, 2, 3]]),
+                    E=2.0, nu=0.0, rho=1.0, device="cpu")
+    tet1 = FemSolid(nodes[4:], np.asarray([[0, 1, 2, 3]]),
+                    E=18.0, nu=0.0, rho=1.0, device="cpu")
+    assert math.isclose(
+        multi.stable_dt(safety=1.0),
+        min(tet0.stable_dt(safety=1.0), tet1.stable_dt(safety=1.0)),
+        rel_tol=1.0e-12,
+    )
+    assert multi.stable_dt(safety=1.0) == tet1.stable_dt(safety=1.0)
+
+
+def test_elementwise_material_validation_rejects_bad_arrays():
+    nodes, elems = _two_tet_mesh()
+    with pytest.raises(ValueError, match="E must be a scalar"):
+        FemSolid(nodes, elems, E=[1.0, 2.0, 3.0], nu=0.0, rho=1.0, device="cpu")
+    with pytest.raises(ValueError, match="rho must be positive"):
+        FemSolid(nodes, elems, E=[1.0, 2.0], nu=0.0, rho=[1.0, -1.0],
+                 device="cpu")

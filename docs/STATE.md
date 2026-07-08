@@ -66,9 +66,17 @@ moat = **任何求解器之上的 agent-native 编排 + 可微标定层**(自研
 
 ## 8. 工作约定 / 红线
 
-- **方法论**:两模型对抗 loop(Claude=worker,独立 agent/Codex=盲审 verifier);全局 skills `loop-plan` / `loop-execute`,4 验证 profile(numerical/software/document/research)。计划归档 `dev/plans/`;loop 在仓库根生成的临时计划已 gitignore。
+- **方法论**:两模型对抗 loop(当前 worker + 独立 verifier);默认工作模式见
+  [`dev/plans/LOOP_WORK_MODE.md`](../dev/plans/LOOP_WORK_MODE.md)。默认 verifier =
+  Antigravity / Gemini 3.1 Pro:PowerShell 输入 `agy`,再用 `/model` 选择
+  `gemini 3.1 pro`;非交互可用
+  `agy --model "gemini 3.1 pro" --print "<review prompt>"`。向外部模型发送源码或
+  私有上下文前必须有 Rui 明确批准;不能执行时诚实记录为 blocked。全局 skills
+  `loop-plan` / `loop-execute`,4 验证 profile(numerical/software/document/research)。
+  计划归档 `dev/plans/`;loop 在仓库根生成的临时计划已 gitignore。
 - **IP / 工程红线**:第三方(EDEM/Rocky/ZWDEM)**结果数据、打包 CSV、结果 PNG、商软技术手册一律不入 git**(`validation/**/results/` 已 gitignore);clean-room —— legacy C++ DEM 求解器与 ZWDEM 不进本仓。
-- **Codex 调用**(若环境有):`codex exec --skip-git-repo-check --sandbox read-only "..." </dev/null`(本笔记本未装 codex,可用多代理 workflow 子代理替代盲审角色)。
+- **Codex 调用**(fallback verifier):`codex exec --skip-git-repo-check --sandbox read-only "..." </dev/null`
+  或多代理 workflow 子代理;仅在 Antigravity 不可用、外发未获批或需要第二意见时使用。
 
 ---
 *续作:挑 §5 的 A/B/C/D 之一。任何设备/AI 读 `README.md` + 本文件即可上手;深入某线再读 §7 对应文件。*

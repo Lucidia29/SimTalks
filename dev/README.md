@@ -11,6 +11,12 @@
 
 ## 关于 plans/ 与 loop 技能的约定
 
+当前默认 loop 工作模式见 [`plans/LOOP_WORK_MODE.md`](plans/LOOP_WORK_MODE.md)。
+默认 verifier 是 Antigravity 的 Gemini 3.1 Pro:`agy` 进入 Antigravity,
+`/model` 选择 `gemini 3.1 pro`;非交互可用
+`agy --model "gemini 3.1 pro" --print "<review prompt>"`。向外部模型发送
+源码/私有上下文前必须有 Rui 明确批准;不能执行时要诚实记录为 blocked,不伪造审查。
+
 `loop-plan` / `loop-execute` 全局技能**默认把 `MASTER_PLAN.md` / `CURRENT_PLAN.md` 写到仓库根**。
 为保持根目录干净:
 

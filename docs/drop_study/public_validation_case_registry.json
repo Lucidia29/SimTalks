@@ -1,0 +1,252 @@
+{
+  "schema_version": "lenovo_drop_public_validation_registry_v1",
+  "date": "2026-07-08",
+  "authority_note": "The Lenovo PPT remains the authority for H1-12 and H1-17. H1-12 is treated as a Lenovo/HWPA internal test identifier, not a public standard number.",
+  "h112_primary_definition": {
+    "source": "assets/2025 Lenovo AI requirements PPT extraction",
+    "internal_id": "H1-12",
+    "is_public_standard": false,
+    "test_family": "localized weight drop impact on a resting electronic product",
+    "nominal_impactor_mass_kg": 2.5,
+    "nominal_drop_height_m": 0.25,
+    "nominal_impact_energy_J": 6.13125,
+    "nominal_impact_velocity_mps": 2.2147234590350102,
+    "hard_block_size_mm": [100.0, 50.0, 20.0],
+    "required_locations": [
+      "front_edge",
+      "rear_edge",
+      "upside_down_front_edge",
+      "upside_down_rear_edge"
+    ],
+    "acceptance_observables": [
+      "outer_cover_crack",
+      "permanent_deformation",
+      "lcd_defect_or_crack",
+      "battery_mark"
+    ]
+  },
+  "candidate_cases": [
+    {
+      "id": "notebook_cover_glass_lcd_whole_machine_ball_drop",
+      "rank": 1,
+      "title": "Research on the relationship between the rigidity of cover glass and the damage of LCD in the drop test of whole machine",
+      "source_type": "conference_paper_metadata",
+      "source_url": "https://ieeexplore.ieee.org/document/9260978/",
+      "doi": "10.1109/IPFA49335.2020.9260978",
+      "h112_fit": "highest_candidate_but_no_public_raw_data_found",
+      "h117_fit": "low",
+      "why_similar": [
+        "notebook computer whole-machine mechanical testing",
+        "ball drop testing",
+        "LCD damage and cover-glass rigidity are the target responses"
+      ],
+      "public_data_availability": "metadata_and_abstract_only_found",
+      "usable_metrics_if_obtained": [
+        "lcd_damage_risk",
+        "light_leakage_or_fragmentation_risk",
+        "whole-machine ball-drop response"
+      ],
+      "recommended_use": "Request full paper and raw curves. If obtained, this should become the first non-Lenovo product-level H1-12-like validation pack.",
+      "not_final_delivery_reason": "The public page does not provide Lenovo H1-12 geometry, hard block, raw histories, or certified Lenovo/HWPA provenance.",
+      "provenance_label": "candidate_request_only"
+    },
+    {
+      "id": "thin_glass_ball_drop_lsdyna_dic",
+      "rank": 2,
+      "title": "Dynamic Analysis of Thin Glass Under Ball Drop Impact With New Metrics",
+      "source_type": "conference_paper_with_public_full_text",
+      "source_url": "https://asmedigitalcollection.asme.org/InterPACK/proceedings/InterPACK2013/55751/V001T03A006/264983",
+      "doi": "10.1115/IPACK2013-73291",
+      "h112_fit": "high_for_display_glass_submodel",
+      "h117_fit": "low",
+      "why_similar": [
+        "steel ball drop impact",
+        "thin glass used to protect displays for smartphones, tablets, PCs, and TVs",
+        "DIC measurements and ANSYS/LS-DYNA validation"
+      ],
+      "public_data_availability": "paper_figures_and_case_parameters_public",
+      "usable_metrics_if_digitized": [
+        "glass_deflection_time_history",
+        "principal_strain",
+        "contact_time",
+        "rebound_or_momentum_change"
+      ],
+      "recommended_use": "Digitize display-glass response curves and use them as an academic non-certified glass-impact submodel validation.",
+      "not_final_delivery_reason": "It validates glass panel ball impact, not Lenovo whole-product weight-through-hard-block impact.",
+      "provenance_label": "academic_digitized_non_certified"
+    },
+    {
+      "id": "tempered_glass_panel_bdi_dynamic_fracture_open_access",
+      "rank": 3,
+      "title": "Numerical prediction of dynamic fracture strength of edge-mounted non-symmetric tempered glass panels under steel ball drop impact",
+      "source_type": "open_access_journal_article",
+      "source_url": "https://www.sciencedirect.com/science/article/pii/S2238785421015775",
+      "doi": "10.1016/j.jmrt.2021.12.134",
+      "h112_fit": "high_for_glass_failure_metric",
+      "h117_fit": "low",
+      "why_similar": [
+        "steel ball drop impact test",
+        "dynamic fracture strength of mounted glass panels",
+        "finite element prediction verified against test deformation and stress"
+      ],
+      "public_data_availability": "open_access_article_but_raw_histories_not_confirmed",
+      "usable_metrics_if_digitized": [
+        "deformation_deviation",
+        "stress_deviation",
+        "dynamic_fracture_strength"
+      ],
+      "recommended_use": "Use as the fracture-risk reference for future LCD/cover-glass material criteria.",
+      "not_final_delivery_reason": "It is a glass panel test, not a laptop H1-12 device test.",
+      "provenance_label": "academic_digitized_non_certified"
+    },
+    {
+      "id": "portable_device_hopkinson_impact",
+      "rank": 4,
+      "title": "Drop impact of a typical portable electronic device",
+      "source_type": "conference_paper_with_public_pdf",
+      "source_url": "https://www.witpress.com/Secure/elibrary/papers/SU06/SU06048FU1.pdf",
+      "doi": "10.2495/SU060481",
+      "h112_fit": "medium_for_contact_force_and_pcb_strain",
+      "h117_fit": "medium",
+      "why_similar": [
+        "portable electronic device with outer case, PCB, and BGA package",
+        "actual impact force pulse measured by Hopkinson bar",
+        "dynamic PCB and case strains measured during impact"
+      ],
+      "public_data_availability": "figures_and_case_parameters_public",
+      "usable_metrics_if_digitized": [
+        "impact_force_pulse",
+        "pcb_strain_time_history",
+        "outer_case_strain_time_history",
+        "peak_load_vs_velocity"
+      ],
+      "recommended_use": "Digitize force and strain curves to validate impact-pulse transfer and PCB response logic.",
+      "not_final_delivery_reason": "Specimen impacts a bar in a controlled rig; it is not the PPT H1-12 weight-block-UUT setup.",
+      "provenance_label": "academic_digitized_non_certified"
+    },
+    {
+      "id": "3c_products_lsdyna_drop_public_pdf",
+      "rank": 5,
+      "title": "Simulation and Verification of the Drop Test of 3C Products",
+      "source_type": "ls_dyna_conference_paper_with_public_pdf",
+      "source_url": "https://www.dynalook.com/conferences/international-conf-2004/14-2.pdf",
+      "doi": null,
+      "h112_fit": "medium_for_electronic_product_impact_workflow",
+      "h117_fit": "high",
+      "why_similar": [
+        "3C product drop test with physical acceleration measurement",
+        "LS-DYNA simulation comparison",
+        "public numeric material table and acceleration/stress plots"
+      ],
+      "public_data_availability": "figures_tables_and_summary_values_public",
+      "usable_metrics_if_digitized": [
+        "impact_acceleration_time_history",
+        "stress_time_history",
+        "peak_acceleration",
+        "peak_stress",
+        "angle_sensitivity"
+      ],
+      "recommended_use": "Make this the first public academic regression pack because its PDF exposes enough numbers and curves for a reproducible digitized test.",
+      "not_final_delivery_reason": "It is a mobile-phone top-housing free-drop case, not H1-12 localized weight impact.",
+      "provenance_label": "academic_digitized_non_certified"
+    },
+    {
+      "id": "notebook_ssd_drop_fea",
+      "rank": 6,
+      "title": "Prediction of Vulnerable Location and Fatigue Life of an SSD Mounted on a Notebook Computer Utilizing Drop Test and Finite Element Analysis",
+      "source_type": "journal_article_metadata",
+      "source_url": "https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=ART002786033",
+      "doi": "10.5050/KSNVE.2021.31.6.692",
+      "h112_fit": "medium_for_notebook_component_reliability",
+      "h117_fit": "medium",
+      "why_similar": [
+        "notebook computer drop environment",
+        "jig with the same weight and structure as an actual computer",
+        "SSD fixed in notebook-like location with finite element analysis"
+      ],
+      "public_data_availability": "metadata_and_abstract_public",
+      "usable_metrics_if_obtained": [
+        "ssd_solder_ball_stress",
+        "vulnerable_location",
+        "fatigue_life_proxy"
+      ],
+      "recommended_use": "Request full paper/data; use it later for SSD/PCB component-level validation, not top-cover/LCD H1-12 validation.",
+      "not_final_delivery_reason": "It focuses on SSD solder fatigue in a notebook drop environment, not localized H1-12 weight impact.",
+      "provenance_label": "candidate_request_only"
+    },
+    {
+      "id": "tft_lcd_monitor_drop_validation",
+      "rank": 7,
+      "title": "Drop simulation/experimental verification and shock resistance improvement of TFT-LCD monitors",
+      "source_type": "journal_article",
+      "source_url": "https://www.sciencedirect.com/science/article/abs/pii/S0026271406004161",
+      "doi": "10.1016/j.microrel.2006.11.013",
+      "h112_fit": "medium_for_lcd_shock_response",
+      "h117_fit": "medium",
+      "why_similar": [
+        "LCD product drop simulation and experimental validation",
+        "LS-DYNA used for impact acceleration and strain",
+        "shock resistance design modification workflow"
+      ],
+      "public_data_availability": "abstract_and_some_public_previews_found",
+      "usable_metrics_if_obtained": [
+        "lcd_acceleration",
+        "lcd_dynamic_strain",
+        "mold_frame_strain",
+        "simulation_to_test_scaling_factor"
+      ],
+      "recommended_use": "Use if full paper curves are available; it is relevant to display-stack response but less close to the PPT hard-block weight-drop path.",
+      "not_final_delivery_reason": "Monitor transportation drop is not Lenovo H1-12 whole-machine localized impact.",
+      "provenance_label": "candidate_request_only"
+    },
+    {
+      "id": "pcb_product_level_free_drop_dic",
+      "rank": 8,
+      "title": "Dynamic responses of PCB under product-level free drop impact",
+      "source_type": "journal_article_with_public_pdf",
+      "source_url": "https://ws.binghamton.edu/park/publications/2010-1_Da_Yu_Free_Drop_Test.pdf",
+      "doi": "10.1016/j.microrel.2010.02.002",
+      "h112_fit": "medium_for_pcb_submodel",
+      "h117_fit": "high_for_product_level_free_drop",
+      "why_similar": [
+        "product-level free drop impact",
+        "PCB dynamic response",
+        "DIC and acceleration measurement context"
+      ],
+      "public_data_availability": "public_pdf_but_raw_histories_not_confirmed",
+      "usable_metrics_if_digitized": [
+        "pcb_displacement",
+        "pcb_strain",
+        "acceleration"
+      ],
+      "recommended_use": "Use for future PCB/package submodel validation and H1-17-like free-drop evidence.",
+      "not_final_delivery_reason": "Board/product-level free drop is not H1-12 localized weight impact.",
+      "provenance_label": "academic_digitized_non_certified"
+    },
+    {
+      "id": "ansys_lsdyna_drop_test_smoke",
+      "rank": 9,
+      "title": "ANSYS LS-DYNA Examples: Drop Test",
+      "source_type": "public_solver_example",
+      "source_url": "https://lsdyna.ansys.com/drop-test/",
+      "doi": null,
+      "h112_fit": "low_for_physics_but_high_for_adapter_smoke",
+      "h117_fit": "medium_for_rigid_wall_drop_workflow",
+      "why_similar": [
+        "public LS-DYNA drop example",
+        "database outputs map to SimTalks adapter smoke checks",
+        "rigid-wall drop workflow is relevant to explicit result ingestion"
+      ],
+      "public_data_availability": "public_example_page",
+      "usable_metrics_if_run": [
+        "global_energy",
+        "rigid_wall_force",
+        "nodal_displacement",
+        "nodal_acceleration"
+      ],
+      "recommended_use": "Use first for LS-DYNA adapter and result-ingestion smoke, with no H1-12 delivery claim.",
+      "not_final_delivery_reason": "Generic LS-DYNA example, not an electronic product and not H1-12.",
+      "provenance_label": "public_lsdyna_workflow_non_h112"
+    }
+  ]
+}
