@@ -1,0 +1,110 @@
+{
+  "scope": "Personal synthetic evidence excerpts; full sealed research tree remains local. Historical future-work text is not a current authorization.",
+  "files": [
+    {
+      "published": "evidence/S18_gate.json",
+      "source": "benchmarks/openradioss_algorithm_20260910/S18_polar_guard/FINAL_GATE.json",
+      "source_sha256": "d6292222b9ccb0fab8b64c61b69f93120b622fd7a48e1c65e170cb322ac15968",
+      "published_sha256": "d6292222b9ccb0fab8b64c61b69f93120b622fd7a48e1c65e170cb322ac15968",
+      "adaptation": "original bytes"
+    },
+    {
+      "published": "evidence/S32_gate.json",
+      "source": "benchmarks/openradioss_algorithm_20260910/S32_hex27_integration/FINAL_GATE.json",
+      "source_sha256": "ea9de9a9a62fd279da442dfbb0b885061e1bcbf5c684a2ce750f4498273e1734",
+      "published_sha256": "ea9de9a9a62fd279da442dfbb0b885061e1bcbf5c684a2ce750f4498273e1734",
+      "adaptation": "original bytes"
+    },
+    {
+      "published": "evidence/S43_report.md",
+      "source": "benchmarks/openradioss_algorithm_20260910/S43_original_contact/docs/REPORT.md",
+      "source_sha256": "c99185698226a6dc0a1503fe70d0090792d85efeb14f1a5baba67488ca543096",
+      "published_sha256": "c99185698226a6dc0a1503fe70d0090792d85efeb14f1a5baba67488ca543096",
+      "adaptation": "original bytes"
+    },
+    {
+      "published": "evidence/original_drop_diagnostics.png",
+      "source": "benchmarks/openradioss_algorithm_20260910/S43_original_contact/docs/original_drop_diagnostics.png",
+      "source_sha256": "be362aff0febb152aca70bd228a0632124a06b669c92082d2ca5f198ec22c30b",
+      "published_sha256": "be362aff0febb152aca70bd228a0632124a06b669c92082d2ca5f198ec22c30b",
+      "adaptation": "original bytes"
+    },
+    {
+      "published": "evidence/S45_report.md",
+      "source": "benchmarks/openradioss_algorithm_20260910/S45_material_domain/docs/REPORT.md",
+      "source_sha256": "47c08a875be8ebcf82612932bb760b8a81ad2855a0bfaeccf8e92284c6a9e4dc",
+      "published_sha256": "47c08a875be8ebcf82612932bb760b8a81ad2855a0bfaeccf8e92284c6a9e4dc",
+      "adaptation": "original bytes"
+    },
+    {
+      "published": "evidence/S61_gate.json",
+      "source": "benchmarks/openradioss_algorithm_20260910/S61_fine_time_reliable/FINAL_GATE.json",
+      "source_sha256": "44bc12daa957e627b2947549a29737c5e349673ba21880184293a2c8645494ac",
+      "published_sha256": "44bc12daa957e627b2947549a29737c5e349673ba21880184293a2c8645494ac",
+      "adaptation": "original bytes"
+    },
+    {
+      "published": "evidence/S62_gate.json",
+      "source": "benchmarks/openradioss_algorithm_20260910/S62_background_horizon/FINAL_GATE.json",
+      "source_sha256": "876fbae5f4738b885161d46449e96513d30f693834bdd041fb2986b123543b40",
+      "published_sha256": "86242413438c44ed33246402c68f6228901bf61cec17cde65cff87a268ae8027",
+      "adaptation": "Administrative unrelated-process identity omitted; all numerical and gate fields unchanged."
+    },
+    {
+      "published": "evidence/S62_report.md",
+      "source": "benchmarks/openradioss_algorithm_20260910/S62_background_horizon/docs/REPORT.md",
+      "source_sha256": "c04c55c5068064900d9604cf7363a343135fed78467062d539f91bebe7f09a85",
+      "published_sha256": "c04c55c5068064900d9604cf7363a343135fed78467062d539f91bebe7f09a85",
+      "adaptation": "original bytes"
+    },
+    {
+      "published": "evidence/S62_spatial_comparison.png",
+      "source": "benchmarks/openradioss_algorithm_20260910/S62_background_horizon/docs/spatial_comparison.png",
+      "source_sha256": "d93b73b82d830769e1467da8cc068031c1d2dac483254d700ac6115a7f37e62d",
+      "published_sha256": "d93b73b82d830769e1467da8cc068031c1d2dac483254d700ac6115a7f37e62d",
+      "adaptation": "original bytes"
+    },
+    {
+      "published": "evidence/S62_trajectory_summary.json",
+      "source": "benchmarks/openradioss_algorithm_20260910/S62_background_horizon/analysis/trajectory_summary.json",
+      "source_sha256": "bf6cfbbd62dcf949953e69b11724246fa611c9e74e95c8d5edd3f7cab04c741d",
+      "published_sha256": "bf6cfbbd62dcf949953e69b11724246fa611c9e74e95c8d5edd3f7cab04c741d",
+      "adaptation": "original bytes"
+    },
+    {
+      "published": "evidence/S33_enclosure_case.png",
+      "source": "benchmarks/openradioss_algorithm_20260910/S33_engineering_enclosure/docs/enclosure_case.png",
+      "source_sha256": "ff230538180f22615e23e6b7887ceddf0ed9be2a313a078230803d5b818725e8",
+      "published_sha256": "ff230538180f22615e23e6b7887ceddf0ed9be2a313a078230803d5b818725e8",
+      "adaptation": "original bytes"
+    },
+    {
+      "published": "presentation/InverseDyn_M1_Stage_Report.pptx",
+      "source": "research/M1_PRESENTATION_20260921/output/InverseDyn_M1_Stage_Report.pptx",
+      "source_sha256": "da9e7c82d9c87552188c459aee07fac5a76c0a8d29ae6ec84bdabc9211ee40a0",
+      "published_sha256": "da9e7c82d9c87552188c459aee07fac5a76c0a8d29ae6ec84bdabc9211ee40a0",
+      "adaptation": "original delivered presentation; local provenance links in speaker notes retained"
+    },
+    {
+      "published": "presentation/InverseDyn_M1_Stage_Report.pdf",
+      "source": "research/M1_PRESENTATION_20260921/output/InverseDyn_M1_Stage_Report.pdf",
+      "source_sha256": "a666fee439d45ee28da7b81cbc5517172a09693578e02696024eb3ba6167a0b2",
+      "published_sha256": "a666fee439d45ee28da7b81cbc5517172a09693578e02696024eb3ba6167a0b2",
+      "adaptation": "original delivered presentation; local provenance links in speaker notes retained"
+    },
+    {
+      "published": "presentation/Speaker_Guide.md",
+      "source": "research/M1_PRESENTATION_20260921/output/Speaker_Guide.md",
+      "source_sha256": "daadfb2a31677a8910bb3121c30ca193d73a7f3144cf9b6270bbc6df1197069a",
+      "published_sha256": "94ed196503abfd816f9dc57ddf9ecb66f3dc00aff94f1ebbfc72dd1f2f93c5dd",
+      "adaptation": "Portable links and labels corrected by independent review; original NPZ retained locally; repeated figure reference removed. Text-only review scope explicit."
+    },
+    {
+      "published": "evidence/S62_STOPPED.json",
+      "source": "research/S62_STOPPED.json",
+      "source_sha256": "71994c44b51d257ed107b5c88283aea547cf27d78845b817dba1a6e4e41e27a8",
+      "published_sha256": "71994c44b51d257ed107b5c88283aea547cf27d78845b817dba1a6e4e41e27a8",
+      "adaptation": "original bytes"
+    }
+  ]
+}

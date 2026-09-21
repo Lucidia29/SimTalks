@@ -1,0 +1,30 @@
+{
+  "utc": "2026-09-21T10:24:18.410339+00:00",
+  "gate": "PASS_WITH_NOTES",
+  "profile": "SOFTWARE_INTEGRATION_RESEARCH_SNAPSHOT",
+  "unresolved_P0": 0,
+  "unresolved_P1": 0,
+  "cpu": {
+    "total": 725,
+    "passed": 464,
+    "skipped": 261,
+    "failed": 0
+  },
+  "new_gpu_runs": 0,
+  "full_historical_kernel_audit": false,
+  "gpu_requalification": false,
+  "original_Biot": "FAIL_RETAINED",
+  "real_material": "NOT_ESTABLISHED",
+  "space_time_engineering_qualification": "NOT_ESTABLISHED",
+  "S62_NH_kernel_in_public_API": false,
+  "autonomous_research": "STOPPED_AFTER_S62",
+  "final_gemini_run_id": "loop-18692730d59f4acb898e6ec84cf6a025",
+  "adjudication": "REVIEW_ADJUDICATION.md",
+  "source_and_test_evidence": "integration_checks.json",
+  "notes": [
+    "Historical oracle trailing whitespace retained for byte provenance.",
+    "261 skipped cases are not GPU acceptance.",
+    "No new-environment or presentation-render certification.",
+    "Host-force allocation cost documented; not optimized."
+  ]
+}

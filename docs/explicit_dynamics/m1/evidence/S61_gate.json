@@ -1,0 +1,58 @@
+{
+  "utc": "2026-09-20T18:56:29.994499+00:00",
+  "state": "SEALED",
+  "gate": "PASS_WITH_NOTES",
+  "qualification": "SYNTHETIC_FINE_MESH_PAIRWISE_TIME_SCREEN",
+  "worker_files": 12234,
+  "worker_bytes": 4641161762,
+  "history_chunks": 12122,
+  "history_rows": 2424001,
+  "new_GPU_cases": 1,
+  "accepted_steps": 2424000,
+  "attempted_steps": 2424000,
+  "horizon_s": 0.002,
+  "temporal_windows_pass": 8,
+  "COM_nonzero_points_pass": 5,
+  "D4_states_pass": 6,
+  "D4_candidate_faces": 236,
+  "D4_CPU_integrations": 1416,
+  "GPU_child_wall_s": 49130.85003429995,
+  "post_CPU_child_wall_s": 371.5874373000115,
+  "parent_wall_s": 49505.2259512,
+  "GPU_child_peak_working_set_bytes": 628092928,
+  "GPU_child_peak_pagefile_usage_bytes": 1598951424,
+  "owned_GPU_array_bytes": 588926916,
+  "energy_drift": 1.1848989065172235e-11,
+  "momentum_residual": 1.5810712439508198e-15,
+  "integer_penetration_upper_um": 26.898687579203283,
+  "original_Biot": "FAIL_RETAINED",
+  "S50": "FAIL_RETAINED",
+  "S57": "FAIL_RETAINED",
+  "S58": "FAIL_RETAINED",
+  "real_material": "NOT_ESTABLISHED",
+  "full_2ms_engineering_space": "NOT_ESTABLISHED",
+  "convergence_order": "NOT_ESTABLISHED",
+  "restart": "NOT_ESTABLISHED",
+  "dynamic_rejection": "UNEXERCISED",
+  "second_contact": "RIGHT_CENSORED_AT_2MS",
+  "source_checks": {
+    "source_files": 39,
+    "inherited_files": 28,
+    "production_files": 4,
+    "full_ancestor_file_counts": {}
+  },
+  "reviews": {
+    "independent": {
+      "run_id": "loop-784bc2c64dd54b04b96977d51aeb51d2",
+      "sha256": "c153e354e4edfd7b9fa8aa1e52a1fb80525d062f776f3c6839467d270eb223a7",
+      "path": "review/independent_review.md"
+    },
+    "final": {
+      "run_id": "loop-ea24263a85d04864b8ffdacaa1532f80",
+      "sha256": "8bc790478e6c48b6b6eb9b98c990c06b4551a35ef7f6a993f76776bece74553b",
+      "path": "review/final_review.md"
+    }
+  },
+  "worker_changes_after_freeze": 0,
+  "new_trajectory_allowance_remaining": 0
+}

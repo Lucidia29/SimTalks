@@ -1,0 +1,973 @@
+{
+  "status": "COMPLETE",
+  "result": {
+    "status": "HORIZON_COMPLETE",
+    "accepted": 1212000,
+    "planned": 1212000,
+    "attempted_steps": 1212000,
+    "accepted_time_s": 0.002,
+    "trial_time_s": null,
+    "error": null,
+    "stop": null,
+    "engineering_stop_interval_steps": null,
+    "independent_svd": {
+      "accepted": {
+        "min_stretch": 0.7217170538951775,
+        "max_stretch": 1.1334901344455872,
+        "min_J": 0.8956895029762495,
+        "locations": {
+          "min_stretch": {
+            "element": 87,
+            "q": 2,
+            "material_position_m": [
+              0.0,
+              0.0,
+              0.08
+            ]
+          },
+          "max_stretch": {
+            "element": 87,
+            "q": 2,
+            "material_position_m": [
+              0.0,
+              0.0,
+              0.08
+            ]
+          },
+          "min_J": {
+            "element": 87,
+            "q": 5,
+            "material_position_m": [
+              0.0,
+              6.25e-05,
+              0.08
+            ]
+          }
+        },
+        "status": "COMPLETE"
+      },
+      "trial": null
+    },
+    "early_space_gate": {
+      "status": "PASS",
+      "comparisons": {
+        "50": {
+          "status": "COMPLETE",
+          "role": "EARLY_DIAGNOSTIC",
+          "window_s": [
+            0,
+            4.9999999999999996e-05
+          ],
+          "stress": {
+            "relative": [
+              0.0026178414187750204,
+              0.11305908690776308,
+              0.04163175051182589,
+              0.002694124224430947,
+              0.12206863154508948,
+              0.0763997955214726
+            ],
+            "absolute_rms": [
+              0.1508716790763689,
+              7.232896233151312e-05,
+              0.004619774892288701,
+              0.1558526970156917,
+              9.128039660011989e-05,
+              0.006672249817920551
+            ],
+            "reference_rms": [
+              57.632092606651106,
+              0.0006397447946003775,
+              0.11096758688963633,
+              57.84911311898059,
+              0.0007477793061553483,
+              0.08733334654076759
+            ]
+          },
+          "stress_5pct_pass": false,
+          "corner_green": {
+            "relative": 3.805004712054409e-06,
+            "absolute_rms": 5.347664758791113e-07,
+            "reference_rms": 0.14054292079716735
+          },
+          "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+          "impulse": {
+            "coarse_Ns": 4.682436995438467e-05,
+            "fine_Ns": 4.682378427180153e-05,
+            "relative": 1.2508228291436493e-05
+          },
+          "momentum_difference_over_initial": 6.833400838222926e-09,
+          "pass_space": false
+        },
+        "100": {
+          "status": "COMPLETE",
+          "role": "EARLY_DIAGNOSTIC",
+          "window_s": [
+            0,
+            9.999999999999999e-05
+          ],
+          "stress": {
+            "relative": [
+              0.0012859809888680332,
+              0.008814937205806657,
+              0.026720112694471103,
+              0.001685284059794239,
+              0.01498111382891929,
+              0.06736277301649177
+            ],
+            "absolute_rms": [
+              3.891850550213076,
+              0.05980339824885924,
+              3.543093589034025,
+              5.911193761437577,
+              0.10596683316167424,
+              7.2420602874580755
+            ],
+            "reference_rms": [
+              3026.3670955500074,
+              6.784324930807788,
+              132.60024871703322,
+              3507.535555851214,
+              7.073361458419577,
+              107.50834568055969
+            ]
+          },
+          "stress_5pct_pass": false,
+          "corner_green": {
+            "relative": 6.685433710701616e-06,
+            "absolute_rms": 1.3484395235478361e-06,
+            "reference_rms": 0.2016981368597433
+          },
+          "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+          "impulse": {
+            "coarse_Ns": 0.00042267699812610334,
+            "fine_Ns": 0.00042266260878431476,
+            "relative": 3.4044510892419964e-05
+          },
+          "momentum_difference_over_initial": 1.6788639907948826e-07,
+          "pass_space": false
+        },
+        "180": {
+          "status": "COMPLETE",
+          "role": "GATE",
+          "window_s": [
+            0,
+            0.00017999999999999998
+          ],
+          "stress": {
+            "relative": [
+              0.001213939632318522,
+              0.0032734126478703965,
+              0.00985141999450999,
+              0.0017384753905981618,
+              0.00569802446065825,
+              0.012955270521702283
+            ],
+            "absolute_rms": [
+              25.69153663890645,
+              3.322604323638684,
+              20.120763766039172,
+              33.25891704342434,
+              7.890322437839685,
+              31.14692605947164
+            ],
+            "reference_rms": [
+              21163.76791310272,
+              1015.0276427264037,
+              2042.4226941143604,
+              19131.083030160615,
+              1384.7470280828131,
+              2404.1895541505855
+            ]
+          },
+          "stress_5pct_pass": true,
+          "corner_green": {
+            "relative": 1.2315131592008674e-05,
+            "absolute_rms": 3.059928530847377e-06,
+            "reference_rms": 0.24846900806427225
+          },
+          "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+          "impulse": {
+            "coarse_Ns": 0.002398382545444958,
+            "fine_Ns": 0.002398199230218195,
+            "relative": 7.643869802525565e-05
+          },
+          "momentum_difference_over_initial": 2.138814529364853e-06,
+          "pass_space": true
+        },
+        "250": {
+          "status": "COMPLETE",
+          "role": "GATE",
+          "window_s": [
+            0,
+            0.00025
+          ],
+          "stress": {
+            "relative": [
+              0.0014861175204406748,
+              0.011782042755388774,
+              0.010791690805993763,
+              0.002039010495355876,
+              0.010456134065208568,
+              0.012535374495091157
+            ],
+            "absolute_rms": [
+              67.44027414032054,
+              20.4003214523495,
+              85.69338394124786,
+              59.88782784976369,
+              33.09439436538324,
+              121.55850050956694
+            ],
+            "reference_rms": [
+              45380.17566761654,
+              1731.4757615371043,
+              7940.681908126324,
+              29371.024811380998,
+              3165.069820164276,
+              9697.237251042572
+            ]
+          },
+          "stress_5pct_pass": true,
+          "corner_green": {
+            "relative": 1.6905149922206948e-05,
+            "absolute_rms": 4.559803102162553e-06,
+            "reference_rms": 0.2697286402750385
+          },
+          "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+          "impulse": {
+            "coarse_Ns": 0.005571953567761875,
+            "fine_Ns": 0.0055713196854228104,
+            "relative": 0.00011377597676239556
+          },
+          "momentum_difference_over_initial": 7.395767284677073e-06,
+          "pass_space": true
+        },
+        "500": {
+          "status": "NOT_AVAILABLE",
+          "role": "GATE",
+          "pass_space": false
+        },
+        "1000": {
+          "status": "NOT_AVAILABLE",
+          "role": "GATE",
+          "pass_space": false
+        },
+        "1500": {
+          "status": "NOT_AVAILABLE",
+          "role": "GATE",
+          "pass_space": false
+        },
+        "2000": {
+          "status": "NOT_AVAILABLE",
+          "role": "GATE",
+          "pass_space": false
+        }
+      },
+      "center_of_mass": {
+        "time_us": 250,
+        "status": "COMPLETE",
+        "center_fine_m": [
+          0.05781631721250371,
+          0.028972460963406,
+          0.040669464459458446
+        ],
+        "displacement_fine_m": [
+          1.2836953722228372e-15,
+          -0.0002455335811364541,
+          6.418476861114186e-15
+        ],
+        "displacement_coarse_m": [
+          -3.3306690738754696e-16,
+          -0.0002455331963413243,
+          -9.575673587391975e-16
+        ],
+        "difference_m": 3.847951298615987e-10,
+        "limit_m": 4.910671622729082e-06,
+        "initial_difference_m": 6.333698483464349e-15,
+        "initial_limit_m": 1e-11,
+        "initial_passed": true,
+        "passed": true
+      },
+      "CPU_s": 9.283265699981712,
+      "GPU_calls": 0,
+      "dynamic_steps": 0,
+      "decision": "CONTINUE_SAME_TRAJECTORY",
+      "qualification": "EARLY_CONDITIONAL_SPATIAL_SCREEN_ONLY"
+    },
+    "penetration_lower_m": 2.2478748431108064e-05,
+    "penetration_upper_m": 2.4497474044729743e-05,
+    "penetration_scope": "accepted integer times; not continuous",
+    "relative_energy_drift": 3.9321758897700765e-11,
+    "relative_momentum_residual": 7.28630492261764e-16,
+    "final_impulse_Ns": 0.02814638288432514,
+    "final_momentum_y": -0.05756241711567485,
+    "preprocessing_s": 4.463005699974019,
+    "kernel_and_observation_s": 43783.785810599686,
+    "stream_output_s": 2050.726144312357,
+    "early_gate_CPU_s": 9.283265699981712,
+    "scan_CPU_s": 8.569859099923633,
+    "wall_s": 45893.79639489995,
+    "saved_steps": [
+      0,
+      151500,
+      303000,
+      606000,
+      909000,
+      1212000
+    ],
+    "initial_mass_kg": 0.08570879999999999,
+    "owned_bytes": 1050913572,
+    "accepted_state_finite": true,
+    "initial_full_force_calls": 1,
+    "extra_GPU_force_calls": 0,
+    "extra_GPU_observer_calls": 0,
+    "original_engineering": "FAIL_RETAINED",
+    "qualification": "FULL_HORIZON_VIABILITY_ONLY"
+  },
+  "checks": {
+    "accepted_terminal_domain": true,
+    "trial_rejection_explained_or_not_exercised": true,
+    "energy": true,
+    "momentum": true,
+    "penetration": true,
+    "observer": true,
+    "D4": true,
+    "early_gate": true
+  },
+  "D4_pass": true,
+  "observer_max_relative": 3.5310383651821514e-13,
+  "trial_rejection_dynamically_exercised": false,
+  "new_GPU_cases": 1,
+  "attempted_steps": 1212000,
+  "horizon_viability_screen": "PASS",
+  "spatial_screen": "PASS",
+  "qualification": "SYNTHETIC_FULL_HORIZON_BACKGROUND_PAIRWISE_SCREEN",
+  "comparisons": {
+    "50": {
+      "status": "COMPLETE",
+      "role": "EARLY_DIAGNOSTIC",
+      "window_s": [
+        0,
+        4.9999999999999996e-05
+      ],
+      "stress": {
+        "relative": [
+          0.0026178414187750204,
+          0.11305908690776308,
+          0.04163175051182589,
+          0.002694124224430947,
+          0.12206863154508948,
+          0.0763997955214726
+        ],
+        "absolute_rms": [
+          0.1508716790763689,
+          7.232896233151312e-05,
+          0.004619774892288701,
+          0.1558526970156917,
+          9.128039660011989e-05,
+          0.006672249817920551
+        ],
+        "reference_rms": [
+          57.632092606651106,
+          0.0006397447946003775,
+          0.11096758688963633,
+          57.84911311898059,
+          0.0007477793061553483,
+          0.08733334654076759
+        ]
+      },
+      "stress_5pct_pass": false,
+      "corner_green": {
+        "relative": 3.805004712054409e-06,
+        "absolute_rms": 5.347664758791113e-07,
+        "reference_rms": 0.14054292079716735
+      },
+      "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+      "impulse": {
+        "coarse_Ns": 4.682436995438467e-05,
+        "fine_Ns": 4.682378427180153e-05,
+        "relative": 1.2508228291436493e-05
+      },
+      "momentum_difference_over_initial": 6.833400838222926e-09,
+      "pass_space": false
+    },
+    "100": {
+      "status": "COMPLETE",
+      "role": "EARLY_DIAGNOSTIC",
+      "window_s": [
+        0,
+        9.999999999999999e-05
+      ],
+      "stress": {
+        "relative": [
+          0.0012859809888680332,
+          0.008814937205806657,
+          0.026720112694471103,
+          0.001685284059794239,
+          0.01498111382891929,
+          0.06736277301649177
+        ],
+        "absolute_rms": [
+          3.891850550213076,
+          0.05980339824885924,
+          3.543093589034025,
+          5.911193761437577,
+          0.10596683316167424,
+          7.2420602874580755
+        ],
+        "reference_rms": [
+          3026.3670955500074,
+          6.784324930807788,
+          132.60024871703322,
+          3507.535555851214,
+          7.073361458419577,
+          107.50834568055969
+        ]
+      },
+      "stress_5pct_pass": false,
+      "corner_green": {
+        "relative": 6.685433710701616e-06,
+        "absolute_rms": 1.3484395235478361e-06,
+        "reference_rms": 0.2016981368597433
+      },
+      "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+      "impulse": {
+        "coarse_Ns": 0.00042267699812610334,
+        "fine_Ns": 0.00042266260878431476,
+        "relative": 3.4044510892419964e-05
+      },
+      "momentum_difference_over_initial": 1.6788639907948826e-07,
+      "pass_space": false
+    },
+    "180": {
+      "status": "COMPLETE",
+      "role": "GATE",
+      "window_s": [
+        0,
+        0.00017999999999999998
+      ],
+      "stress": {
+        "relative": [
+          0.001213939632318522,
+          0.0032734126478703965,
+          0.00985141999450999,
+          0.0017384753905981618,
+          0.00569802446065825,
+          0.012955270521702283
+        ],
+        "absolute_rms": [
+          25.69153663890645,
+          3.322604323638684,
+          20.120763766039172,
+          33.25891704342434,
+          7.890322437839685,
+          31.14692605947164
+        ],
+        "reference_rms": [
+          21163.76791310272,
+          1015.0276427264037,
+          2042.4226941143604,
+          19131.083030160615,
+          1384.7470280828131,
+          2404.1895541505855
+        ]
+      },
+      "stress_5pct_pass": true,
+      "corner_green": {
+        "relative": 1.2315131592008674e-05,
+        "absolute_rms": 3.059928530847377e-06,
+        "reference_rms": 0.24846900806427225
+      },
+      "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+      "impulse": {
+        "coarse_Ns": 0.002398382545444958,
+        "fine_Ns": 0.002398199230218195,
+        "relative": 7.643869802525565e-05
+      },
+      "momentum_difference_over_initial": 2.138814529364853e-06,
+      "pass_space": true
+    },
+    "250": {
+      "status": "COMPLETE",
+      "role": "GATE",
+      "window_s": [
+        0,
+        0.00025
+      ],
+      "stress": {
+        "relative": [
+          0.0014861175204406748,
+          0.011782042755388774,
+          0.010791690805993763,
+          0.002039010495355876,
+          0.010456134065208568,
+          0.012535374495091157
+        ],
+        "absolute_rms": [
+          67.44027414032054,
+          20.4003214523495,
+          85.69338394124786,
+          59.88782784976369,
+          33.09439436538324,
+          121.55850050956694
+        ],
+        "reference_rms": [
+          45380.17566761654,
+          1731.4757615371043,
+          7940.681908126324,
+          29371.024811380998,
+          3165.069820164276,
+          9697.237251042572
+        ]
+      },
+      "stress_5pct_pass": true,
+      "corner_green": {
+        "relative": 1.6905149922206948e-05,
+        "absolute_rms": 4.559803102162553e-06,
+        "reference_rms": 0.2697286402750385
+      },
+      "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+      "impulse": {
+        "coarse_Ns": 0.005571953567761875,
+        "fine_Ns": 0.0055713196854228104,
+        "relative": 0.00011377597676239556
+      },
+      "momentum_difference_over_initial": 7.395767284677073e-06,
+      "pass_space": true
+    },
+    "500": {
+      "status": "COMPLETE",
+      "role": "GATE",
+      "window_s": [
+        0,
+        0.0005
+      ],
+      "stress": {
+        "relative": [
+          0.0014759088918703072,
+          0.0010295163604751615,
+          0.0009214553909394136,
+          0.003020734693298272,
+          0.0054329236000197675,
+          0.0032013401885851735
+        ],
+        "absolute_rms": [
+          158.52979288407144,
+          69.31308469285945,
+          242.91116090918194,
+          882.169182323662,
+          437.5146899714028,
+          779.9361366729748
+        ],
+        "reference_rms": [
+          107411.63886015938,
+          67325.87004335588,
+          263616.8427660255,
+          292037.95496533375,
+          80530.2489381244,
+          243628.00912378705
+        ]
+      },
+      "stress_5pct_pass": true,
+      "corner_green": {
+        "relative": 3.029478827091165e-05,
+        "absolute_rms": 8.851232598880395e-06,
+        "reference_rms": 0.2921701422610417
+      },
+      "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+      "impulse": {
+        "coarse_Ns": 0.01673073937953032,
+        "fine_Ns": 0.016727288652995213,
+        "relative": 0.0002062932377559637
+      },
+      "momentum_difference_over_initial": 4.026105295003733e-05,
+      "pass_space": true
+    },
+    "1000": {
+      "status": "COMPLETE",
+      "role": "GATE",
+      "window_s": [
+        0,
+        0.001
+      ],
+      "stress": {
+        "relative": [
+          0.003681599954490165,
+          0.002734099185727664,
+          0.003426618315236508,
+          0.005493324550099676,
+          0.004224846305492342,
+          0.007219094813681995
+        ],
+        "absolute_rms": [
+          351.43002416247737,
+          472.1280701580924,
+          1382.8545600105915,
+          2096.913271512043,
+          1944.2525959405568,
+          3501.2117990403904
+        ],
+        "reference_rms": [
+          95455.78783861759,
+          172681.39818140442,
+          403562.47261672205,
+          381720.2592688603,
+          460194.86990876077,
+          484993.18673647504
+        ]
+      },
+      "stress_5pct_pass": true,
+      "corner_green": {
+        "relative": 0.000692797545881392,
+        "absolute_rms": 0.00016563555816473405,
+        "reference_rms": 0.23908219529560962
+      },
+      "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+      "impulse": {
+        "coarse_Ns": 0.019053755143027602,
+        "fine_Ns": 0.019048374655778046,
+        "relative": 0.00028246437540138664
+      },
+      "momentum_difference_over_initial": 6.277636893247158e-05,
+      "pass_space": true
+    },
+    "1500": {
+      "status": "COMPLETE",
+      "role": "GATE",
+      "window_s": [
+        0,
+        0.0015
+      ],
+      "stress": {
+        "relative": [
+          0.007701316832386751,
+          0.005168313208189325,
+          0.005577246475849436,
+          0.005680595328836682,
+          0.003978984569798223,
+          0.008289506195415216
+        ],
+        "absolute_rms": [
+          753.0955895966349,
+          1201.051136373507,
+          2654.194474410974,
+          2612.886060036663,
+          2449.9532401913675,
+          5119.3262498909035
+        ],
+        "reference_rms": [
+          97787.89861359846,
+          232387.45176480612,
+          475896.9297670729,
+          459966.94162894203,
+          615723.2322003214,
+          617567.0937699903
+        ]
+      },
+      "stress_5pct_pass": true,
+      "corner_green": {
+        "relative": 0.0006927975468891724,
+        "absolute_rms": 0.00013524086711844856,
+        "reference_rms": 0.1952097950197898
+      },
+      "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+      "impulse": {
+        "coarse_Ns": 0.019053755143027602,
+        "fine_Ns": 0.019048374655778046,
+        "relative": 0.00028246437540138664
+      },
+      "momentum_difference_over_initial": 6.277636893230965e-05,
+      "pass_space": true
+    },
+    "2000": {
+      "status": "COMPLETE",
+      "role": "GATE",
+      "window_s": [
+        0,
+        0.002
+      ],
+      "stress": {
+        "relative": [
+          0.012011586574286958,
+          0.006652979028702757,
+          0.007747765038668085,
+          0.007870028924163044,
+          0.007237548951951151,
+          0.00937767671314813
+        ],
+        "absolute_rms": [
+          1216.512864947714,
+          1392.3000586603084,
+          4092.0041625015965,
+          3529.907209867764,
+          4060.654192149284,
+          6116.968873843683
+        ],
+        "reference_rms": [
+          101278.28304979182,
+          209274.68020770064,
+          528152.8469279769,
+          448525.31596548867,
+          561053.7792707548,
+          652290.4404741616
+        ]
+      },
+      "stress_5pct_pass": true,
+      "corner_green": {
+        "relative": 0.010248357602547133,
+        "absolute_rms": 0.0020338812741612323,
+        "reference_rms": 0.1984592412793763
+      },
+      "corner_scope": "Same material corner point, element-sided q2; spatial diagnostic only",
+      "impulse": {
+        "coarse_Ns": 0.028302769759447025,
+        "fine_Ns": 0.02814638288432514,
+        "relative": 0.005556197958529823
+      },
+      "momentum_difference_over_initial": 0.001824630319429034,
+      "pass_space": true
+    }
+  },
+  "center_of_mass": [
+    {
+      "time_us": 0,
+      "status": "COMPLETE",
+      "center_fine_m": [
+        0.057816317212502424,
+        0.029217994544542453,
+        0.04066946445945203
+      ],
+      "displacement_fine_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "displacement_coarse_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "difference_m": 0.0,
+      "limit_m": 2.0000000000000002e-11,
+      "initial_difference_m": 6.333698483464349e-15,
+      "initial_limit_m": 1e-11,
+      "initial_passed": true,
+      "passed": true
+    },
+    {
+      "time_us": 250,
+      "status": "COMPLETE",
+      "center_fine_m": [
+        0.05781631721250371,
+        0.028972460963406,
+        0.040669464459458446
+      ],
+      "displacement_fine_m": [
+        1.2836953722228372e-15,
+        -0.0002455335811364541,
+        6.418476861114186e-15
+      ],
+      "displacement_coarse_m": [
+        -3.3306690738754696e-16,
+        -0.0002455331963413243,
+        -9.575673587391975e-16
+      ],
+      "difference_m": 3.847951298615987e-10,
+      "limit_m": 4.910671622729082e-06,
+      "initial_difference_m": 6.333698483464349e-15,
+      "initial_limit_m": 1e-11,
+      "initial_passed": true,
+      "passed": true
+    },
+    {
+      "time_us": 500,
+      "status": "COMPLETE",
+      "center_fine_m": [
+        0.057816317212500835,
+        0.028756992996986065,
+        0.040669464459455226
+      ],
+      "displacement_fine_m": [
+        -1.5890067039947553e-15,
+        -0.0004610015475563882,
+        3.1988300897012323e-15
+      ],
+      "displacement_coarse_m": [
+        6.175615574477433e-16,
+        -0.0004609950933368995,
+        -7.424616477180734e-16
+      ],
+      "difference_m": 6.454219488723405e-09,
+      "limit_m": 9.220030951127764e-06,
+      "initial_difference_m": 6.333698483464349e-15,
+      "initial_limit_m": 1e-11,
+      "initial_passed": true,
+      "passed": true
+    },
+    {
+      "time_us": 1000,
+      "status": "COMPLETE",
+      "center_fine_m": [
+        0.05781631721250313,
+        0.028366136752660736,
+        0.04066946445945944
+      ],
+      "displacement_fine_m": [
+        7.077671781985373e-16,
+        -0.0008518577918817175,
+        7.41073868937292e-15
+      ],
+      "displacement_coarse_m": [
+        -8.81239525796218e-16,
+        -0.0008518230617959033,
+        4.85722573273506e-17
+      ],
+      "difference_m": 3.473008581417274e-08,
+      "limit_m": 1.7037155837634348e-05,
+      "initial_difference_m": 6.333698483464349e-15,
+      "initial_limit_m": 1e-11,
+      "initial_passed": true,
+      "passed": true
+    },
+    {
+      "time_us": 1500,
+      "status": "COMPLETE",
+      "center_fine_m": [
+        0.05781631721250287,
+        0.027977259383333775,
+        0.0406694644594575
+      ],
+      "displacement_fine_m": [
+        4.440892098500626e-16,
+        -0.001240735161208678,
+        5.474787290182803e-15
+      ],
+      "displacement_coarse_m": [
+        -2.033095913844818e-15,
+        -0.0012406690429373791,
+        -7.424616477180734e-16
+      ],
+      "difference_m": 6.611827129895976e-08,
+      "limit_m": 2.4814703224173564e-05,
+      "initial_difference_m": 6.333698483464349e-15,
+      "initial_limit_m": 1e-11,
+      "initial_passed": true,
+      "passed": true
+    },
+    {
+      "time_us": 2000,
+      "status": "COMPLETE",
+      "center_fine_m": [
+        0.05781631721250216,
+        0.027598583479276607,
+        0.040669464459457655
+      ],
+      "displacement_fine_m": [
+        -2.636779683484747e-16,
+        -0.001619411065265846,
+        5.627442956068762e-15
+      ],
+      "displacement_coarse_m": [
+        -1.394717674685353e-15,
+        -0.001619017205907368,
+        -8.396061623727746e-16
+      ],
+      "difference_m": 3.9385935847804926e-07,
+      "limit_m": 3.238822130531692e-05,
+      "initial_difference_m": 6.333698483464349e-15,
+      "initial_limit_m": 1e-11,
+      "initial_passed": true,
+      "passed": true
+    }
+  ],
+  "contact_episodes": [
+    {
+      "first_active_step": 5,
+      "last_active_step": 482766,
+      "onset_bracket_steps": [
+        4,
+        5
+      ],
+      "offset_bracket_steps": [
+        482766,
+        482767
+      ],
+      "left_censored": false,
+      "right_censored": false,
+      "first_active_s": 8.250825082508251e-09,
+      "last_active_s": 0.0007966435643564356,
+      "observed_span_s": 0.0007966353135313532,
+      "peak_force_N": 55.236485763707414,
+      "peak_step": 179765,
+      "peak_time_s": 0.0002966419141914191,
+      "impulse_Ns": 0.01904837465577805
+    },
+    {
+      "first_active_step": 1014856,
+      "last_active_step": 1212000,
+      "onset_bracket_steps": [
+        1014855,
+        1014856
+      ],
+      "offset_bracket_steps": null,
+      "left_censored": false,
+      "right_censored": true,
+      "first_active_s": 0.0016746798679867986,
+      "last_active_s": 0.002,
+      "observed_span_s": 0.0003253201320132013,
+      "peak_force_N": 52.96779014617064,
+      "peak_step": 1182168,
+      "peak_time_s": 0.0019507722772277227,
+      "impulse_Ns": 0.00909800822854709
+    }
+  ],
+  "threshold_episodes": [
+    {
+      "first_active_step": 121,
+      "last_active_step": 482542,
+      "onset_bracket_steps": [
+        120,
+        121
+      ],
+      "offset_bracket_steps": [
+        482542,
+        482543
+      ],
+      "left_censored": false,
+      "right_censored": false,
+      "first_active_s": 1.9966996699669967e-07,
+      "last_active_s": 0.0007962739273927392,
+      "observed_span_s": 0.0007960742574257425,
+      "peak_force_N": 55.236485763707414,
+      "peak_step": 179765,
+      "peak_time_s": 0.0002966419141914191,
+      "impulse_Ns": null
+    },
+    {
+      "first_active_step": 1015017,
+      "last_active_step": 1212000,
+      "onset_bracket_steps": [
+        1015016,
+        1015017
+      ],
+      "offset_bracket_steps": null,
+      "left_censored": false,
+      "right_censored": true,
+      "first_active_s": 0.0016749455445544555,
+      "last_active_s": 0.002,
+      "observed_span_s": 0.00032505445544554453,
+      "peak_force_N": 52.96779014617064,
+      "peak_step": 1182168,
+      "peak_time_s": 0.0019507722772277227,
+      "impulse_Ns": null
+    }
+  ],
+  "convergence_order": "NOT_ESTABLISHED",
+  "background_mesh_time_accuracy": "NOT_ESTABLISHED",
+  "full_2ms_engineering_space": "NOT_ESTABLISHED",
+  "original_engineering": "FAIL_RETAINED",
+  "real_material": "NOT_ESTABLISHED",
+  "S50_0_250us_spatial_failure": "FAIL_RETAINED_5.10867pct",
+  "CPU_s": 374.2333271999378
+}
