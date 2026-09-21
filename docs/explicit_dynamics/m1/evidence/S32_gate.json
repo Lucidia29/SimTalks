@@ -1,0 +1,41 @@
+{
+  "stage": "S32",
+  "status": "PASS_RESTRICTED_OPTIONAL_BACKEND",
+  "checks": {
+    "hex27_gll.py_AST_identical": true,
+    "hex27_contact.py_AST_identical": true,
+    "probe_constitutive_math_AST_identical": true,
+    "fem_explicit.py_legacy_byte_identical": true,
+    "history_stream.py_legacy_byte_identical": true,
+    "legacy_exports_byte_prefix_preserved": true,
+    "new_modules_parse": true,
+    "original_all_24_checks": true,
+    "53_new_tests_pass": true,
+    "202_existing_tests_pass": true,
+    "documented_API_runs": true,
+    "gate_negative_regressions": true,
+    "duration_extension_bounded_output": true,
+    "S30_all_sealed_files_unchanged": true,
+    "S31_all_sealed_files_unchanged": true,
+    "no_final_run_exception": true,
+    "actual_Gemini_independent_review": true,
+    "no_reproduced_scope_P0_P1": true
+  },
+  "source": {
+    "hex27_explicit.py": "f5790d76d665a4b211d40fb6d3cfdb6f28e131bbcb877bcdf90c465d8d1809d1",
+    "hex27_history.py": "22211fa3553aaeb6f893e6e7cfb973af3671f7d8299683b0da3e1e5d793fc10d",
+    "_hex27_gll.py": "bc5f1a191d676128e9b2e7f17436df8e18844753dc546e00ea9ba619fd2eb485",
+    "_hex27_contact.py": "1a3a3e3a056c7fcb63cfca6484c011627c5d2c7f18c169765d36036d56c39701",
+    "_hex27_observe.py": "9b26fa4947168cc6fe23f46c00094aa3a0502718e48199fa1f36b38f2f0b822c",
+    "fem_explicit.py": "ae2895a2b3d3f5de574d8d99b42126b0df9b6143b0ff5b03e401d0aef1651a46",
+    "history_stream.py": "04864f41453ba084308e54f6a3f45c609e809a617a76f5528cfd338a24f5f491",
+    "resident_checkpoint.py": "d9ecdeabb89f63291f98cd5c465ae6a0d1db8c716cb3ad548c3cea3ea1fcdb51"
+  },
+  "original_result": "runs/final_original_n48_dt0p25us/result.json",
+  "numerical_qualification": "S31 benchmark inherited by unchanged kernels and byte-identical original-case output",
+  "default_Tet4_dynamic_local_stress": "OPEN",
+  "general_mesh_contact_product_qualification": "NOT_ESTABLISHED",
+  "verification_profile": "software",
+  "review": "review\\final_review.md",
+  "memory_scope": "owned arrays/envelopes only; runtime/driver allocation is measured separately"
+}

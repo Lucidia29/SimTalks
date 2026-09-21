@@ -20,3 +20,16 @@ __all__ = [
     "save_density_png", "unit_element_stiffness", "direct_static_solve",
     "cg_static_solve", "DensityFilter", "heaviside_project", "heaviside_deriv",
 ]
+
+# Restricted research backends; Tet4 remains the default.
+from .fem_explicit import (COROTATIONAL_JACOBIAN_MIN, COROTATIONAL_POLAR_TOLERANCE,
+    CorotationalJacobianError, CorotationalPolarError)
+from .fem_consistent import ConsistentTetSolid, ConsistentSolveError, straight_tet10
+from .hex27_explicit import CartesianHex27PlaneDrop, hex27_memory_plan
+from .hex27_history import iter_hex27_history
+__all__ += [
+    "COROTATIONAL_JACOBIAN_MIN", "COROTATIONAL_POLAR_TOLERANCE",
+    "CorotationalJacobianError", "CorotationalPolarError",
+    "ConsistentTetSolid", "ConsistentSolveError", "straight_tet10",
+    "CartesianHex27PlaneDrop", "hex27_memory_plan", "iter_hex27_history",
+]

@@ -1,0 +1,31 @@
+{
+  "stage": "S18_polar_guard",
+  "status": "PASS_WITH_NOTES",
+  "scope": "positive-J invalid polar candidate rejection before stress/commit and public diagnostics",
+  "production_guard_fixed": true,
+  "general_3d_stress_qualified": false,
+  "wide_stretch_polar_solver_fixed": false,
+  "tests": {
+    "passed": 428,
+    "failed": 0,
+    "skipped": 0,
+    "new_guard_cases": 42,
+    "cpu": true,
+    "cuda_rtx4070": true
+  },
+  "normal_test_trajectory_fields_bitwise_unchanged": true,
+  "constitutive_formula_ast_unchanged": true,
+  "gemini": {
+    "model": "Gemini 3.8 Flash (High)",
+    "run_id": "loop-f24a91871e804d1c899ec4afc92e137c",
+    "raw_verdict": "APPROVE",
+    "adjudication": "reviews/ADJUDICATION.md"
+  },
+  "known_limitations": [
+    "Fixed six Newton iterations still stop outside convergence capability",
+    "General 3D stress/material qualification remains open",
+    "Measured GPU activity overhead about 44%; end-to-end timing noisy"
+  ],
+  "archive_scripts_count": 7,
+  "timestamp_local": "2026-09-12T14:16:27.169018+08:00"
+}

@@ -1,0 +1,38 @@
+{
+  "utc": "2026-09-21T08:43:59.443684+00:00",
+  "state": "STOPPED_PER_RUI_AFTER_S62",
+  "S62_gate": "SEALED_PASS_WITH_NOTES",
+  "qualification": "SYNTHETIC_FULL_HORIZON_BACKGROUND_PAIRWISE_SCREEN",
+  "stage_path": "D:/_Project/InverseDyn/benchmarks/openradioss_algorithm_20260910/S62_background_horizon",
+  "manifest_files": 6334,
+  "manifest_sha256": "5ee0e39a13264f111ee83299c68448714b13f55cbac65fb66763844770f789e5",
+  "worker_files": 6310,
+  "history_chunks": 6064,
+  "accepted_steps": 1212000,
+  "horizon_s": 0.002,
+  "reviews": {
+    "independent": {
+      "run_id": "loop-ec23f2adae1f4f4a9df6f0ec6309cbf4",
+      "sha256": "a79fdcab2bf2db966be316c874b6f899ba5bc947dcf83a314fe96b2f2a280cd8",
+      "path": "review/independent_review.md"
+    },
+    "final": {
+      "run_id": "loop-285610e22f95491496e14c99ad267317",
+      "sha256": "260cdc1b958bf907982bff452c15eb885663f3ecc1da7a19256811105a4999d6",
+      "path": "review/final_review.md"
+    }
+  },
+  "automation": {
+    "id": "inversedyn-gemini",
+    "status": "DELETED",
+    "tool_receipt": "research/overnight_utilities_20260919/s62_automation_delete_receipt.json",
+    "local_config_absent": true
+  },
+  "no_next_phase": true,
+  "no_new_experiment": true,
+  "owned_S62_workers": 0,
+  "stop_authority_sha256": "c82d8c4ca63fb10d9c9177e35e57bda524cb518a0e8b178d2aaa8ad3b62a660f",
+  "original_Biot": "FAIL_RETAINED",
+  "real_material": "NOT_ESTABLISHED",
+  "further_work_requires": "New explicit user instruction; old autonomy messages do not resume work."
+}

@@ -1,0 +1,83 @@
+{
+  "utc": "2026-09-21T08:40:51.569524+00:00",
+  "state": "SEALED",
+  "gate": "PASS_WITH_NOTES",
+  "seal_requires_verified_artifact_manifest": true,
+  "qualification": "SYNTHETIC_FULL_HORIZON_BACKGROUND_PAIRWISE_SCREEN",
+  "worker_files": 6310,
+  "worker_bytes": 3012958185,
+  "history_chunks": 6064,
+  "history_rows": 1212001,
+  "stress_rows": 2001,
+  "new_GPU_cases": 1,
+  "accepted_steps": 1212000,
+  "attempted_steps": 1212000,
+  "horizon_s": 0.002,
+  "spatial_windows_pass": [
+    180,
+    250,
+    500,
+    1000,
+    1500,
+    2000
+  ],
+  "failed_diagnostic_windows_retained": [
+    50,
+    100
+  ],
+  "COM_nonzero_points_pass": 5,
+  "D4_states_pass": 6,
+  "D4_candidate_faces": 90,
+  "D4_CPU_integrations": 540,
+  "GPU_child_wall_s": 45895.93244799995,
+  "post_CPU_child_wall_s": 725.9188289999729,
+  "parent_wall_s": 46626.92235160002,
+  "parent_aux_s": 5.071074600098655,
+  "GPU_child_peaks": {
+    "peak_working_set_bytes": 884408320,
+    "peak_pagefile_usage_bytes": 2393714688,
+    "private_commit_bytes": 2393690112
+  },
+  "owned_GPU_array_bytes": 1050913572,
+  "GPU_driver_context_peak": "NOT_MEASURED_AS_ARRAY_INVENTORY",
+  "energy_drift": 3.9321758897700765e-11,
+  "momentum_residual": 7.28630492261764e-16,
+  "integer_penetration_upper_um": 24.497474044729742,
+  "max_2ms_stress_relative": 0.012011586574286958,
+  "impulse_2ms_relative": 0.005556197958529823,
+  "original_Biot": "FAIL_RETAINED",
+  "S50": "FAIL_RETAINED",
+  "S57": "FAIL_RETAINED",
+  "S58": "FAIL_RETAINED",
+  "real_material": "NOT_ESTABLISHED",
+  "BG1_2ms_time_accuracy": "NOT_ESTABLISHED",
+  "combined_grid_engineering_space_contact": "NOT_ESTABLISHED",
+  "convergence_order": "NOT_ESTABLISHED",
+  "continuous_time_extrema": "NOT_ESTABLISHED",
+  "restart": "NOT_ESTABLISHED",
+  "dynamic_rejection": "UNEXERCISED",
+  "second_contact": "RIGHT_CENSORED_AT_2MS",
+  "source_checks": {
+    "source_files": 54,
+    "inherited_files": 23,
+    "production_files": 4,
+    "full_ancestor_file_counts": {}
+  },
+  "reviews": {
+    "independent": {
+      "run_id": "loop-ec23f2adae1f4f4a9df6f0ec6309cbf4",
+      "sha256": "a79fdcab2bf2db966be316c874b6f899ba5bc947dcf83a314fe96b2f2a280cd8",
+      "path": "review/independent_review.md"
+    },
+    "final": {
+      "run_id": "loop-285610e22f95491496e14c99ad267317",
+      "sha256": "260cdc1b958bf907982bff452c15eb885663f3ecc1da7a19256811105a4999d6",
+      "path": "review/final_review.md"
+    }
+  },
+  "worker_changes_after_freeze": 0,
+  "new_trajectory_allowance_remaining": 0,
+  "owned_processes": [],
+  "autonomy": "STOP_AFTER_S62",
+  "next_phase_authorized": false
+}

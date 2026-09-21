@@ -3,10 +3,10 @@ name = "simtalks"
 version = "0.1.0"
 description = "Agent-native multi-physics CAE framework"
 requires-python = ">=3.10"
-dependencies = ["warp-lang>=1.14", "numpy", "h5py", "pydantic>=2"]
+dependencies = ["warp-lang>=1.14", "numpy", "scipy", "h5py", "pydantic>=2"]
 
 [project.optional-dependencies]
-dev = ["pytest", "pyvista", "h5py", "mcp"]
+dev = ["pytest", "pytest-json-report", "pyvista", "h5py", "mcp"]
 
 [build-system]
 requires = ["setuptools>=68"]

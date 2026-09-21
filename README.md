@@ -95,3 +95,8 @@ from simtalks.inverse import InverseSpec, run_calibration, compute_jacobian  # �
 - 热传导、多面体颗粒、CFD-DEM、多 GPU 域分解等仍是 V&V 清单或 BACKLOG 项，不属于当前已实现闭环。
 
 <!-- codex_007 done -->
+
+
+## Explicit dynamics M1 research snapshot
+
+[Module, stage report, evidence and known limitations](docs/explicit_dynamics/README.md). Restricted research backends and CPU integration checks; the original engineering drop qualification remains unmet.

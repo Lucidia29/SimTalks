@@ -1,0 +1,468 @@
+{
+  "source_hash_mismatches": [],
+  "runtime_versions": {
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "warp-lang": "1.14.0",
+    "pytest": "9.0.3"
+  },
+  "base_commit": "a24f01b8160095fea55e28f7d7fbd19274fbd116",
+  "profile": "CPU software integration; NOT GPU or engineering acceptance",
+  "tests": {
+    "total": 725,
+    "passed": 464,
+    "failed": 0,
+    "skipped": 261
+  },
+  "execution": {
+    "exitcode": 0,
+    "elapsed_s": 48.12815490004141,
+    "cuda_enabled": false
+  },
+  "cleanup": {
+    "deleted_files": 17,
+    "bytes_freed": 38503411,
+    "empty_directories_removed": [
+      "NVIDIA Corporation/umdlogs",
+      "NVIDIA Corporation",
+      "Python/_cache",
+      "Python",
+      "research/M1_PRESENTATION_20260921/.build/render"
+    ],
+    "protected_control_files_verified_unchanged": 100,
+    "sealed_directories_modified": false
+  },
+  "source_files": [
+    {
+      "path": "scripts/fem_corotational_ref.py",
+      "bytes": 4452,
+      "sha256": "d50499ac0216568689d1ad82f5bb6c4430f593c6fd513fc90cd9ee5e95eee209",
+      "flags": []
+    },
+    {
+      "path": "scripts/phase10_export.py",
+      "bytes": 14747,
+      "sha256": "6a718db5549b63499a1ba4a7a67412f7bc7960acbb5f5f5225129e35530bd6ad",
+      "flags": []
+    },
+    {
+      "path": "scripts/phase5_contact_quadrature.py",
+      "bytes": 4193,
+      "sha256": "59985e5bb424aa8b903110ef8102ebdd60abb962162026bdccb37f463875e187",
+      "flags": []
+    },
+    {
+      "path": "scripts/phase5_rigid_analytic_oracle.py",
+      "bytes": 3203,
+      "sha256": "7e88974fca5ae1b1cdb2ceaef92ac14b82560e130e2b55b97965ddc4907c0ab5",
+      "flags": []
+    },
+    {
+      "path": "scripts/phase6_dynamics_oracle.py",
+      "bytes": 10208,
+      "sha256": "8631e116670265e77d017cb805fcbeb4b99a2d76fb77383e2b71232ca3d28b2a",
+      "flags": []
+    },
+    {
+      "path": "scripts/phase6_surface_cpu.py",
+      "bytes": 1182,
+      "sha256": "c10218d260394266c6332a2aab8a84936eb3fa3c620c1c28a47dfdd339895a3e",
+      "flags": []
+    },
+    {
+      "path": "scripts/phase6_surface_oracle.py",
+      "bytes": 6405,
+      "sha256": "d455046e39e9e5b7cc74f926c0488991ca24ca6f1b1d486ee3badc4123be7f52",
+      "flags": []
+    },
+    {
+      "path": "scripts/verify_mass_inertia.py",
+      "bytes": 10921,
+      "sha256": "f30a885c1811ff2f5a2aede842a1fa17db0f0966912b887e83524325d8799b66",
+      "flags": []
+    },
+    {
+      "path": "scripts/verify_resident_rotation_stress.py",
+      "bytes": 15192,
+      "sha256": "37251b68f2cd95fce6cad0568aadddf2c7cdd1f88461149e3e1fe11d603711ea",
+      "flags": []
+    },
+    {
+      "path": "scripts/weighted_contact_model.py",
+      "bytes": 4299,
+      "sha256": "5f7c8c9645f3adaf3f9f21ae1deae4715cf60c8d70c10895b225213f33a695aa",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/_hex27_contact.py",
+      "bytes": 8062,
+      "sha256": "1a3a3e3a056c7fcb63cfca6484c011627c5d2c7f18c169765d36036d56c39701",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/_hex27_gll.py",
+      "bytes": 15388,
+      "sha256": "4f8b773a827355d9958ffdf01cab7bf1af41351c85e150876dba0ca08189646a",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/_hex27_observe.py",
+      "bytes": 4862,
+      "sha256": "9b26fa4947168cc6fe23f46c00094aa3a0502718e48199fa1f36b38f2f0b822c",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/contact_balance.py",
+      "bytes": 6494,
+      "sha256": "b6361502aa196dc9f473d3b364a2ad5682ed6f307d4f6c0b42afc51a9ae81cac",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/device_contact.py",
+      "bytes": 6390,
+      "sha256": "3fb279ca38f1cdc9e48604665d515e8ee29505bfaa79adbaa7f7550fd1d3e85e",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/device_surface_contact.py",
+      "bytes": 6717,
+      "sha256": "2f2518bc611f10d135a3c9a269b31c4021e51ec671f971b06a4a3535053c2f18",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/fem_consistent.py",
+      "bytes": 25639,
+      "sha256": "435c3723e48297b2a19f5927e09a95a2cdbfd64f1643394f209e59886972fa39",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/fem_explicit.py",
+      "bytes": 103983,
+      "sha256": "ae2895a2b3d3f5de574d8d99b42126b0df9b6143b0ff5b03e401d0aef1651a46",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/hex27_explicit.py",
+      "bytes": 21578,
+      "sha256": "f5790d76d665a4b211d40fb6d3cfdb6f28e131bbcb877bcdf90c465d8d1809d1",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/hex27_history.py",
+      "bytes": 14864,
+      "sha256": "22211fa3553aaeb6f893e6e7cfb973af3671f7d8299683b0da3e1e5d793fc10d",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/history_stream.py",
+      "bytes": 19471,
+      "sha256": "04864f41453ba084308e54f6a3f45c609e809a617a76f5528cfd338a24f5f491",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/mass_discretization.py",
+      "bytes": 11276,
+      "sha256": "2b19f29be2d2ada22c9f7b5e7a82325adb037a1bddbc366e71c0f30fb38c2230",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/resident_checkpoint.py",
+      "bytes": 14496,
+      "sha256": "d9ecdeabb89f63291f98cd5c465ae6a0d1db8c716cb3ad548c3cea3ea1fcdb51",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/resident_corotational.py",
+      "bytes": 23211,
+      "sha256": "0726c327cc3162c6c5ce378c756e1e68379dabf2fad7c2f2f6faae4221ed3039",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/resident_corotational_drop.py",
+      "bytes": 20228,
+      "sha256": "71a5bc3749326880b9e740975fa465f274f4c1fff93cab69197fcb6ee6ee8fa4",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/resident_fields.py",
+      "bytes": 3662,
+      "sha256": "4eb120935826ee55cc0e9bf221ab85b0f153be96b98d8e540ec3745807132882",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/resident_surface_drop.py",
+      "bytes": 2332,
+      "sha256": "353d9e062632494f3c6a3201a9a244780476ed549863b76288a0ef66c8264dd7",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/resident_time.py",
+      "bytes": 2760,
+      "sha256": "d2297959c43c3e169b4daa1049989601e8721f4ed9b277fd6802dafa6ee5ea7f",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/resident_velocity64.py",
+      "bytes": 4417,
+      "sha256": "8fff74932e4324bc4fa89b76a83b63154e5af932b1e6230c5e0055afc4514a59",
+      "flags": []
+    },
+    {
+      "path": "simtalks/solid/tet4_preprocess.py",
+      "bytes": 3127,
+      "sha256": "0afeedc8995c92582606eadc3af0ede943debd0448bda767daf543911ebd515f",
+      "flags": []
+    },
+    {
+      "path": "tests/test_consistent_gpu_dynamics.py",
+      "bytes": 5367,
+      "sha256": "43fb8ce39eba18e593a3bfe28a6b21a97120df96982044550e6bba153122af26",
+      "flags": []
+    },
+    {
+      "path": "tests/test_contact_balance.py",
+      "bytes": 6853,
+      "sha256": "d4bdf755961818fa0e3888513858ea340a5e5450dc382e271a4fb7115d724b0f",
+      "flags": []
+    },
+    {
+      "path": "tests/test_corotational_polar_guard.py",
+      "bytes": 9013,
+      "sha256": "639e48a589378ec480119f7a29f7917772abc581db81f748d0269625bd9570ed",
+      "flags": []
+    },
+    {
+      "path": "tests/test_device_contact.py",
+      "bytes": 5000,
+      "sha256": "1284770328c0edb1b23bde12574b6ef5c14c17ead42b2e56bf4587571b9db747",
+      "flags": []
+    },
+    {
+      "path": "tests/test_fem_corotational.py",
+      "bytes": 7479,
+      "sha256": "b58eee663a3be00e97fbab00d980f141af57c1367d921f6a8864bb93555406a1",
+      "flags": []
+    },
+    {
+      "path": "tests/test_fem_corotational_precision.py",
+      "bytes": 5144,
+      "sha256": "34a186c654b7072f46375e0725e324b66df07ed489c2527e258521014b94abc4",
+      "flags": []
+    },
+    {
+      "path": "tests/test_fem_corotational_runtime_guard.py",
+      "bytes": 5718,
+      "sha256": "849e15450b90acfa0bc688a9d248dd93477dca15fcab71b40820e48cd7ae2db0",
+      "flags": []
+    },
+    {
+      "path": "tests/test_fem_initial_state_encoding.py",
+      "bytes": 5489,
+      "sha256": "d29c1c9318070af122394c0c004e0f84ee094a30bbc790b73c0677a25a04df6a",
+      "flags": []
+    },
+    {
+      "path": "tests/test_fem_review_fixes.py",
+      "bytes": 3962,
+      "sha256": "55c36caca45a0a3787555bd19f124a0b0238bc9002333e5fb7e8a0a9c808c576",
+      "flags": []
+    },
+    {
+      "path": "tests/test_hex27_explicit.py",
+      "bytes": 12014,
+      "sha256": "5a35654167bbef329bcc160182e504e1d619b76dd047842a8e31e0487926c0aa",
+      "flags": []
+    },
+    {
+      "path": "tests/test_hex27_stretch_guard.py",
+      "bytes": 2843,
+      "sha256": "96875d50f7bb5f4deb88da0ca1230c35d38a0d5e607017ebf963c2a781e22c8b",
+      "flags": []
+    },
+    {
+      "path": "tests/test_history_stream.py",
+      "bytes": 9652,
+      "sha256": "e7bd75f15d16aa3a19737b05dcdb939d87b87323e2f32d46761dee5538bd0879",
+      "flags": []
+    },
+    {
+      "path": "tests/test_mass_inertia.py",
+      "bytes": 10879,
+      "sha256": "54674b28b4b052353eed1b0150a2ef2e5299e20da18542479757b1776edc707b",
+      "flags": []
+    },
+    {
+      "path": "tests/test_resident_corotational.py",
+      "bytes": 8930,
+      "sha256": "ab4add06cf868db80f7f15806d050795fde33b6902b687f890996239cc45900e",
+      "flags": []
+    },
+    {
+      "path": "tests/test_resident_corotational_observation.py",
+      "bytes": 6851,
+      "sha256": "2e7272a5f3cc567b204a4a461b397175b25170c919ce4b4de0c66b54c0770318",
+      "flags": []
+    },
+    {
+      "path": "tests/test_resident_rotation_stress.py",
+      "bytes": 6577,
+      "sha256": "9d9876d365c61a950aef3fd70d1bc5a3f395245d343ba67450fd157ad91ca038",
+      "flags": []
+    },
+    {
+      "path": "tests/test_resident_surface.py",
+      "bytes": 3668,
+      "sha256": "6eec3a99a5ca1ae0537173cb8b71aeb6a9df3f88e651375ae6797590f0a7727b",
+      "flags": []
+    },
+    {
+      "path": "tests/test_resident_time_restart.py",
+      "bytes": 11213,
+      "sha256": "32302752f4f7e93d82a248ebe337666009c1c0e60a8d34a6ee64d660d2a2a635",
+      "flags": []
+    },
+    {
+      "path": "tests/test_surface_contact.py",
+      "bytes": 6452,
+      "sha256": "f8c0aead3798d48693c9cab9bc44d897f9cedc7ef95c53d5cfad3426eff4ab42",
+      "flags": []
+    },
+    {
+      "path": "tests/test_tet4_preprocess.py",
+      "bytes": 4339,
+      "sha256": "08d9ca2aea9885d81beee6261f896008255e718a867ca57717cc93a2163a1f48",
+      "flags": []
+    },
+    {
+      "path": "scripts/consistent_dynamics_oracle.py",
+      "bytes": 12349,
+      "sha256": "4d4898382e9299bbdd9cf448fa22e79e0c9e064dadbc374e505605ef80e119e4",
+      "source_sha256": "4d4898382e9299bbdd9cf448fa22e79e0c9e064dadbc374e505605ef80e119e4",
+      "adaptation": null,
+      "flags": []
+    },
+    {
+      "path": "scripts/fem_corotational_objectivity.py",
+      "bytes": 14422,
+      "sha256": "60231096a62c27c8ddf4b3ac9c789907bffecae70db69d946e588a9a7b08ad22",
+      "source_sha256": "893c96efa8c33611733b45a57de5e41354fc47fcbe7e8467dca9012684268828",
+      "adaptation": "Remove product name from generic synthetic-only claim boundary",
+      "flags": []
+    },
+    {
+      "path": "scripts/tet4_preprocess_oracle.py",
+      "bytes": 2441,
+      "sha256": "e68d19c24ab852651967d357a8a195de8d01134b77bd5b6d515f7cdd5bb4d914",
+      "source_sha256": "e68d19c24ab852651967d357a8a195de8d01134b77bd5b6d515f7cdd5bb4d914",
+      "adaptation": null,
+      "flags": []
+    },
+    {
+      "path": "scripts/verify_consistent_gpu_dynamics.py",
+      "bytes": 15756,
+      "sha256": "36f8af3680ab102de2d798c5cd9ddadca042c7a272a03b481263f99f89a9cc16",
+      "source_sha256": "36f8af3680ab102de2d798c5cd9ddadca042c7a272a03b481263f99f89a9cc16",
+      "adaptation": null,
+      "flags": []
+    },
+    {
+      "path": "scripts/verify_smooth_3d_stress.py",
+      "bytes": 13538,
+      "sha256": "ac4df3688e629b4df742d6a3d41ca21ccd5f98b4f239ee8fe5f9cae4802982f7",
+      "source_sha256": "ac4df3688e629b4df742d6a3d41ca21ccd5f98b4f239ee8fe5f9cae4802982f7",
+      "adaptation": null,
+      "flags": []
+    },
+    {
+      "path": "scripts/verify_tet4_bending_mechanisms.py",
+      "bytes": 16133,
+      "sha256": "a0dd1ca83d7e77ecd3ea516a27224fe68851af745b77267cf83ebf25bed2ec33",
+      "source_sha256": "a0dd1ca83d7e77ecd3ea516a27224fe68851af745b77267cf83ebf25bed2ec33",
+      "adaptation": null,
+      "flags": []
+    }
+  ],
+  "initial_cpu_tests": {
+    "total": 715,
+    "passed": 454,
+    "failed": 0,
+    "skipped": 261
+  },
+  "declared_source_adaptations": [
+    {
+      "path": "simtalks/solid/fem_explicit.py",
+      "reason": "Gemini P2: reject malformed Warp force dtype/shape/device before launch; numerical kernels unchanged.",
+      "source_sha256": "ae2895a2b3d3f5de574d8d99b42126b0df9b6143b0ff5b03e401d0aef1651a46",
+      "published_sha256": "9978450d14a05510e2e71a7350917eaa0a8e20c27b8d3b4a9e1b27aa933d8872"
+    }
+  ],
+  "source_hash_policy": "source_files records original imported bytes; declared_source_adaptations records subsequent review repairs. Generic oracle boundary name was generalized before publication.",
+  "temporary_cleanup": {
+    "archived_and_removed_scripts": [
+      {
+        "path": "build_final_review.py",
+        "sha256": "5a48b98d7d6d5e62513b600713924c83fc384890c14095516d040798de9d5a38",
+        "bytes": 4800
+      },
+      {
+        "path": "build_review_packet.py",
+        "sha256": "948140adf4e965edac56769d26e7e557d99e30d4df434034d08cff8c86103c82",
+        "bytes": 4965
+      },
+      {
+        "path": "plan_integration.py",
+        "sha256": "d706eeb24186d0e5bd8dc2e1326809cdbc62859f2135daa4e9a2e39a2a1d1e2d",
+        "bytes": 2604
+      },
+      {
+        "path": "repair_integration_docs.py",
+        "sha256": "ab7dca25fb6a0e7ad8ccc87b61c9fbb821ef51b2c7ac098655ede06c3eb0e746",
+        "bytes": 3651
+      }
+    ],
+    "generated_caches_removed": [
+      {
+        "path": "D:\\_Project\\InverseDyn\\research\\M1_INTEGRATION_20260921\\cpu_kernel_cache",
+        "files": 57,
+        "bytes": 4191959,
+        "reason": "Generated CPU integration cache; numerical reports preserved"
+      },
+      {
+        "path": "D:\\_Projects\\_SimTalks_M1_publish\\.pytest_cache",
+        "files": 5,
+        "bytes": 71428,
+        "reason": "Generated CPU integration cache; numerical reports preserved"
+      }
+    ]
+  },
+  "review_route": {
+    "provider": "Google Gemini via Antigravity",
+    "model": "Gemini 3.8 Flash (High)",
+    "effort": "high",
+    "independence": "Level A, read-only, no tools, embedded selected evidence",
+    "full_kernel_audit": false
+  },
+  "reviews": [
+    {
+      "packet": "software",
+      "run_id": "loop-12c58fac235e497895675b5939c4aba8",
+      "gate": "PASS_WITH_NOTES",
+      "review_sha256": "d2d3bff70371d4f33d0772ee9107dcda56abab25b0bbd2d31965b1f44ae180cc",
+      "prompt_sha256": "a09676aac4d004027de8b33c332afe07d7296e934a2f2d85f51256ca0276a222"
+    },
+    {
+      "packet": "claims",
+      "run_id": "loop-6b8e08e0309543c98e02acf048f23f54",
+      "gate": "PASS_WITH_NOTES",
+      "review_sha256": "f0544a97f795b2e270ed1c68e52db18ac790bea9ebc7dfd88c1b90460bb88ce4",
+      "prompt_sha256": "76adf18e3faab9fa4dcfd29bfaf97ea1ce2fcdc04411dc6bd2f11aa9ec028079"
+    },
+    {
+      "packet": "final",
+      "run_id": "loop-18692730d59f4acb898e6ec84cf6a025",
+      "gate": "PASS_WITH_NOTES",
+      "review_sha256": "9e25a89c1bc4f972318af42d965517216908d37a4fafd16c0d308ee269b8b0e6",
+      "prompt_sha256": "b22fe9fed2687dff4d30fe7fac85002859b86327563355737cb4ea3facf144d3"
+    }
+  ]
+}
